@@ -38,7 +38,6 @@ function setup(disk: Record<string, string | Uint8Array> = {}) {
       const next = picks.shift();
       return next ? { canceled: false, filePaths: next } : { canceled: true, filePaths: [] };
     },
-    locale: () => 'en',
     defaultDir: () => '/home/a/Documents',
     log: (e) => logs.push({ ...e }),
   });
@@ -118,7 +117,7 @@ describe('botFiles.* and thread.send (P12-M1b)', () => {
     await expect(handlers['botFiles.repick']({ botId: '00000000-0000-4000-8000-000000000009', id: '00000000-0000-4000-8000-000000000009' })).rejects.toBeInstanceOf(NotFoundError);
     const chat = threads.create({ title: 'Chat', botId: bot.id });
     await handlers['thread.send']({ threadId: chat.id, text: 'Start' });
-    expect(send).toHaveBeenCalledWith({ threadId: chat.id, text: 'Start', context: { source: 'a file the person keeps for this bot', text: 'File: plan.md\nThe plan' } });
+    expect(send).toHaveBeenCalledWith({ threadId: chat.id, text: 'Start', presence: 'here', context: { source: 'a file the person keeps for this bot', text: 'File: plan.md\nThe plan' } });
   });
 
   it('without the service, botFiles.* are not implemented', async () => {

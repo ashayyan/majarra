@@ -11,7 +11,10 @@ import {
 } from '@majarra/shared';
 import { splitText } from '../acp/acp-mapper.js';
 import { JsonRpcClosedError, JsonRpcError } from '../acp/json-rpc.js';
+import { engineEnv } from '../engine-env.js';
 import { killTree, waitForExit } from '../process-tree.js';
+import { LiveThreads, threadsOf } from '../live-threads.js';
+import { pictureUrl } from '../pictures.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import {
   CANCEL_DEADLINE_MS,
@@ -63,9 +66,9 @@ export interface CodexEngineOptions {
   readonly commandPrefixArgs?: readonly string[];
   /** The app-server subcommand. Default `['app-server']` (stdio is its default transport). */
   readonly args?: readonly string[];
-  /** Extra environment for the app-server, on top of process.env. Never credentials (AC5). */
+  /** Extra environment for the app-server, on top of engineEnv. Never credentials (AC5). */
   readonly env?: Readonly<Record<string, string>>;
-  /** Working folder of every Codex thread (`thread/start` cwd). Default process.cwd(). */
+  /** Working folder of a Codex thread (`thread/start` cwd) whose turn names none. Default process.cwd(). */
   readonly cwd?: string;
   /** Model for turns that name none. Default: the thread's own model (Codex config). */
   readonly model?: string;
@@ -92,6 +95,8 @@ const CLIENT_VERSION = '0.0.0';
 const DEFAULT_APPROVAL: AskForApproval = 'on-request';
 const ASK_ALWAYS_APPROVAL: AskForApproval = 'untrusted';
 const SANDBOX: SandboxMode = 'workspace-write';
+/** A plan turn or a side question: Codex's own sandbox lets commands read and nothing more. */
+const READING_SANDBOX: SandboxMode = 'read-only';
 /** A goal run ends when Codex starts no next turn within this (EngineRunRequest.goal). */
 const GOAL_IDLE_MS = 30_000;
 /** A goal run ends, and the goal is paused, after this many of Codex's turns. */
@@ -178,6 +183,9 @@ interface Run {
   /** Thread token total before this turn's first model call, and the latest total in the turn. */
   startTokens: Tokens | null;
   endTokens: Tokens | null;
+  readonly onContext: EngineRunRequest['onContext'];
+  /** Codex has summed the thread up, and no call since has said how long it is now. */
+  compacted: boolean;
   /** The last `error` notification that will not be retried. */
   lastError: unknown;
   ended: boolean;
@@ -309,7 +317,7 @@ export class CodexEngine implements EngineAdapter {
   /** threadId → its Codex thread on the current process. */
   readonly #threads = new Map<string, CodexThread>();
   readonly #runs = new Map<string, Run>();
-  readonly #busy = new Set<string>();
+  readonly #busy = new LiveThreads();
   #approvals = 0;
 
   constructor(options: CodexEngineOptions) {
@@ -428,7 +436,7 @@ export class CodexEngine implements EngineAdapter {
       windowsHide: true,
       // Own process group on POSIX so a cancel can kill the whole tree; Windows uses taskkill /T.
       detached: process.platform !== 'win32',
-      env: { ...process.env, ...env },
+      env: { ...engineEnv('codex'), ...env },
     });
     let resolveReady: (r: ReadyResult) => void = () => undefined;
     const ready = new Promise<ReadyResult>((resolve) => (resolveReady = resolve));
@@ -635,6 +643,19 @@ export class CodexEngine implements EngineAdapter {
       // The total before this turn's first model call is that call's total minus its own usage.
       run.startTokens ??= last ? subtractTokens(total, last) : total;
       run.endTokens = total;
+      if (last && last.totalTokens > 0) {
+        const window = usage['modelContextWindow'];
+        run.onContext?.({
+          usedTokens: last.totalTokens,
+          windowTokens: typeof window === 'number' && window > 0 ? window : null,
+          ...(run.compacted && { compacted: true as const }),
+        });
+        run.compacted = false;
+      }
+      return;
+    }
+    if (method === METHOD.itemCompleted && isRecord(params['item']) && params['item']['type'] === 'contextCompaction') {
+      run.compacted = true;
       return;
     }
     run.inbox.push({ kind: 'note', method, params });
@@ -659,10 +680,22 @@ export class CodexEngine implements EngineAdapter {
     });
   }
 
+  async forgetThread(threadId: string): Promise<void> {
+    await this.#busy.ended(threadId);
+    for (const id of threadsOf(threadId, this.#threads.keys())) {
+      const thread = this.#threads.get(id);
+      this.#threads.delete(id);
+      thread?.proc.threads.delete(thread.codexThreadId);
+      this.#state.deleteThread(id);
+    }
+  }
+
   /** The Majarra thread's Codex thread on `proc`: reused, resumed (thread/resume) or new. */
   async #threadFor(proc: AppServer, request: EngineRunRequest): Promise<CodexThread> {
-    const { threadId, instructions } = request;
-    const fingerprint = codexFingerprint(instructions);
+    const { threadId, instructions, access } = request;
+    // The folder on another machine is that machine's to name.
+    const cwd = this.#options.launcher ? this.#cwd : (request.cwd ?? this.#cwd);
+    const fingerprint = codexFingerprint(instructions, access, cwd === this.#cwd ? undefined : cwd);
     const existing = this.#threads.get(threadId);
     // P3-Q1: a fresh turn (another engine answered since) keeps only a thread that saw nothing yet.
     const stale = request.fresh === true && !(existing?.fresh ?? false);
@@ -672,9 +705,9 @@ export class CodexEngine implements EngineAdapter {
       existing.proc.threads.delete(existing.codexThreadId);
     }
     const common = {
-      cwd: this.#cwd,
+      cwd,
       approvalPolicy: DEFAULT_APPROVAL,
-      sandbox: SANDBOX,
+      sandbox: access === undefined ? SANDBOX : READING_SANDBOX,
       developerInstructions: instructions ?? null,
     };
     const make = (codexThreadId: string, result: unknown, fresh: boolean): CodexThread => {
@@ -698,13 +731,14 @@ export class CodexEngine implements EngineAdapter {
         this.#state.deleteThread(threadId);
       }
     }
-    const result = await proc.rpc.request(METHOD.threadStart, { ...common, ephemeral: false });
+    const result = await proc.rpc.request(METHOD.threadStart, { ...common, ephemeral: access === 'none' });
     const thread = isRecord(result) && isRecord(result['thread']) ? result['thread'] : null;
     const id = thread && typeof thread['id'] === 'string' && thread['id'].length > 0 ? thread['id'] : null;
     if (id === null) {
       throw new SetupError({ type: 'error', code: 'INVALID_OUTPUT', message: 'Codex returned no thread id', retryable: false });
     }
-    this.#state.setThread(threadId, id, fingerprint);
+    // A side question is asked once: nothing of it is kept, by Codex or by us.
+    if (access !== 'none') this.#state.setThread(threadId, id, fingerprint);
     return make(id, result, true);
   }
 
@@ -753,6 +787,8 @@ export class CodexEngine implements EngineAdapter {
       interruptWanted: false,
       startTokens: null,
       endTokens: null,
+      onContext: request.onContext,
+      compacted: false,
       lastError: null,
       ended: false,
       goal: null,
@@ -827,12 +863,15 @@ export class CodexEngine implements EngineAdapter {
       const approval = request.askEveryTool === true ? ASK_ALWAYS_APPROVAL : DEFAULT_APPROVAL;
       const effort = engineEffort('codex', request.effort);
       // A goal (P11-B1): Codex takes its own turns with the overrides of our last turn/start, so
-      // only on a thread that already ran a turn with this run's approval policy and model.
+      // only on a thread that already ran a turn with this run's approval policy and model. A goal
+      // carries words only, so one with a picture runs as a plain turn.
+      const pictures = request.pictures ?? [];
       const objective = request.goal?.objective.trim() ?? '';
       const goalFits =
         objective.length > 0 &&
         objective.length <= GOAL_OBJECTIVE_MAX &&
         content === request.prompt &&
+        pictures.length === 0 &&
         !proc.goalsRefused &&
         thread.lastTurn !== null &&
         thread.lastTurn.approval === approval &&
@@ -861,7 +900,7 @@ export class CodexEngine implements EngineAdapter {
         proc.rpc
           .request(METHOD.turnStart, {
             threadId: thread.codexThreadId,
-            input: textInput(content),
+            input: [...textInput(content), ...pictures.map((p) => ({ type: 'image', url: pictureUrl(p) }))],
             approvalPolicy: approval,
             ...(model !== null && { model }),
             // Model teams: Codex's reasoning effort for this turn (shared ENGINE_EFFORT.codex).
@@ -1101,6 +1140,9 @@ export class CodexEngine implements EngineAdapter {
                   reported.add(toolCallId);
                   request.onToolResult?.(toolCallId, 'done');
                 }
+              } else if (method === METHOD.commandOutputDelta) {
+                const { itemId, delta } = params;
+                if (typeof itemId === 'string' && typeof delta === 'string' && delta !== '') request.onToolOutput?.(toolCallIdFor(itemId), delta);
               } else if (method === METHOD.agentMessageDelta) {
                 const itemId = typeof params['itemId'] === 'string' ? params['itemId'] : '';
                 if (typeof params['delta'] === 'string') {
@@ -1127,7 +1169,7 @@ export class CodexEngine implements EngineAdapter {
                   }
                 }
               }
-              // Reasoning, plans, command output and the rest carry no reply text.
+              // Reasoning, plans and the rest carry no reply text.
               break;
             }
           }

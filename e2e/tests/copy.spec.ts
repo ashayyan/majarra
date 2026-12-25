@@ -1,5 +1,6 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { launchApp, type LaunchedApp } from '../launch-app.js';
+import { say } from '../team.js';
 
 // Copy buttons (PR #34 preload, renderer switch): the session denies every permission, so
 // navigator.clipboard always fails in Electron. Copy must go window.majarra.copyText -> main ->
@@ -7,6 +8,8 @@ import { launchApp, type LaunchedApp } from '../launch-app.js';
 
 const SIGN_IN_COMMAND = 'claude';
 const SENTINEL = 'majarra-e2e-clipboard-sentinel';
+/** MAX_CLIPBOARD_TEXT in packages/shared/src/channels.ts. */
+const LONGEST = 1_000_000;
 
 interface CopyBridge {
   copyText(text: string): Promise<boolean>;
@@ -38,10 +41,15 @@ test('window.majarra.copyText writes plain text to the system clipboard', async 
   expect(await readClipboard()).toBe('claude update');
 });
 
+test('copyText copies a text as long as the limit whole', async () => {
+  expect(await copyFromPage('x'.repeat(LONGEST))).toBe(true);
+  expect((await readClipboard()).length).toBe(LONGEST);
+});
+
 test('copyText answers false for empty or over-long text and leaves the clipboard alone', async () => {
   await seedClipboard(SENTINEL);
   expect(await copyFromPage('')).toBe(false);
-  expect(await copyFromPage('x'.repeat(8193))).toBe(false);
+  expect(await copyFromPage('x'.repeat(LONGEST + 1))).toBe(false);
   expect(await readClipboard()).toBe(SENTINEL);
 });
 
@@ -51,18 +59,20 @@ test('the Copy button on the sign-in card copies the command and says so', async
   await app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('engine.detect');
     ipcMain.handle('engine.detect', async () => ({ ok: true, data: { state: 'signed_out', version: '2.1.0' } }));
+    // With no window to open for the sign-in, the card shows the command to type by hand.
+    ipcMain.removeHandler('accounts.signIn');
+    ipcMain.handle('accounts.signIn', async () => ({ ok: true, data: { opened: false, problem: 'no_terminal' } }));
   });
   await page.reload();
   await expect(page.getByTestId('engine-gate')).toHaveAttribute('aria-busy', 'false');
   await seedClipboard(SENTINEL);
 
   const card = page.getByTestId('engine-gate');
-  // Dec 17 tidy-up: on the main screen the steps fold under "How to sign in".
-  await card.getByText('كيف أسجّل الدخول').click();
+  await card.getByRole('button', { name: say('accSignIn') }).click();
   await expect(card.locator('code', { hasText: SIGN_IN_COMMAND }).first()).toBeVisible();
-  await card.getByRole('button', { name: 'انسخ الأمر' }).click();
+  await card.getByRole('button', { name: say('engineCopy') }).click();
 
-  await expect(card.getByRole('status').filter({ hasText: 'نسخنا الأمر.' })).toBeVisible();
+  await expect(card.getByRole('status').filter({ hasText: say('engineCopied') })).toBeVisible();
   await expect.poll(readClipboard).toBe(SIGN_IN_COMMAND);
-  await expect(card.getByText('تعذّر النسخ. حدّد الأمر وانسخه بنفسك.')).toHaveCount(0);
+  await expect(card.getByText(say('engineCopyFailed'))).toHaveCount(0);
 });

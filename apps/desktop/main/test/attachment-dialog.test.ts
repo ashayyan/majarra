@@ -17,7 +17,6 @@ function picker(paths: string[] | null, files: Record<string, string | number>, 
     }),
     readFile: vi.fn(async (p: string) => utf8(String(files[p]))),
     store,
-    locale: () => 'en',
     defaultDir: () => 'C:\\Users\\a\\Documents',
   };
   return { pick: createAttachmentPicker(deps), deps, store };
@@ -67,12 +66,13 @@ describe('thread.send with attachments (P12-O3)', () => {
       appVersion: '0.0.0',
       threads: {} as ThreadStore,
       orchestrator: { send } as unknown as Orchestrator,
-      attachments: { pick: async () => ({ files: [], refused: [] }), read: (ids) => store.read(ids), forget: (ids) => store.forget(ids) },
+      attachments: { pick: async () => ({ files: [], refused: [] }), read: (ids) => store.read(ids), pictures: (ids) => store.pictures(ids), forget: (ids) => store.forget(ids) },
     });
     await handlers['thread.send']({ threadId, text: 'Sum this up', attachments: [added.file.id] });
     expect(send).toHaveBeenCalledWith({
       threadId,
       text: 'Sum this up',
+      presence: 'here',
       context: { source: 'a file the person attached', text: 'File: notes.txt\nBuy milk' },
     });
     await expect(handlers['thread.send']({ threadId, text: 'again', attachments: [added.file.id] })).rejects.toBeInstanceOf(NotFoundError);
@@ -114,7 +114,7 @@ describe('askBar.ask with attachments (P12-O3b)', () => {
     const handlers = createDefaultHandlers({
       appVersion: '0.0.0',
       askBar,
-      attachments: { pick: async () => ({ files: [], refused: [] }), read: (ids) => store.read(ids), forget: (ids) => store.forget(ids) },
+      attachments: { pick: async () => ({ files: [], refused: [] }), read: (ids) => store.read(ids), pictures: (ids) => store.pictures(ids), forget: (ids) => store.forget(ids) },
     });
     await expect(handlers['askBar.ask']({ text: 'Check this', attachments: [added.file.id] })).resolves.toEqual({ threadId, runId });
     expect(ask).toHaveBeenCalledWith('Check this', true, null, false, false, {
@@ -136,7 +136,7 @@ describe('askBar.ask with attachments (P12-O3b)', () => {
     const handlers = createDefaultHandlers({
       appVersion: '0.0.0',
       askBar: bar(refusing).askBar,
-      attachments: { pick: async () => ({ files: [], refused: [] }), read: (ids) => store.read(ids), forget: (ids) => store.forget(ids) },
+      attachments: { pick: async () => ({ files: [], refused: [] }), read: (ids) => store.read(ids), pictures: (ids) => store.pictures(ids), forget: (ids) => store.forget(ids) },
     });
     await expect(handlers['askBar.ask']({ text: 'Check this', attachments: [added.file.id] })).rejects.toThrow();
     expect(() => store.read([added.file.id])).not.toThrow();

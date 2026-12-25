@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import type { WebPreferences } from 'electron';
-import { BLANK, BOT_PARTITION, botAddressProblem, isBotPartition, type BrowserDriver, type FieldInfo } from '@majarra/core';
+import { BLANK, BOT_PARTITION, botAddressProblem, isBotPartition, pageMoney, stillSays, type BrowserDriver, type ButtonInfo, type FieldInfo } from '@majarra/core';
+import { BUTTON_SCRIPT } from './bot-page-read.js';
 
 /**
  * The desktop side of Majarra's own browser (P11-B9). Pages the bots open live in their own
@@ -127,6 +129,13 @@ function targetJson(target: string): string {
 const FIND = (t: string): string =>
   `(() => { try { return document.querySelector(${targetJson(t)}); } catch { return null; } })()`;
 
+/** The most words of a button that are read; one that says more is no button, and is not judged as one. */
+const LABEL_MAX = 1_000;
+/** How often a page that goes on moving is read anew before a click on it is given up. */
+const LOOKS_MAX = 5;
+
+const BUTTON = (t: string): string => BUTTON_SCRIPT(FIND(t));
+
 /** A BrowserDriver over one bot page. Targets are CSS selectors. */
 export class ElectronBotDriver implements BrowserDriver {
   readonly #contents: BotContentsLike;
@@ -168,9 +177,27 @@ export class ElectronBotDriver implements BrowserDriver {
     await this.#contents.insertText(text);
   }
 
+  async button(target: string): Promise<ButtonInfo | null> {
+    return readButton(await this.#run(BUTTON(target)));
+  }
+
   async click(target: string): Promise<void> {
     const clicked = await this.#run(`(() => { const el = ${FIND(target)}; if (!el) return false; el.click(); return true; })()`);
     if (clicked !== true) throw new Error('Nothing found there to click.');
+  }
+
+  /**
+   * Clicks only while `same` holds for what stands there. The page is read, judged by `same`, and then
+   * read again and pressed in one script: when anything of it moved in between, it all starts anew.
+   */
+  async clickIf(target: string, same: (now: ButtonInfo | null) => boolean): Promise<boolean> {
+    for (let look = 0; look < LOOKS_MAX; look += 1) {
+      const raw = await this.#run(BUTTON(target));
+      if (!same(readButton(raw))) return false;
+      const clicked = await this.#run(`(() => { if (JSON.stringify(${BUTTON(target)}) !== ${JSON.stringify(JSON.stringify(raw))}) return false; const el = ${FIND(target)}; if (!el) return false; el.click(); return true; })()`);
+      if (clicked === true) return true;
+    }
+    return false;
   }
 
   async read(): Promise<string> {
@@ -193,6 +220,32 @@ export class ElectronBotDriver implements BrowserDriver {
 }
 
 const FIELD_KEYS = ['tag', 'type', 'autocomplete', 'name', 'id', 'label', 'placeholder', 'inputMode'] as const;
+
+/**
+ * The same for a button; null when an answer is missing or too long to be one, so nobody judges half
+ * of it. Of the page's text only the lines that say something about money go on.
+ */
+function readButton(raw: unknown): ButtonInfo | null {
+  if (raw === null || typeof raw !== 'object') return null;
+  const { label, type, action, method, card, href, text, rest, unread } = raw as Record<string, unknown>;
+  if (typeof label !== 'string' || typeof type !== 'string' || typeof action !== 'string' || typeof method !== 'string' || typeof card !== 'boolean') return null;
+  if (label.length > LABEL_MAX) return null;
+  const [near, far] = [typeof text === 'string' ? text : null, typeof rest === 'string' ? rest : ''];
+  const money = near === null ? null : pageMoney(near, far);
+  return {
+    label,
+    type: type.slice(0, 20),
+    action: action.slice(0, 2_048),
+    method: method.slice(0, 20),
+    card,
+    totals: money?.totals ?? null,
+    others: money?.others ?? [],
+    unread: unread === true,
+    // With no total to hold a yes against, it holds for the whole text.
+    ...((money?.totals ?? []).length === 0 && near !== null && { digest: createHash('sha256').update(stillSays(`${near}\n${far}`)).digest('hex') }),
+    ...(typeof href === 'string' && href !== '' && { href: href.slice(0, 2_048) }),
+  };
+}
 
 /** What the page answered is the page's word: keep only short strings under known keys. */
 function readField(raw: unknown): FieldInfo | null {

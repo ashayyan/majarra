@@ -5,7 +5,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { CHAT_MODES, POLICY_LEVELS, type ChatMode, type PolicyLevel } from '@majarra/shared';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
-import type { Orchestrator } from '../orchestrator/orchestrator.js';
+import { MachineStore } from '../machines/machine-store.js';
+import { EngineNeedsYouError, type Orchestrator } from '../orchestrator/orchestrator.js';
 import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
 import { botNameKey, type BotStore } from '../store/bots.js';
 import type { ThreadStore } from '../store/threads.js';
@@ -15,7 +16,8 @@ import type { ThreadStore } from '../store/threads.js';
  *
  * - The receiver works in a new chat of its own, with its own role, model and tools. Its chat
  *   starts at the lower of two approval levels: the asking chat's (its own mode, else its bot's)
- *   and the receiver's own. So it never gets more access than either side.
+ *   and the receiver's own. So it never gets more access than either side. It runs on the asking
+ *   chat's machine.
  * - The brief reaches the receiver quoted and marked as another bot's words, and its chat is
  *   untrusted from that message on (P12-B4), so a just_do_it receiver still asks for every
  *   risky step.
@@ -52,6 +54,7 @@ export type HandoffErrorCode =
   | 'BAD_BRIEF'
   | 'BAD_FILES'
   | 'BUDGET'
+  | 'NEEDS_YOU'
   | 'NOT_STARTED';
 
 const MESSAGES: Readonly<Record<HandoffErrorCode, string>> = {
@@ -66,6 +69,7 @@ const MESSAGES: Readonly<Record<HandoffErrorCode, string>> = {
   BAD_BRIEF: `Give a title of 1 to ${String(HANDOFF_TITLE_MAX)} characters on one line, a goal of 1 to ${String(HANDOFF_GOAL_MAX)}, and optionally doneWhen up to ${String(HANDOFF_DONE_MAX)} and context up to ${String(HANDOFF_CONTEXT_MAX)}.`,
   BAD_FILES: `Each file must be a file inside your workspace, named by its path from the workspace folder (no leading slash, no ..), up to ${String(HANDOFF_FILES_MAX)} files.`,
   BUDGET: 'A spending limit stopped the other bot before it started. Tell the person.',
+  NEEDS_YOU: 'Nobody is at the computer now, and the plan that bot works on needs somebody there. Do the task yourself, or leave it for the person.',
   NOT_STARTED: 'The other bot could not start. Tell the person.',
 };
 
@@ -100,7 +104,7 @@ export interface HandoffOptions {
   readonly db: DatabaseSync;
   readonly threads: Pick<ThreadStore, 'create' | 'choice'>;
   readonly bots: Pick<BotStore, 'list' | 'get'>;
-  readonly orchestrator: Pick<Orchestrator, 'send'>;
+  readonly orchestrator: Pick<Orchestrator, 'send' | 'whileBusy'>;
   /** The person's bot-to-bot setting (P12-H5). Absent: on. A failing source: off. */
   readonly botToBot?: () => boolean;
   /** P12-C3: the bots' workspace folder. Absent: a brief that names files is refused. */
@@ -205,6 +209,7 @@ export class Handoff {
   readonly #workspaceDir: string | undefined;
   readonly #now: () => Date;
   readonly #newId: () => string;
+  readonly #machines: MachineStore;
 
   constructor(options: HandoffOptions) {
     this.#db = options.db;
@@ -215,6 +220,7 @@ export class Handoff {
     this.#workspaceDir = options.workspaceDir;
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? randomUUID;
+    this.#machines = new MachineStore(this.#db, this.#now);
   }
 
   #on(): boolean {
@@ -232,12 +238,15 @@ export class Handoff {
 
   /**
    * P12-C3: the newest chat this chat handed a task to under that title (case and spaces
-   * ignored), or null. Only a chat's own handoffs count.
+   * ignored), or null. Only a chat's own handoffs count, and a deleted chat is gone.
    */
   handedTo(threadId: string, title: string): string | null {
     const want = title.trim().replace(/\s+/g, ' ').toLowerCase();
     const rows = this.#db
-      .prepare('SELECT to_thread_id, title FROM bot_handoff WHERE from_thread_id = ? ORDER BY created_at DESC, rowid DESC')
+      .prepare(
+        `SELECT h.to_thread_id, h.title FROM bot_handoff h JOIN thread t ON t.id = h.to_thread_id AND t.deleted_at IS NULL
+         WHERE h.from_thread_id = ? ORDER BY h.created_at DESC, h.rowid DESC`,
+      )
       .all(threadId) as { to_thread_id: string; title: string }[];
     return rows.find((r) => r.title.trim().replace(/\s+/g, ' ').toLowerCase() === want)?.to_thread_id ?? null;
   }
@@ -249,7 +258,7 @@ export class Handoff {
 
   /** Whether a thread may hand a task on. */
   check(threadId: string): HandoffErrorCode | null {
-    const row = this.#db.prepare('SELECT room_id FROM thread WHERE id = ?').get(threadId) as { room_id: string | null } | undefined;
+    const row = this.#db.prepare('SELECT room_id FROM thread WHERE id = ? AND deleted_at IS NULL').get(threadId) as { room_id: string | null } | undefined;
     if (row === undefined) return 'NO_THREAD';
     if (row.room_id !== null) return 'IN_ROOM';
     if (this.#db.prepare('SELECT 1 FROM delegate_task WHERE child_thread_id = ?').get(threadId) !== undefined) return 'NESTED';
@@ -288,6 +297,8 @@ export class Handoff {
   run(input: { threadId: string; brief: HandoffBrief }): HandoffResult {
     const refused = this.check(input.threadId);
     if (refused !== null) throw new HandoffError(refused);
+    // The asking chat was just stopped: nothing new starts for it.
+    if (this.#orchestrator.whileBusy(input.threadId)?.aborted) throw new HandoffError('NOT_STARTED');
     const brief = readBrief({ ...input.brief });
     if (brief.files !== undefined && (this.#workspaceDir === undefined || !filesInside(this.#workspaceDir, brief.files))) {
       throw new HandoffError('BAD_FILES');
@@ -318,6 +329,7 @@ export class Handoff {
     this.#db
       .prepare('INSERT INTO bot_handoff (id, from_thread_id, to_thread_id, from_bot_id, to_bot_id, title, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(this.#newId(), input.threadId, child.id, parent.bot_id, to.id, brief.title, at);
+    this.#machines.inheritMachine(input.threadId, child.id);
 
     const ask =
       `${fromName} handed you a task from the chat "${parent.title}". ` +
@@ -332,6 +344,7 @@ export class Handoff {
       // Nothing was written to the new chat: take it away again.
       this.#db.prepare('DELETE FROM thread WHERE id = ?').run(child.id);
       if (error instanceof BotBudgetReachedError || error instanceof SpendingCapReachedError) throw new HandoffError('BUDGET');
+      if (error instanceof EngineNeedsYouError) throw new HandoffError('NEEDS_YOU');
       throw new HandoffError('NOT_STARTED');
     }
     return { threadId: child.id, title: brief.title, botName: to.name, level };

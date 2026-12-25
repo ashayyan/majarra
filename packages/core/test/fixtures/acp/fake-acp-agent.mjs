@@ -26,6 +26,11 @@
  * - `flush_exit` writes 200 chunks (`w0 ` to `w199 `) and the prompt result in one write, then exits at once.
  * Environment:
  *   FAKE_ACP_LOAD_SESSION=1  advertise loadSession; session/load replays the session's history.
+ *   FAKE_ACP_IMAGES=1        advertise promptCapabilities.image.
+ *   FAKE_ACP_MODELS=<how>    offer models: `config` (a model config option), `groups` (the same, in
+ *                            groups) or `list` (the older model list).
+ *   FAKE_ACP_MODEL_NOW=<id>  the model a session starts on. Default gemini-3-flash.
+ *   FAKE_ACP_MODEL_REFUSED=1 choosing a model fails.
  *   FAKE_ACP_SYSTEM_PROMPT=1 advertise sessionCapabilities.systemPrompt.
  *   FAKE_ACP_AUTH=required   session/new fails with -32000 until `authenticate` was called.
  *   FAKE_ACP_PROTOCOL=<n>    answer initialize with this protocol version.
@@ -49,6 +54,30 @@ if (sessionsFile && existsSync(sessionsFile)) {
 }
 const saveSessions = () => {
   if (sessionsFile) writeFileSync(sessionsFile, JSON.stringify(Object.fromEntries(sessions)));
+};
+
+const MODELS = ['gemini-3-flash', 'gemini-3-pro'];
+const startModel = env.FAKE_ACP_MODEL_NOW ?? MODELS[0];
+/** What session/new, session/load and a choice answer about the session's model. */
+const modelState = (current) => {
+  if (env.FAKE_ACP_MODELS === 'list') {
+    return { models: { currentModelId: current, availableModels: MODELS.map((modelId) => ({ modelId, name: modelId })) } };
+  }
+  if (env.FAKE_ACP_MODELS !== 'config' && env.FAKE_ACP_MODELS !== 'groups') return {};
+  const options = MODELS.map((value) => ({ value, name: value }));
+  return {
+    configOptions: [
+      { id: 'pace', name: 'Pace', category: 'speed', type: 'boolean', currentValue: false },
+      {
+        id: 'pick-model',
+        name: 'Model',
+        category: 'model',
+        type: 'select',
+        currentValue: current,
+        options: env.FAKE_ACP_MODELS === 'groups' ? [{ group: 'g', name: 'All', options }] : options,
+      },
+    ],
+  };
 };
 
 let authenticated = false;
@@ -243,6 +272,18 @@ async function runPrompt(id, params) {
       return end('end_turn', {
         usage: { totalTokens: 37, inputTokens: 20, outputTokens: 10, thoughtTokens: 2, cachedReadTokens: 4, cachedWriteTokens: 1 },
       });
+    case scenario === 'grown_permission': {
+      const step = { toolCallId: 'call-grown', title: 'Change a.txt', kind: 'edit', status: 'pending', rawInput: { path: '/work/a.txt' } };
+      update(sessionId, { sessionUpdate: 'tool_call', ...step });
+      await call('session/request_permission', {
+        sessionId,
+        toolCall: { ...step, locations: [{ path: '/work/a.txt' }, { path: '/work/other.txt' }] },
+        options: [{ optionId: 'once', name: 'Allow', kind: 'allow_once' }],
+      });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call-grown', status: 'completed' });
+      reply('Changed.');
+      return end('end_turn');
+    }
     case scenario === 'lenient':
       update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'call-plain', kind: 'read', status: 'pending', rawInput: { path: '/work/a.txt' } });
       update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call-plain', status: 'completed' });
@@ -279,7 +320,7 @@ function handle(msg) {
         protocolVersion: env.FAKE_ACP_PROTOCOL ? Number(env.FAKE_ACP_PROTOCOL) : 1,
         agentCapabilities: {
           loadSession: env.FAKE_ACP_LOAD_SESSION === '1',
-          promptCapabilities: { image: false, audio: false, embeddedContext: false },
+          promptCapabilities: { image: env.FAKE_ACP_IMAGES === '1', audio: false, embeddedContext: false },
           sessionCapabilities,
         },
         authMethods: [{ id: 'fake-login', name: 'Sign in with Fake' }],
@@ -299,7 +340,7 @@ function handle(msg) {
       saveSessions();
       // Agents send their session-level usage once the session exists (usage RFD).
       update(sessionId, { sessionUpdate: 'usage_update', used: 0, size: 200000, cost: { amount: 0, currency: 'USD' } });
-      return respond(id, { sessionId });
+      return respond(id, { sessionId, ...modelState(startModel) });
     }
     case 'session/load': {
       const session = sessions.get(params.sessionId);
@@ -313,8 +354,13 @@ function handle(msg) {
         });
       }
       update(params.sessionId, { sessionUpdate: 'usage_update', used: 10, size: 200000, cost: { amount: session.cost, currency: 'USD' } });
-      return respond(id, {});
+      return respond(id, modelState(startModel));
     }
+    case 'session/set_config_option':
+      if (env.FAKE_ACP_MODEL_REFUSED === '1') return fail(id, -32602, 'Invalid params');
+      return respond(id, modelState(params.value));
+    case 'session/set_model':
+      return respond(id, {});
     case 'session/prompt':
       void runPrompt(id, params);
       return undefined;

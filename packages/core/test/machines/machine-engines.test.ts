@@ -116,7 +116,7 @@ describe('ClaudeAdapter with a launcher', () => {
       },
       cwd: () => there,
     };
-    const engine = replayAdapter({ cwd: () => join(dir, 'here'), env: { MAJARRA_REPLAY_ARGV_LOG: argvLog }, launcher });
+    const engine = replayAdapter({ cwd: () => join(dir, 'here'), env: { CLAUDE_REPLAY_ARGV_LOG: argvLog }, launcher });
     const events = await collect(engine, 'echo one', { threadId: 't1' });
     expect(events.at(-1)?.type).toBe('result');
     expect(calls).toEqual([{ program: 'claude', cwd: join(dir, 'here') }]);

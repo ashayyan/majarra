@@ -2,9 +2,11 @@ import { useId, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import { SuhailNote } from '../states/SuhailNote';
 import { applyClaudeImport, pickClaudeImport, type ClaudeImportPreview, type ClaudeSkillCandidate } from './api';
 import { PROBLEM_TEXT } from './problem-text';
+import { skillTitle } from './skillTitle';
 
 interface ClaudeImportProps {
   bridge: MajarraBridge;
@@ -25,6 +27,7 @@ export function ClaudeImport({ bridge, botId, onDone }: ClaudeImportProps) {
   const t = useT();
   const headingId = useId();
   const factsId = useId();
+  const hintId = useId();
   const [preview, setPreview] = useState<ClaudeImportPreview | null>(null);
   const [skills, setSkills] = useState<ReadonlySet<string>>(new Set());
   const [facts, setFacts] = useState<ReadonlySet<number>>(new Set());
@@ -88,8 +91,12 @@ export function ClaudeImport({ bridge, botId, onDone }: ClaudeImportProps) {
   if (!preview) {
     return (
       <div className="memory-import">
-        <button type="button" className="btn btn-ghost btn-small" aria-disabled={busy || undefined} onClick={() => void pick()}>
-          {t('skillImportButton')}
+        <button type="button" className="row" aria-describedby={hintId} aria-disabled={busy || undefined} onClick={() => void pick()}>
+          <LineIcon name="download" />
+          <span className="row-text">
+            <b>{t('skillImportButton')}</b>{' '}
+            <small id={hintId}>{t('skillImportButtonHint')}</small>
+          </span>
         </button>
         {noteView}
       </div>
@@ -129,12 +136,12 @@ export function ClaudeImport({ bridge, botId, onDone }: ClaudeImportProps) {
                     onChange={() => setSkills((prev) => flip(prev, s.name))}
                   />
                   <span>
-                    <strong dir="ltr">{s.name}</strong>
-                    <span dir="auto" className="muted small">
+                    <span className="connection-name">{skillTitle(s.name)}</span>
+                    <span dir="auto" className="app-state">
                       {' '}
                       {s.description}
                     </span>
-                    {why !== null && <span className="field-hint skills-problem"> {why}</span>}
+                    {why !== null && <span className="field-error"> {why}</span>}
                     {why === null && s.files > 0 && (
                       <span className="field-hint"> {fillTemplate(t('skillImportFiles'), { count: String(s.files) })}</span>
                     )}
@@ -166,7 +173,7 @@ export function ClaudeImport({ bridge, botId, onDone }: ClaudeImportProps) {
         <button type="button" className="btn btn-primary" aria-disabled={busy || total === 0 || undefined} onClick={() => void keep()}>
           {fillTemplate(t('memoryImportKeep'), { count: String(total) })}
         </button>
-        <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)}>
+        <button type="button" className="btn" onClick={() => setPreview(null)}>
           {t('memoryCancel')}
         </button>
       </div>

@@ -6,9 +6,9 @@
  * and, once PR #7 lands, packages/shared/src/thread.ts (ThreadSummary). Switch these to
  * imports when the renderer takes that dependency.
  */
-import type { Locale } from './i18n/locales';
 import { PLAN_UNIT_NAMES, type EnginePlanUnitsView, type PlanUnitName } from './galaxy/model';
-import type { TeamRoleView } from './teams/model';
+import type { TeamEffort } from './teams/model';
+import type { FeatureBridgeRequests, GodModeTarget, SecretOk, TeamDraft, TeamDraftRole } from './featureRequests';
 import type { MachineBridgeRequests } from './settings/machines';
 
 export const BRIDGE_CHANNELS = Object.freeze([
@@ -47,8 +47,6 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'skills.importPick',
   'skills.importApply',
   'skills.installPick',
-  'settings.getLocale',
-  'settings.setLocale',
   'settings.getOnboarding',
   'settings.setOnboarding',
   'settings.getBotToBot',
@@ -131,7 +129,6 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'attach.pick',
   'attach.url',
   'attach.drop',
-  'documents.list',
   'documents.get',
   'documents.keep',
   'documents.discard',
@@ -144,7 +141,6 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'botFiles.remove',
   'recording.start',
   'recording.stop',
-  'pipeline.start',
   'team.list',
   'team.save',
   'team.delete',
@@ -301,6 +297,86 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'machine.setForBot',
   'machine.ofThread',
   'machine.setForThread',
+  'godMode.confirm',
+  'godMode.report',
+  'godMode.history',
+  'godMode.answer',
+  'godMode.openPage',
+  'godMode.restore',
+  'settings.addNeverRule',
+  'thread.setTeam',
+  'team.check',
+  'team.live',
+  'team.continue',
+  'team.keep',
+  'board.list',
+  'board.get',
+  'board.create',
+  'board.rename',
+  'board.remove',
+  'board.restore',
+  'board.keep',
+  'board.change',
+  'board.undo',
+  'board.redo',
+  'board.refresh',
+  'viz.save',
+  'sheets.create',
+  'sheets.rows',
+  'sheets.edit',
+  'sheets.undo',
+  'sheets.view',
+  'sheets.values',
+  'sheets.find',
+  'sheets.save',
+  'sheets.resolve',
+  'sheets.close',
+  'sheets.export',
+  'library.list',
+  'library.act',
+  'folder.roots',
+  'folder.add',
+  'folder.remove',
+  'folder.list',
+  'folder.act',
+  'documents.preview',
+  'thread.rename',
+  'thread.pin',
+  'thread.archive',
+  'thread.deleteInfo',
+  'thread.delete',
+  'thread.restore',
+  'thread.search',
+  'thread.export',
+  'thread.context',
+  'thread.compact',
+  'plan.setMode',
+  'plan.get',
+  'plan.save',
+  'plan.approve',
+  'plan.dismiss',
+  'side.ask',
+  'side.stop',
+  'side.close',
+  'thread.queue.edit',
+  'attach.text',
+  'attach.chat',
+  'attach.find',
+  'attach.file',
+  'prompt.list',
+  'prompt.save',
+  'prompt.remove',
+  'engine.abilities',
+  'toolInstall.list',
+  'toolInstall.start',
+  'research.status',
+  'research.pasteKey',
+  'research.removeKey',
+  'research.sources',
+  'pictures.status',
+  'pictures.set',
+  'settings.getReadAloud',
+  'settings.setReadAloud',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -309,6 +385,8 @@ export const THREAD_PAGE_MAX = 200;
 /** Mirrors SECRET_LABEL_PATTERN and MAX_SECRET_VALUE_BYTES in packages/shared/src/secret.ts. */
 export const SECRET_LABEL_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 export const MAX_SECRET_VALUE_BYTES = 8192;
+/** Mirrors MAX_CLIPBOARD_TEXT in packages/shared/src/channels.ts. */
+export const MAX_CLIPBOARD_TEXT = 1_000_000;
 
 /** Mirrors MEMORY_TEXT_MAX in packages/shared/src/memory.ts: longest fact, after trimming. */
 export const MEMORY_TEXT_MAX = 500;
@@ -362,6 +440,8 @@ export interface QueuedMessageView {
   id: string;
   text: string;
   createdAt: string;
+  /** From a copy of the data that was opened: it goes out only when the person sends it. */
+  held?: true;
 }
 
 /** P8-B2: what the learning review proposes (packages/shared/src/learn.ts). */
@@ -397,8 +477,6 @@ export interface LearnStateView {
 /** Mirrors packages/shared/src/voice.ts (P12-B3). */
 export const VOICE_MODEL_IDS = ['whisper-turbo', 'cohere-transcribe', 'whisper-small'] as const;
 export type VoiceModelIdView = (typeof VOICE_MODEL_IDS)[number];
-export const VOICE_LANGUAGES = ['ar', 'en'] as const;
-export type VoiceLanguageView = (typeof VOICE_LANGUAGES)[number];
 export const VOICE_SAMPLE_RATE = 16_000;
 export const VOICE_MAX_SECONDS = 30;
 export const VOICE_MIN_SAMPLES = VOICE_SAMPLE_RATE / 10;
@@ -407,14 +485,12 @@ export const VOICE_DOWNLOAD_ERRORS = ['network', 'checksum', 'disk', 'unavailabl
 export interface VoiceSettingView {
   on: boolean;
   model: VoiceModelIdView;
-  language: VoiceLanguageView;
 }
 export interface VoiceModelView {
   id: VoiceModelIdView;
   bytes: number;
   available: boolean;
   installed: boolean;
-  needsLanguage: boolean;
 }
 export interface VoiceDownloadView {
   model: VoiceModelIdView;
@@ -511,33 +587,35 @@ export interface MemoryPinnedUsage {
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
 
-/** Machines (2026-12-19): the machine.* requests live with their reader in settings/machines.ts. */
-export interface BridgeRequests extends MachineBridgeRequests {
+/** The machine.* requests live with their reader in settings/machines.ts, those of packages 1 to 6 in featureRequests.ts. */
+export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequests {
   'app.ping': { nonce?: string };
   'engine.detect': Record<string, never>;
   /** P3-B6: which engines offered only once installed main found on PATH; ids only. */
   'engine.installed': Record<string, never>;
-  'thread.list': Record<string, never>;
+  /** `archived`: the archived chats instead, the last one put away on top. */
+  'thread.list': { archived?: boolean };
   /** botId: a bot's thread (P2-B1); roomId: a room thread (P2-B2). Never both. */
   /** mode and model: the chat's own picks when it starts (never on a room). */
-  'thread.create': { title: string; botId?: string; roomId?: string; mode?: ChatMode; model?: string };
+  'thread.create': { title: string; words?: string; secretOk?: true; botId?: string; roomId?: string; mode?: ChatMode; model?: string };
   /**
    * A thread with its messages. With limit (1..THREAD_PAGE_MAX), one page of history (P1.5-F2): the
    * newest `limit` messages, or those just before the `before` message id; hasMore says older ones exist.
+   * With `around`, the page holds that message; newer says later ones exist. One cursor at a time.
    * A stored reply lists its tools as { id, name, target, status }; tool.get has the input.
    */
-  'thread.get': { threadId: string; limit?: number; before?: string };
+  'thread.get': { threadId: string; limit?: number; before?: string; around?: string };
   /** An opened stored tool row's full input (P1.5-F2). Resolves { id, name, status, input } or null. */
   'tool.get': { toolRunId: string };
-  /** P12-O3: with `attachments`, the ids attach.pick answered; their text goes as outside text. */
-  'thread.send': { threadId: string; text: string; attachments?: string[] };
+  /** P12-O3: with `attachments`, the ids attach.pick answered; their text goes as outside text. research: for this one turn. */
+  'thread.send': { threadId: string; text: string; attachments?: string[]; research?: true } & SecretOk;
   /**
    * P7-B1: edit from here. A new chat with the words before `messageId`, then `text` sent in it.
-   * Resolves { thread, message }; the source chat stays as it was.
+   * Resolves { thread, message }; the source chat stays as it was. No text: nothing is sent, message is null.
    */
-  'thread.fork': { threadId: string; messageId: string; text: string };
-  /** P8-F2 `/model`: a plain chat's model for its later messages; null is the default. */
-  'thread.setModel': { threadId: string; model: string | null };
+  'thread.fork': { threadId: string; messageId: string; text?: string } & SecretOk;
+  /** P8-F2 `/model`: a plain chat's model for its later messages; null is the default. engine and effort: left out, unchanged. */
+  'thread.setModel': { threadId: string; model: string | null; engine?: BotEngineChoice | null; effort?: TeamEffort | null };
   /** A chat's mode for its later messages; null is the bot's level, or a plain chat's default. Not a room's chat. */
   'thread.setMode': { threadId: string; mode: ChatMode | null };
   /** Agents (2026-12-19): a chat's helper limits. Resolves HelperLimitsView. */
@@ -549,10 +627,10 @@ export interface BridgeRequests extends MachineBridgeRequests {
   'settings.getYesRules': Record<string, never>;
   /** P12-L1: save them; spend and password must stay 'ask'. Resolves YesRulesView. */
   'settings.setYesRules': YesRulesView;
-  /** P12-L3: whether the auto review's second opinion is on. Resolves { enabled }. */
+  /** P12-L3: whether the auto review's second opinion is on. Resolves { enabled, allowLow }. */
   'settings.getAutoReview': Record<string, never>;
-  /** P12-L3: turn it on or off. Resolves { enabled }. */
-  'settings.setAutoReview': { enabled: boolean };
+  /** P12-L3: turn it on or off. allowLow: it may also let a low-risk step run. Resolves { enabled, allowLow }. */
+  'settings.setAutoReview': { enabled: boolean; allowLow?: boolean };
   /** P12-L2: whether this approval's card may offer Always allow, and for what. */
   'approval.alwaysOffer': { approvalId: string };
   'settings.listAllowRules': Record<string, never>;
@@ -579,8 +657,6 @@ export interface BridgeRequests extends MachineBridgeRequests {
   'skills.importApply': { previewId: string; skills: string[]; facts: number[]; botId: string | null };
   'skills.installPick': { botId: string | null; from: 'file' | 'folder' };
   'settings.addAskRule': { botId: string | null; scope: { kind: 'tool' | 'host' | 'command'; tool: string; value: string } };
-  'settings.getLocale': Record<string, never>;
-  'settings.setLocale': { locale: Locale };
   /** First-run onboarding (P5-F2): resolves { done, step }. A fresh profile answers { done: false, step: 'meet' }. */
   'settings.getOnboarding': Record<string, never>;
   /** Save where the person is, or that they finished or skipped. Strict: exactly { done, step }. */
@@ -614,9 +690,10 @@ export interface BridgeRequests extends MachineBridgeRequests {
   'run.cancel': { threadId: string };
   /**
    * The thread's approvals still waiting on the person (P1-B9), oldest first, to show their cards
-   * again after a thread switch or reload. Resolves { approvals: PendingApproval[] }.
+   * again after a thread switch or reload. Resolves { approvals: PendingApproval[] }. family: those of
+   * its helpers, roles and handed-on chats too.
    */
-  'approval.listPending': { threadId: string };
+  'approval.listPending': { threadId: string; family?: true };
   /**
    * Secret store (P0-B5): save an API key under a label. Resolves { ok: true }, or the error
    * SECRET_STORE_UNAVAILABLE when the device has no OS encryption. There is no channel that reads
@@ -661,9 +738,9 @@ export interface BridgeRequests extends MachineBridgeRequests {
    */
   'memory.list': { scope: 'user'; includeSuperseded?: boolean } | { scope: 'bot'; botId: string; includeSuperseded?: boolean };
   /** Add a fact the person typed (1..500 chars, trimmed). Resolves { fact }; unknown bot is NOT_FOUND. */
-  'memory.add': { scope: 'user'; text: string } | { scope: 'bot'; botId: string; text: string };
+  'memory.add': { scope: 'user'; text: string; secretOk?: true } | { scope: 'bot'; botId: string; text: string; secretOk?: true };
   /** Edit = supersede: resolves { fact } (the new one); the old one is kept, hidden. Unknown id is NOT_FOUND. */
-  'memory.update': { id: string; text: string };
+  'memory.update': { id: string; text: string; secretOk?: true };
   /** P8-B1: always read or archived. Resolves { fact, full }; full (fact null) when it would pass the cap. */
   'memory.pin': { id: string; pinned: boolean };
   /** Privacy: delete the fact and its earlier versions. Resolves { forgotten }. */
@@ -696,7 +773,7 @@ export interface BridgeRequests extends MachineBridgeRequests {
   /** P8-B2: the review switch and the proposals waiting. Resolves LearnStateView. */
   'learn.list': Record<string, never>;
   /** Keep a proposal, optionally in the person's own words. Resolves { kept, problem }. */
-  'learn.keep': { id: string; text?: string };
+  'learn.keep': { id: string; text?: string; secretOk?: true };
   /** Drop a proposal. Resolves { discarded }. */
   'learn.discard': { id: string };
   /** Turn the review after each run on or off. Resolves LearnStateView. */
@@ -705,7 +782,7 @@ export interface BridgeRequests extends MachineBridgeRequests {
    * P7-B1: a message written while a run is live waits; with none live it goes out now. Resolves
    * { queued, runId (null while it waits), problem ('full' when 20 already wait, else null) }.
    */
-  'thread.queue.add': { threadId: string; text: string };
+  'thread.queue.add': { threadId: string; text: string } & SecretOk;
   /** The thread's waiting messages, oldest first. Resolves { queued }. */
   'thread.queue.list': { threadId: string };
   /** Takes one out without sending it. Resolves { queued, removed }. */
@@ -717,7 +794,7 @@ export interface BridgeRequests extends MachineBridgeRequests {
    * Resolves { outcome: steered | queued | sent | approval_pending | full, note (the stored message
    * when steered), runId, queued, reason (engine | ending when queued) }. Never answers an approval.
    */
-  'thread.queue.steer': { threadId: string; text: string };
+  'thread.queue.steer': { threadId: string; text: string } & SecretOk;
   /** P7-B4: the chat's own git worktree, or { worktree: null }. */
   'worktree.get': { threadId: string };
   /** Main asks for the folder in its own dialog. Resolves { worktree, problem }. */
@@ -766,8 +843,6 @@ export interface BridgeRequests extends MachineBridgeRequests {
    * folder's files as `folder/inner/file`), size, and bytes when read. Resolves like attach.pick.
    */
   'attach.drop': { entries: { path: string; size: number; bytes?: Uint8Array }[] };
-  /** P12-O3b: documents the bots delivered this session, newest first. Resolves { documents }. */
-  'documents.list': Record<string, never>;
   /** P12-O3b: one delivered document's words. Resolves { document, words }. */
   'documents.get': { id: string };
   /** P12-O3b: keep it with the person's edits; they change the file only. Resolves { document } or { problem }. */
@@ -793,19 +868,18 @@ export interface BridgeRequests extends MachineBridgeRequests {
    * P12-H4: bots in order, each step in a chat of its own. Resolves { threadIds: string[] }, the
    * steps' chats in order; NOT_FOUND when a bot is gone.
    */
-  'pipeline.start': { title: string; goal: string; botIds: string[] };
   /** Model teams: saved teams, newest change first. Resolves { teams }, checked with teams/model.ts readTeam. */
   'team.list': Record<string, never>;
   /** Make a team, or change one by id. Resolves the team; NOT_FOUND when the bot is gone. */
-  'team.save': { id?: string; name: string; botId: string; roles: TeamRoleView[] };
+  'team.save': TeamDraft & { secretOk?: true };
   'team.delete': { id: string };
   /** Per role and total, from the person's own runs in 30 days. Resolves a TeamEstimateView. */
-  'team.estimate': { roles: TeamRoleView[] };
-  /** Runs a saved team as a pipeline. Resolves { runId, threadIds }. */
-  'team.run': { teamId: string; goal: string };
+  'team.estimate': { roles: TeamDraftRole[] };
+  /** Opens a chat with a saved team on and sends it the goal. Resolves { runId, threadIds }. */
+  'team.run': { teamId: string; goal: string } & SecretOk;
   /** The team's last runs with estimate and real cost per role. Resolves { runs }. */
   'team.runs': { teamId: string };
-  /** The team as a pack: name and roles, never its bot or a key. Resolves { text }. */
+  /** The team as a pack: its design, never a bot or a key. Resolves { text }. */
   'team.exportPack': { teamId: string };
   /** A pack's text saved as a new team for the bot picked. PACK_INVALID or PACK_SECRET when refused. */
   'team.importPack': { text: string; botId: string };
@@ -817,13 +891,13 @@ export interface BridgeRequests extends MachineBridgeRequests {
    * A new bot. Resolves the stored bot, or the errors BOT_LIMIT (MAX_BOTS live bots already) and
    * BOT_NAME_TAKEN (same name ignoring case).
    */
-  'bot.create': BotFields & { name: string; avatar: BotAvatar };
+  'bot.create': BotFields & { name: string; avatar: BotAvatar; secretOk?: true };
   /** Change at least one field. Same errors as bot.create, and NOT_FOUND. */
-  'bot.update': BotFields & { botId: string; name?: string; avatar?: BotAvatar };
+  'bot.update': BotFields & { botId: string; name?: string; avatar?: BotAvatar; secretOk?: true };
   /** Resolves { deleted: true, archived } (archived: the bot had threads or runs, kept as history). */
   'bot.delete': { botId: string };
   /** P12-B10: a bot drafted from the person's words (readBotSuggestion). Creates nothing. */
-  'bot.draft': { description: string };
+  'bot.draft': { description: string; secretOk?: true };
   /** P12-B13: the chosen bots as pack text (readPackText). Refused with BOT_PACK_SECRET when one holds a secret. */
   'bot.packExport': { botIds: string[]; title: string };
   /** P12-B13: what importing the pack would do (readBotPackPreview). Creates nothing. BOT_PACK_INVALID / BOT_PACK_SECRET. */
@@ -845,7 +919,7 @@ export interface BridgeRequests extends MachineBridgeRequests {
    * Change at least one field. memberIds replaces the list (a lead left out moves to the first
    * member); a lead outside the members is ROOM_LEAD_NOT_MEMBER; NOT_FOUND for an unknown room or bot.
    */
-  'room.update': { roomId: string; name?: string; memberIds?: string[]; leadBotId?: string; capDaily?: number | null };
+  'room.update': { roomId: string; name?: string; memberIds?: string[]; leadBotId?: string; capDaily?: number | null; pick?: RoomPick };
   /** Resolves { deleted: true, archived } (archived: the room had threads, which keep working). */
   'room.delete': { roomId: string };
   /** P12-H3: a room chat's owner and its newest changes: { threadId, ownerBotId, log }. */
@@ -872,16 +946,16 @@ export interface BridgeRequests extends MachineBridgeRequests {
    * catchUp 'run_once', threadMode 'same', no cap. ROUTINE_LIMIT at MAX_ROUTINES_PER_TARGET on one bot or room; NOT_FOUND for
    * an unknown bot or room; SCHEDULE_OUT_OF_RANGE for a one-shot time already past.
    */
-  'routine.create': { name: string; botId?: string; roomId?: string; prompt: string; schedule: RoutineSchedule } & RoutineOptions;
+  'routine.create': { name: string; botId?: string; roomId?: string; prompt: string; schedule: RoutineSchedule; secretOk?: true } & RoutineOptions;
   /** Change at least one field; a new bot or room replaces the target. */
-  'routine.update': { routineId: string; name?: string; botId?: string; roomId?: string; prompt?: string; schedule?: RoutineSchedule } & RoutineOptions;
+  'routine.update': { routineId: string; name?: string; botId?: string; roomId?: string; prompt?: string; schedule?: RoutineSchedule; secretOk?: true } & RoutineOptions;
   /** Resolves { deleted: true }. Its threads and runs stay. */
   'routine.delete': { routineId: string };
   /** Fire now, outside the schedule. Resolves { threadId, runId }; BUSY while it runs; the budget and cap codes. */
   'routine.runNow': { routineId: string };
   /**
-   * One sentence, Arabic or English, to a schedule: resolves { schedule, echo: { ar, en }, nextRuns }
-   * (nextRuns: up to SCHEDULE_PREVIEW_RUNS ISO times, soonest first), or SCHEDULE_NOT_UNDERSTOOD
+   * One sentence to a schedule: resolves { schedule, echo, nextRuns } (echo: the schedule in words;
+   * nextRuns: up to SCHEDULE_PREVIEW_RUNS ISO times, soonest first), or SCHEDULE_NOT_UNDERSTOOD
    * (never a guess) / SCHEDULE_OUT_OF_RANGE.
    */
   'routine.parseSchedule': { text: string; timezone?: string; workWeek?: WorkWeek };
@@ -902,21 +976,21 @@ export interface BridgeRequests extends MachineBridgeRequests {
    * JobView; JOB_OPEN when the thread already has an unfinished job, NOT_FOUND for an unknown
    * thread. budgetUsd (>0, up to JOB_BUDGET_MAX_USD): stop and ask once the job spent this much.
    */
-  'job.start': { threadId: string; goal: string; budgetUsd?: number; persist?: boolean };
+  'job.start': { threadId: string; goal: string; budgetUsd?: number; persist?: boolean; tries?: JobTries } & SecretOk;
   /** The thread's newest job, finished or not, or null. */
   'job.get': { threadId: string };
   /**
    * The person's answer to the job's one question (1..JOB_ANSWER_MAX chars, not blank). budgetUsd
    * answers a `cap` block: a new budget, or null for none. Resolves { answered } (false: it no longer waits).
    */
-  'job.answer': { jobId: string; text: string; budgetUsd?: number | null; approve?: boolean };
+  'job.answer': { jobId: string; text: string; budgetUsd?: number | null; approve?: boolean; position?: number } & SecretOk;
   /** Stop the job and its running turn. Resolves { cancelled } (false: it had already ended). */
   'job.cancel': { jobId: string };
   /** P12-D3: sites in a goal that often stop automated browsers. */
   'job.siteWarnings': { goal: string };
   /** P12-B3: voice input. Resolves VoiceStatusView. */
   'voice.status': Record<string, never>;
-  /** Turn voice on or off, pick the model and the language. Strict: exactly these three. */
+  /** Turn voice on or off and pick the model. Strict: exactly these two. */
   'voice.set': VoiceSettingView;
   /** Start downloading a model, after the person said yes to its size. Resolves VoiceStatusView. */
   'voice.download': { model: VoiceModelIdView };
@@ -1099,7 +1173,7 @@ export interface BridgeRequests extends MachineBridgeRequests {
   /** The ids this chat turns off. Resolves { tools }. */
   'chatTools.set': { threadId: string; off: string[] };
   /** The file viewer: an attachment, a path a reply named (main judges it), or main's own dialog. */
-  'fileView.open': { attachmentId: string } | { threadId: string; path: string } | { pick: true };
+  'fileView.open': { attachmentId: string } | { threadId: string; path: string } | { pick: true } | { libraryId: string } | { root: string; path: string };
   /** Write the edited text back; main checks the file again. Resolves { ok, bytes } or { ok: false, problem }. */
   'fileView.save': { token: string; text: string };
   /** A bot's HTML visual: main serves it in a sandboxed frame. Resolves { url }. */
@@ -1119,6 +1193,8 @@ export interface BridgeRequests extends MachineBridgeRequests {
   /** Turn it on for a chat or a bot, after the warning, with the typed phrase. Resolves GodModeView. */
   'godMode.enable': {
     scope: GodModeScope;
+    /** Left out: this PC. */
+    target?: GodModeTarget;
     minutes: GodModeWindow;
     untilJobEnd: boolean;
     cap: number;
@@ -1138,7 +1214,7 @@ export interface BridgeRequests extends MachineBridgeRequests {
   /** From the bar: hand the text to Majarra's window as a new chat's draft. Resolves { sent: true }. */
   'askBar.submit': { text: string; withItem?: boolean };
   /** P12-B4, from the bar: start a chat with the text and answer it in the bar. Resolves { threadId, runId }. */
-  'askBar.ask': { text: string; withItem?: boolean; botId?: string; job?: boolean; factCheck?: boolean; attachments?: string[] };
+  'askBar.ask': { text: string; withItem?: boolean; botId?: string; job?: boolean; factCheck?: boolean; attachments?: string[]; secretOk?: true };
   /** P12-O3b, from the bar: main's own dialog for files to send with the question. Resolves { files, refused }. */
   'askBar.attach': Record<string, never>;
   /** P12-B4, from the bar: show that chat in Majarra's window. Resolves { opened: true }. */
@@ -1179,7 +1255,6 @@ export const TROPHY_IDS = [
 export type TrophyId = (typeof TROPHY_IDS)[number];
 export const SEASON_CHALLENGE_IDS = [
   'job_done',
-  'job_arabic',
   'jobs_done_5',
   'job_under_budget',
   'job_steps_20',
@@ -1295,13 +1370,19 @@ export const PC_APPS_MAX = 32;
 export const PC_APP_INPUT_MAX = 260;
 
 /** God mode (2026-12-17); mirrors packages/shared/src/god-mode.ts. */
-export const GOD_MODE_WINDOWS = [15, 60, 240] as const;
+export const GOD_MODE_WINDOWS = [15, 60, 240, 720, 4320] as const;
+/** Past this only engines whose terms allow work with nobody there go on. */
+export const GOD_MODE_ATTENDED_MINUTES = 240;
 export type GodModeWindow = (typeof GOD_MODE_WINDOWS)[number];
 export const GOD_MODE_CURRENCIES = ['SAR', 'USD', 'EUR', 'GBP', 'AED'] as const;
 export type GodModeCurrency = (typeof GOD_MODE_CURRENCIES)[number];
 export const GOD_MODE_CAP_MAX = 10_000;
 export type GodModeScope = { kind: 'chat'; threadId: string } | { kind: 'bot'; botId: string };
 export interface GodModeSession {
+  /** Where it works; paused after a restart until the person presses Carry on; parked steps that wait. */
+  target?: GodModeTarget;
+  status?: 'on' | 'paused';
+  waiting?: number;
   id: string;
   scope: GodModeScope;
   startedAt: string;
@@ -1767,8 +1848,8 @@ export const JOB_HELPERS_MAX = 200;
 export const JOB_HELPER_TITLE_MAX = 80;
 export const JOB_HELPER_STATUSES = Object.freeze(['running', 'done', 'error', 'cancelled', 'budget'] as const);
 export type JobHelperStatus = (typeof JOB_HELPER_STATUSES)[number];
-/** Why a job waits on the person. `cap`, `stuck`, `run_check`, `connect`, `purchase` and `clarify` are the runner's own. */
-export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase', 'clarify'] as const);
+/** Why a job waits on the person. All but the first four are the runner's own. */
+export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase', 'clarify', 'secret', 'parked', 'god_over'] as const);
 /** An app a step needs, as steps name it (APP_KEY in shared, P11-B8). */
 export const JOB_APP_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const JOB_STEP_APPS_MAX = 8;
@@ -1778,6 +1859,8 @@ export const JOB_CLARIFY_QUESTIONS_MAX = 3;
 export const JOB_CLARIFY_QUESTION_MAX = 200;
 /** Why job.start was refused (JOB_ERROR_CODES in shared). */
 export const JOB_ERROR_CODES = Object.freeze(['JOB_OPEN'] as const);
+/** How often one step is tried before the goal asks for help. */
+export type JobTries = number | 'no_limit';
 export type JobStatus = (typeof JOB_STATUSES)[number];
 export type JobItemStatus = (typeof JOB_ITEM_STATUSES)[number];
 export type JobBlockKind = (typeof JOB_BLOCK_KINDS)[number];
@@ -1829,8 +1912,15 @@ export interface JobItemView {
   parent?: number;
   /** Agents (2026-12-19): planned for the bot itself or for helpers. */
   by?: JobItemBy;
+  /** God mode: the steps this one waits for, by position. */
+  after?: number[];
+  /** God mode: parked until the person does their part. */
+  parked?: { kind: ParkedKind; text: string };
 }
 
+/** What a parked step needs. 'step': a command or action the judge parked. */
+export const PARKED_KINDS = Object.freeze(['login', 'captcha', 'payment', 'secret', 'connect', 'decision', 'stuck', 'step'] as const);
+export type ParkedKind = (typeof PARKED_KINDS)[number];
 /** Agents (2026-12-19): who a step is planned for. */
 export const JOB_ITEM_BY = Object.freeze(['self', 'helpers'] as const);
 export type JobItemBy = (typeof JOB_ITEM_BY)[number];
@@ -2060,6 +2150,9 @@ export const MAX_ROOM_MEMBERS = 8;
 /** Mirrors ROOM_CAP_MAX_USD in packages/shared/src/budget.ts (P2-B7). */
 export const ROOM_CAP_MAX_USD = 1000;
 
+export const ROOM_PICKS = ['lead', 'best'] as const;
+export type RoomPick = (typeof ROOM_PICKS)[number];
+
 /** Same shape as Room in @majarra/shared. Names are user data: shown as is, never translated. */
 export interface RoomSummary {
   id: string;
@@ -2070,6 +2163,8 @@ export interface RoomSummary {
   leadBotId: string | null;
   /** The room's daily spending cap in USD (P2-B7); null: none. */
   capDaily: number | null;
+  /** Who answers when nobody is named: the room's owner, or the member whose job fits. Absent on an older main: the owner. */
+  pick?: RoomPick;
   createdAt: string;
   updatedAt: string;
 }
@@ -2080,9 +2175,9 @@ export const BOT_NAME_MAX = 40;
 export const BOT_ROLE_PROMPT_MAX = 4000;
 /** P12-B12: a bot's short description of itself (BOT_ABOUT_MAX in shared). */
 export const BOT_ABOUT_MAX = 300;
-export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember'] as const);
+export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember', 'violet', 'silver', 'sulphur'] as const);
 export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it'] as const);
-export const BOT_TONES = Object.freeze(['fusha', 'khaleeji', 'brief'] as const);
+export const BOT_TONES = Object.freeze(['brief'] as const);
 export type BotAvatar = (typeof BOT_AVATARS)[number];
 export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
 /** What a chat can pick when it starts: Ask every time, Ask for risky steps, Full access. */
@@ -2171,6 +2266,9 @@ export interface PendingApproval {
   tool: string;
   summary: string;
   risk: 'low' | 'medium' | 'high';
+  /** Only when the whole family was asked for: the chat it waits in, and the role's name. */
+  threadId?: string;
+  roleLabel?: string;
 }
 
 export interface MajarraBridge {
@@ -2231,14 +2329,21 @@ export interface MajarraBridge {
    */
   onUpdatesChanged?(listener: (payload: unknown) => void): () => void;
   /**
-   * Optional preload hook to open an https vendor page in the default browser, resolving to the
-   * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends
-   * allowlisted target=_blank links to shell.openExternal instead, so the link works either way.
+   * The pushes of packages 1 to 6 (2026-12-24). Each is checked by the screen that reads it, and
+   * optional so an older preload still loads the shell. board.changed: { boardId, rev, by, threadId,
+   * tileId }. files.changed: a sheet's new book, or that the library changed. team.updated: a team's
+   * whole live view. thread.changed: { threadId, what }, read that part again. side.event: a side
+   * question's answer as it comes. run.toolOutput: a running command's output, never stored.
    */
-  openExternal?(url: string): Promise<unknown>;
+  onBoardChanged?(listener: (payload: unknown) => void): () => void;
+  onFilesChanged?(listener: (payload: unknown) => void): () => void;
+  onTeamUpdated?(listener: (payload: unknown) => void): () => void;
+  onThreadChanged?(listener: (payload: unknown) => void): () => void;
+  onSideEvent?(listener: (payload: unknown) => void): () => void;
+  onToolOutput?(listener: (payload: unknown) => void): () => void;
   /**
    * Preload hook that writes text to the system clipboard through main (PR #34). Resolves true
-   * once written; false for empty text, text over 8192 characters, or any failure. Never throws.
+   * once written; false for empty text, text over a million characters, or any failure. Never throws.
    * navigator.clipboard is no substitute: the Electron session denies every permission.
    * Optional so an older preload still loads the shell; without it the card says to copy by hand.
    */
@@ -2261,6 +2366,16 @@ export interface ThreadSummary {
   mode?: ChatMode;
   /** The chat's own model; absent: the bot's or the default. */
   model?: string;
+  /** The chat's own engine and thinking level; absent: the bot's. */
+  engine?: string;
+  effort?: TeamEffort;
+  pinnedAt?: string;
+  archivedAt?: string;
+  planMode?: true;
+  /** The team this chat works with. */
+  teamId?: string;
+  /** The chat and message this one was made from. */
+  forkedFrom?: { threadId: string; messageId: string };
 }
 
 /** Same limit as THREAD_TITLE_MAX in @majarra/shared (thread-updated.ts). */
@@ -2396,12 +2511,13 @@ function isThreadSummary(v: unknown): v is ThreadSummary {
 
 /**
  * Read thread.list. Never throws: the answer is checked, since main is trusted for content
- * but not for shape, and a rejected call never shows its error text in the UI.
+ * but not for shape, and a rejected call never shows its error text in the UI. With `archived`
+ * the archived chats, the last one put away on top; else the newest on top.
  */
-export async function listThreads(bridge: MajarraBridge): Promise<ThreadListResult> {
+export async function listThreads(bridge: MajarraBridge, which: { archived?: boolean } = {}): Promise<ThreadListResult> {
   let answer: unknown;
   try {
-    answer = await bridge.invoke('thread.list', {});
+    answer = await bridge.invoke('thread.list', which);
   } catch {
     return { ok: false, code: 'UNAVAILABLE' };
   }
@@ -2411,42 +2527,9 @@ export async function listThreads(bridge: MajarraBridge): Promise<ThreadListResu
     return { ok: false, code };
   }
   if (!Array.isArray(answer.data) || !answer.data.every(isThreadSummary)) return { ok: false, code: 'BAD_RESPONSE' };
-  const threads = [...(answer.data as ThreadSummary[])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const at = (t: ThreadSummary) => (which.archived && t.archivedAt) || t.updatedAt;
+  const threads = [...(answer.data as ThreadSummary[])].sort((a, b) => at(b).localeCompare(at(a)));
   return { ok: true, threads };
-}
-
-const isLocale = (v: unknown): v is Locale => v === 'ar' || v === 'en';
-
-/**
- * The saved UI language from main (D21: on first run main picks it from the Windows language).
- * Null when main has no answer (an older preload, an error or a bad shape). Never throws.
- */
-export async function readLocale(bridge: MajarraBridge): Promise<Locale | null> {
-  try {
-    const answer: unknown = await bridge.invoke('settings.getLocale', {});
-    if (!isRecord(answer) || answer.ok !== true || !isRecord(answer.data)) return null;
-    return isLocale(answer.data.locale) ? answer.data.locale : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Save the UI language in main. Resolves true when main stored it; never throws. */
-export async function saveLocale(bridge: MajarraBridge, locale: Locale): Promise<boolean> {
-  try {
-    const answer: unknown = await bridge.invoke('settings.setLocale', { locale });
-    return isRecord(answer) && answer.ok === true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The language for the first render. Main decides it (saved choice, else the Windows language);
- * with no bridge or no answer the shell stays in Arabic, as before D21.
- */
-export async function initialLocale(bridge: MajarraBridge | null): Promise<Locale> {
-  return (bridge ? await readLocale(bridge) : null) ?? 'ar';
 }
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
@@ -2632,15 +2715,16 @@ export async function listBots(bridge: MajarraBridge): Promise<BotListResult> {
 /** Check one room from main (room.get, room.create, room.update, an entry of room.list). Off-shape: null. */
 export function readRoom(raw: unknown): RoomSummary | null {
   if (!isRecord(raw)) return null;
-  const { id, name, memberIds, leadBotId, capDaily, createdAt, updatedAt } = raw;
+  const { id, name, memberIds, leadBotId, capDaily, pick, createdAt, updatedAt } = raw;
   if (typeof id !== 'string' || id === '') return null;
   if (typeof name !== 'string' || name === '' || name.length > ROOM_NAME_MAX) return null;
   if (!Array.isArray(memberIds) || memberIds.length > MAX_ROOM_MEMBERS) return null;
   if (!memberIds.every((m): m is string => typeof m === 'string' && m !== '')) return null;
   if (leadBotId !== null && !(typeof leadBotId === 'string' && memberIds.includes(leadBotId))) return null;
   if (!(capDaily === null || (isUsd(capDaily) && capDaily <= ROOM_CAP_MAX_USD))) return null;
+  if (pick !== undefined && !oneOf(ROOM_PICKS, pick)) return null;
   if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
-  return { id, name, memberIds: [...memberIds], leadBotId, capDaily, createdAt, updatedAt };
+  return { id, name, memberIds: [...memberIds], leadBotId, capDaily, ...(pick !== undefined && { pick }), createdAt, updatedAt };
 }
 
 export type RoomListResult = { ok: true; rooms: RoomSummary[] } | { ok: false; code: string };
@@ -2703,11 +2787,14 @@ export interface DeliveredDocumentView {
 export type DocumentBlockView =
   | { kind: 'heading'; text: string; level?: 1 | 2 }
   | { kind: 'paragraph'; text: string }
-  | { kind: 'bullets'; items: string[] };
+  | { kind: 'bullets'; items: string[] }
+  | { kind: 'table'; header: string[]; rows: string[][] }
+  | { kind: 'image'; path: string; alt: string };
 
 export interface SlideView {
   title: string;
   bullets?: string[];
+  image?: { path: string; alt: string };
 }
 
 export interface DocumentWordsView {

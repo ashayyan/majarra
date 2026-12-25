@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ATTACH_TEXT_MAX } from '@majarra/shared';
-import { AttachmentStore, imageFormatOf, isImageName, withUntrustedContext } from '../../src/index.js';
+import { PICTURE_BYTES_MAX } from '../../src/engines/pictures.js';
+import { AttachmentNotFoundError, AttachmentStore, imageFormatOf, isImageName, withUntrustedContext } from '../../src/index.js';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -28,6 +29,43 @@ describe('attached images (composer audit)', () => {
     expect(context.text).toContain('PNG');
     expect(context.text).toContain('800×600');
     expect(context.text).toContain('only its name and these details reach you');
+  });
+
+  it('hands over the picture itself, and then says nothing about not being able to see it', () => {
+    const store = new AttachmentStore();
+    const smaller = new Uint8Array([...JPEG, 1, 2]);
+    const cat = store.add('cat.png', PNG, { width: 4000, height: 3000 }, smaller);
+    const note = store.add('notes.md', utf8('hello'));
+    const dog = store.add('dog.jpg', JPEG);
+    if (!('file' in cat) || !('file' in note) || !('file' in dog)) throw new Error('kept');
+    const ids = [cat.file.id, note.file.id, dog.file.id];
+    // Main sends a smaller copy of a big picture; the details stay those of the file.
+    expect(store.pictures(ids)).toEqual([
+      { data: smaller, mimeType: 'image/jpeg', name: 'cat.png' },
+      { data: JPEG, mimeType: 'image/jpeg', name: 'dog.jpg' },
+    ]);
+    const { text } = store.read(ids, true);
+    expect(text).toContain('Image: cat.png\n[PNG, 12 B, 4000×3000 pixels.]');
+    expect(text).not.toContain('reach you');
+    expect(store.read(ids).text).toContain('only its name and these details reach you');
+  });
+
+  it('a picture too big for a model stays a name and details, and says so', () => {
+    const store = new AttachmentStore();
+    const big = new Uint8Array(PICTURE_BYTES_MAX + 1);
+    big.set(PNG);
+    const kept = store.add('big.png', big);
+    if (!('file' in kept)) throw new Error('kept');
+    expect(store.pictures([kept.file.id])).toEqual([]);
+    expect(store.read([kept.file.id], true).text).toContain('only its name and these details reach you');
+  });
+
+  it('its bytes are gone after the message is sent', () => {
+    const store = new AttachmentStore();
+    const kept = store.add('cat.png', PNG);
+    if (!('file' in kept)) throw new Error('kept');
+    store.forget([kept.file.id]);
+    expect(() => store.pictures([kept.file.id])).toThrow(AttachmentNotFoundError);
   });
 
   it('refuses an image whose bytes are not an image', () => {

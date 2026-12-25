@@ -2,36 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { ALLOW_RULES_MAX } from '@majarra/shared';
-import { askRuleMatches, MemoryAllowRules } from '../../src/policy/always-allow.js';
+import { MemoryAllowRules } from '../../src/policy/always-allow.js';
 import { PolicyEngine, type PolicyEngineOptions, type RunPolicy } from '../../src/policy/policy-engine.js';
 import { ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
-
-describe('askRuleMatches', () => {
-  const git = { kind: 'command' as const, tool: 'Bash', value: 'git push' };
-
-  it('matches a command anywhere in a chain or pipe, by its first words', () => {
-    expect(askRuleMatches(git, 'Bash', { command: 'git push origin main' })).toBe(true);
-    expect(askRuleMatches(git, 'bash', { command: 'npm test && GIT push' })).toBe(true);
-    expect(askRuleMatches(git, 'Bash', { command: 'echo x; git push' })).toBe(true);
-    expect(askRuleMatches(git, 'Bash', { command: 'echo $(git push)' })).toBe(true);
-    expect(askRuleMatches(git, 'Bash', { command: 'C:\\tools\\git.exe push' })).toBe(true);
-    expect(askRuleMatches(git, 'Bash', { command: 'git status' })).toBe(false);
-    expect(askRuleMatches(git, 'Bash', { command: 'echo git push' })).toBe(false);
-    expect(askRuleMatches(git, 'Write', { command: 'git push' })).toBe(false);
-    expect(askRuleMatches(git, 'Bash', 'git push')).toBe(false);
-  });
-
-  it('matches a site and its subdomains, and a tool by name', () => {
-    const shop = { kind: 'host' as const, tool: 'browser_navigate', value: 'shop.example' };
-    expect(askRuleMatches(shop, 'browser_navigate', { url: 'https://shop.example/cart' })).toBe(true);
-    expect(askRuleMatches(shop, 'browser_navigate', { url: 'https://pay.shop.example/' })).toBe(true);
-    expect(askRuleMatches(shop, 'browser_navigate', { url: 'https://notshop.example/' })).toBe(false);
-    expect(askRuleMatches({ kind: 'tool', tool: 'Write', value: '' }, 'write', { file_path: '/w/a' })).toBe(true);
-    const anyTool = { kind: 'host' as const, tool: '*', value: 'shop.example' };
-    expect(askRuleMatches(anyTool, 'mcp__web__post', { url: 'https://shop.example/x' })).toBe(true);
-    expect(askRuleMatches({ kind: 'command', tool: '*', value: 'git push' }, 'PowerShell', { command: 'git push' })).toBe(true);
-  });
-});
 
 describe('MemoryAllowRules with Ask first', () => {
   it('keeps up to 20 of each kind, apart', () => {

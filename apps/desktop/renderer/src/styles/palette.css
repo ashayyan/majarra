@@ -1,5 +1,4 @@
-/* UX-5 command palette (docs/UX.md §3): a pixel night panel over a dithered sky. Opens instantly;
-   the only motion is the gold marker stepping in beside the active option. Logical sides only. */
+/* Opens instantly; Logical sides only. */
 
 .palette-layer {
   position: fixed;
@@ -8,93 +7,68 @@
   display: grid;
   justify-items: center;
   align-items: start;
-  padding-block-start: 10vh;
+  padding-block-start: 13vh;
   padding-inline: var(--s-4);
 }
 
-/* A 50% checker dither of the night colour: the app stays visible behind, the way old pixel
-   games dim a scene, with no blur and no smooth fade. */
 .palette-backdrop {
   position: fixed;
   inset: 0;
-  background-image: conic-gradient(var(--night) 25%, transparent 0 50%, var(--night) 0 75%, transparent 0);
-  background-size: 4px 4px;
-  image-rendering: pixelated;
+  background: var(--veil);
 }
 
-/* The hard drop shadow follows the panel's stepped corners, so it sits on the dialog as a filter. */
 .palette {
   position: relative;
-  inline-size: min(640px, 100%);
-  filter: drop-shadow(var(--shadow-card) var(--shadow-card) 0 rgb(0 0 0 / 0.45));
+  inline-size: min(620px, 100%);
 }
 
-[data-theme='light'] .palette {
-  filter: drop-shadow(var(--shadow-card) var(--shadow-card) 0 var(--line));
-}
-
-/* Square pixel corners with one art pixel notched out of each: the frame reads as drawn, not boxed. */
 .palette-panel {
   display: flex;
   flex-direction: column;
   max-block-size: min(600px, 80vh);
-  background: var(--surface);
-  border: var(--border-card) solid var(--line);
-  box-shadow: inset 0 0 0 2px var(--raised);
-  clip-path: polygon(
-    4px 0,
-    calc(100% - 4px) 0,
-    calc(100% - 4px) 4px,
-    100% 4px,
-    100% calc(100% - 4px),
-    calc(100% - 4px) calc(100% - 4px),
-    calc(100% - 4px) 100%,
-    4px 100%,
-    4px calc(100% - 4px),
-    0 calc(100% - 4px),
-    0 4px,
-    4px 4px
-  );
+  background: var(--pop);
+  border: 0;
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
 }
 
-/* ---------- Search row: Suhail shows the way ---------- */
+/* ---------- Search row ---------- */
 
 .palette-search {
   display: flex;
   align-items: center;
-  gap: var(--s-3);
-  padding: var(--s-4);
+  position: relative;
+  padding: 6px 6px 0;
 }
 
-.palette-star {
-  flex: none;
+/* Inside the field, where the typing starts. */
+.palette-search-mark {
+  position: absolute;
+  inset-inline-start: 18px;
+  color: var(--mute);
+  pointer-events: none;
 }
 
 .palette-input {
   flex: 1 1 auto;
   min-inline-size: 0;
-  min-block-size: 48px;
-  padding-inline: var(--s-3);
-  font: 500 20px/1.4 var(--f-display);
-  color: var(--canopus);
-  background: var(--night);
-  border: 1px solid var(--control);
-  border-radius: var(--radius-s);
+  min-block-size: 46px;
+  padding-inline: 40px var(--s-3);
+  font: 400 var(--t-read)/24px var(--font);
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
 }
 
 .palette-input::placeholder {
-  color: var(--muted);
+  color: var(--mute);
   opacity: 1;
 }
 
 .palette-input:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-.palette-sadu {
-  display: block;
-  opacity: 0.6;
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
 }
 
 /* ---------- Options ---------- */
@@ -105,32 +79,22 @@
   overflow-y: auto;
   list-style: none;
   margin: 0;
-  padding-block: var(--s-3);
-  padding-inline: var(--s-2);
+  padding-block: var(--s-2);
+  padding-inline: 6px;
 }
 
 .palette-group + .palette-group {
   margin-block-start: var(--s-3);
 }
 
-/* Same two-tone pixel square as the rail's section titles. */
 .palette-group-title {
   display: flex;
   align-items: center;
   gap: var(--s-2);
   padding-block: var(--s-1);
-  padding-inline: var(--s-3);
-  font: 700 14px/1.4 var(--f-display);
-  color: var(--sand);
-}
-
-.palette-group-title::before {
-  content: '';
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--gold);
-  box-shadow: none;
+  padding-inline: 10px;
+  font: 500 var(--t-small)/18px var(--font);
+  color: var(--mute);
 }
 
 .palette-options {
@@ -142,13 +106,14 @@
 .palette-option {
   position: relative;
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: var(--s-3);
-  min-block-size: 40px;
-  padding-inline: var(--s-4) var(--s-3);
-  color: var(--canopus);
+  column-gap: 10px;
+  min-block-size: 36px;
+  padding-inline: 10px;
+  color: var(--ink);
   cursor: pointer;
+  border-radius: var(--r-row);
 }
 
 .palette-label {
@@ -159,46 +124,54 @@
 }
 
 .palette-option[aria-selected='true'] {
-  background: var(--raised);
-}
-
-/* The active option: a gold bar on the inline-start edge, stepping in on two frames. */
-.palette-option[aria-selected='true']::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  inline-size: 4px;
-  background: var(--gold);
-  animation: palette-mark 80ms steps(2, end) both;
-}
-
-@keyframes palette-mark {
-  from {
-    transform: scaleY(0.5);
-  }
-  to {
-    transform: scaleY(1);
-  }
+  background: var(--pop-hover);
 }
 
 .palette-option[data-tone='ember'] {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .palette-option .keys kbd {
-  background: var(--night);
+  background: var(--raise);
 }
 
 .palette-option[aria-selected='true'] .keys kbd {
-  color: var(--gold);
+  color: var(--ink);
 }
 
 .palette-empty {
   margin: 0;
   padding-block: var(--s-2) var(--s-5);
   padding-inline: var(--s-5);
-  color: var(--sand);
+  color: var(--ink-2);
+}
+
+/* ---------- What was said in the chats: the chat's name over the words found ---------- */
+
+.palette-label[data-hit] {
+  display: flex;
+  flex-direction: column;
+  padding-block: 5px;
+}
+
+.palette-found-chat,
+.palette-found-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.palette-found-words {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.palette-when {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--mute);
+  font-size: var(--t-small);
 }
 
 /* ---------- Footer: the palette's own keys ---------- */
@@ -206,12 +179,12 @@
 .palette-foot {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2) var(--s-5);
-  padding-block: var(--s-3);
+  gap: var(--s-1) var(--s-5);
+  padding-block: 10px;
   padding-inline: var(--s-4);
-  border-block-start: 2px dashed var(--line);
-  font-size: 14px;
-  color: var(--sand);
+  color: var(--mute);
+  font-size: var(--t-small);
+  border-block-start: 1px solid var(--line);
 }
 
 .palette-hint {
@@ -220,135 +193,22 @@
   gap: var(--s-2);
 }
 
-/* ---------- Pixel icons, drawn on a 2px grid in a 16px cell ---------- */
+/* ---------- The line icon beside a row ---------- */
 
 .palette-icon {
-  position: relative;
-  inline-size: 16px;
-  block-size: 16px;
-  color: var(--sand);
-  background-repeat: no-repeat;
+  display: grid;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--mute);
 }
 
 .palette-option[aria-selected='true'] .palette-icon {
-  color: var(--gold);
+  color: var(--ink);
 }
 
 .palette-option[data-tone='ember'] .palette-icon {
-  color: var(--ember);
-}
-
-.palette-icon[data-icon='new'] {
-  background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
-  background-size:
-    4px 12px,
-    12px 4px;
-  background-position: center;
-}
-
-/* The streaming caret, at rest. */
-.palette-icon[data-icon='composer'] {
-  background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
-  background-size:
-    6px 12px,
-    14px 2px;
-  background-position:
-    50% 0,
-    50% 100%;
-}
-
-/* A pixel sun: a core and four rays. */
-.palette-icon[data-icon='theme'] {
-  background-image:
-    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
-    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
-    linear-gradient(currentColor, currentColor);
-  background-size:
-    8px 8px,
-    2px 2px,
-    2px 2px,
-    2px 2px,
-    2px 2px;
-  background-position:
-    center,
-    50% 0,
-    50% 100%,
-    0 50%,
-    100% 50%;
-}
-
-/* Two panes, one behind the other: one text, two languages. */
-.palette-icon[data-icon='language']::before {
-  content: '';
-  position: absolute;
-  inset-block-start: 1px;
-  inset-inline-start: 1px;
-  inline-size: 10px;
-  block-size: 10px;
-  border: 1px solid currentColor;
-  box-sizing: border-box;
-}
-
-.palette-icon[data-icon='language']::after {
-  content: '';
-  position: absolute;
-  inset-block-end: 1px;
-  inset-inline-end: 1px;
-  inline-size: 8px;
-  block-size: 8px;
-  background: currentColor;
-}
-
-.palette-icon[data-icon='stop'] {
-  background-image: linear-gradient(currentColor, currentColor);
-  background-size: 8px 8px;
-  background-position: center;
-}
-
-/* Three pixel bars standing on one ground: the usage screen's day bars (P1-F3). */
-.palette-icon[data-icon='usage'] {
-  background-image:
-    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
-    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
-  background-size:
-    2px 6px,
-    2px 12px,
-    2px 8px,
-    14px 2px;
-  background-position:
-    3px 8px,
-    7px 2px,
-    11px 6px,
-    1px 14px;
-  background-repeat: no-repeat;
-}
-
-/* A speech bubble with its tail on the inline-start side: a conversation. */
-.palette-icon[data-icon='thread']::before {
-  content: '';
-  position: absolute;
-  inset-block-start: 2px;
-  inset-inline: 1px;
-  block-size: 10px;
-  border: 1px solid currentColor;
-  box-sizing: border-box;
-}
-
-.palette-icon[data-icon='thread']::after {
-  content: '';
-  position: absolute;
-  inset-block-start: 12px;
-  inset-inline-start: 3px;
-  inline-size: 4px;
-  block-size: 2px;
-  background: currentColor;
-  box-shadow: 0 2px 0 0 currentColor;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .palette-option[aria-selected='true']::before {
-    animation: none;
-  }
+  color: var(--bad);
 }
 
 /* ---------- Narrow ---------- */
@@ -362,49 +222,63 @@
   .palette-panel {
     max-block-size: calc(100vh - 2 * var(--s-4));
   }
-
-  .palette-search {
-    padding: var(--s-3);
-  }
-
-  .palette-input {
-    font-size: 16px;
-  }
-
-  .palette-option {
-    padding-inline: var(--s-3) var(--s-2);
-  }
 }
 
-/* ---------- P7-F3 shortcuts sheet (Ctrl+/): the palette's panel, read-only rows ---------- */
+/* ---------- P7-F3 shortcuts sheet (Ctrl+/): the palette's panel, read-only rows in two columns ---------- */
+
+.shortcuts {
+  inline-size: min(820px, 100%);
+}
+
+.shortcuts-panel {
+  max-block-size: min(720px, 82vh);
+}
 
 .shortcuts-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
+  padding: var(--s-4) var(--s-4) var(--s-2) var(--s-5);
 }
 
 .shortcuts-title {
   margin: 0;
-  font: 700 18px/1.4 var(--f-display);
-  color: var(--canopus);
+  color: var(--ink);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
 }
 
 .shortcuts-body {
   flex: 1 1 auto;
   min-block-size: 0;
+  padding: var(--s-2) var(--s-5) var(--s-4);
   overflow-y: auto;
-  padding-block: var(--s-3);
-  padding-inline: var(--s-2);
+  columns: 2 300px;
+  column-gap: var(--s-7);
+}
+
+.shortcuts-body:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
+  border-radius: var(--r-row);
+}
+
+.shortcuts-group {
+  margin-block-end: var(--s-5);
+  break-inside: avoid;
+}
+
+.shortcuts-group-title {
+  margin: 0 0 var(--s-1);
+  color: var(--mute);
+  font: 500 var(--t-small)/18px var(--font);
 }
 
 .shortcuts-list {
-  list-style: none;
-  margin: 0 0 var(--s-3);
+  margin: 0;
   padding: 0;
+  list-style: none;
 }
 
 .shortcuts-row {
@@ -412,12 +286,31 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
-  padding-block: var(--s-1);
-  padding-inline: var(--s-3);
+  min-block-size: 32px;
 }
 
-.shortcuts-note {
-  margin: var(--s-2) var(--s-3) 0;
-  font-size: 14px;
-  color: var(--sand);
+.shortcuts-row + .shortcuts-row {
+  border-block-start: 1px solid var(--line);
+}
+
+.shortcuts-row .keys {
+  flex: none;
+}
+
+.shortcuts-slash {
+  flex: none;
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--mono);
+}
+
+.shortcuts-foot {
+  padding: var(--s-3) var(--s-5) var(--s-4);
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+  border-block-start: 1px solid var(--line);
+}
+
+.shortcuts-foot p {
+  margin: 0;
 }

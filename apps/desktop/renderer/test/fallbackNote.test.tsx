@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { engineName } from '../src/bots/engineNames';
 import { readRunEvent } from '../src/chat/api';
 import { chatReducer, initialChat, type RunEvent } from '../src/chat/chatState';
-import { ReplyChips } from '../src/chat/ReplyChips';
-import { I18nProvider, type Locale } from '../src/i18n';
+import { FallbackNote } from '../src/chat/ReplyChips';
 
 const TID = '00000000-0000-4000-8000-000000000001';
 const result = { type: 'result', runId: 'r', seq: 2, status: 'completed' };
@@ -40,18 +39,16 @@ describe('P3-B7 a backup answered: the chat says so', () => {
     expect(s.messages.at(-1)?.meta?.answeredBy).toBeUndefined();
   });
 
-  const show = (locale: Locale, reason: 'AUTH_REQUIRED' | 'UNKNOWN', engine = 'openai') =>
+  const show = (reason: 'AUTH_REQUIRED' | 'UNKNOWN', engine = 'openai') =>
     render(
-      <I18nProvider locale={locale}>
-        <ReplyChips meta={{ answeredBy: { engine, reason } }} />
-      </I18nProvider>,
+      <FallbackNote meta={{ answeredBy: { engine, reason } }} />,
     );
 
-  it('names the backup and the reason in English and Arabic, even with no chips', () => {
-    show('en', 'AUTH_REQUIRED');
+  it('names the backup and the reason, even with no chips', () => {
+    show('AUTH_REQUIRED');
     expect(screen.getByText(/OpenAI API.*answered because the bot's own engine wasn't signed in\./)).toBeInTheDocument();
-    show('ar', 'UNKNOWN', 'codex');
-    expect(screen.getByText(/أجاب .*Codex.* لأن محرك البوت غير متاح\./)).toBeInTheDocument();
+    show('UNKNOWN', 'codex');
+    expect(screen.getByText(/Codex.* answered because the bot's own engine isn't available\./)).toBeInTheDocument();
   });
 
   it('an engine this build does not know is shown by its id', () => {
@@ -62,7 +59,7 @@ describe('P3-B7 a backup answered: the chat says so', () => {
 });
 
 describe('P3-B12 a backup answered because the plan was out of room', () => {
-  const until = new Date(2026, 11, 12, 15, 40).getTime();
+  const until = new Date().setHours(15, 40, 0, 0);
 
   it('reads the plan and its reset time, and drops an off-shape one', () => {
     const fallback = { engine: 'codex', reason: 'PLAN_FULL', from: 'claude', until };
@@ -78,19 +75,15 @@ describe('P3-B12 a backup answered because the plan was out of room', () => {
     }
   });
 
-  const showFull = (locale: Locale, withUntil: boolean) =>
+  const showFull = (withUntil: boolean) =>
     render(
-      <I18nProvider locale={locale}>
-        <ReplyChips meta={{ answeredBy: { engine: 'codex', reason: 'PLAN_FULL', from: 'claude', ...(withUntil && { until }) } }} />
-      </I18nProvider>,
+      <FallbackNote meta={{ answeredBy: { engine: 'codex', reason: 'PLAN_FULL', from: 'claude', ...(withUntil && { until }) } }} />,
     );
 
-  it("says which plan was out of room and until when, in English and Arabic", () => {
-    showFull('en', true);
-    expect(screen.getByText(/Codex.* answered because .*Claude Code.*'s plan was out of room until 15:40\./)).toBeInTheDocument();
-    showFull('en', false);
+  it("says which plan was out of room and until when,", () => {
+    showFull(true);
+    expect(screen.getByText(/Codex.* answered because .*Claude Code.*'s plan was out of room until \d{1,2}:40( PM)?\./)).toBeInTheDocument();
+    showFull(false);
     expect(screen.getByText(/Codex.* answered because .*Claude Code.*'s plan hit its limit a short while ago\./)).toBeInTheDocument();
-    showFull('ar', true);
-    expect(screen.getByText(/أجاب .*Codex.* لأن سعة خطة .*Claude Code.* نفدت حتى 15:40\./)).toBeInTheDocument();
   });
 });

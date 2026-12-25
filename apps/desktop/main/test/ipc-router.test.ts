@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_YES_RULES, IPC_CHANNELS } from '@majarra/shared';
+import { boardHandlers } from '../src/board-handlers.js';
+import { chatHandlers } from '../src/chat-handlers.js';
+import { godModeHandlers } from '../src/god-handlers.js';
+import { modelHandlers } from '../src/model-handlers.js';
+import { orchestraHandlers } from '../src/orchestra-handlers.js';
+import { sheetHandlers } from '../src/sheet-handlers.js';
 import {
   BotRuleError,
   BusyError,
@@ -27,8 +33,19 @@ const THREAD = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 
 const AT = '2026-12-10T09:00:00.000Z';
 
+const notYet = (channel: string) =>
+  vi.fn(async (): Promise<never> => {
+    throw new NotImplementedError(channel);
+  });
+
 function makeHandlers(): IpcHandlers {
   return {
+    ...orchestraHandlers(notYet, { ipcError: (error) => error }),
+    ...boardHandlers(notYet),
+    ...sheetHandlers(notYet),
+    ...chatHandlers(notYet),
+    ...modelHandlers(notYet),
+    ...godModeHandlers(undefined, undefined, notYet),
     'app.ping': vi.fn(async (p: { nonce?: string | undefined }) => ({
       pong: true as const,
       nonce: p.nonce ?? null,
@@ -49,11 +66,9 @@ function makeHandlers(): IpcHandlers {
     'thread.helpers': vi.fn(async () => ({ perTask: 16, parallel: 3 })),
     'thread.setHelpers': vi.fn(async () => ({ perTask: 16, parallel: 3 })),
     'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
-    'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
-    'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),
     'settings.getYesRules': vi.fn(async () => DEFAULT_YES_RULES),
-    'settings.getAutoReview': vi.fn(async () => ({ enabled: false })),
-    'settings.setAutoReview': vi.fn(async () => ({ enabled: false })),
+    'settings.getAutoReview': vi.fn(async () => ({ enabled: false, allowLow: false })),
+    'settings.setAutoReview': vi.fn(async () => ({ enabled: false, allowLow: false })),
     'approval.alwaysOffer': vi.fn(async () => ({ scope: null })),
     'approval.privateCheck': vi.fn(async () => ({ kinds: [] })),
     'skills.list': vi.fn(async () => ({ skills: [] })),
@@ -115,7 +130,6 @@ function makeHandlers(): IpcHandlers {
     'botSessions.list': vi.fn(async () => ({ sites: [] })),
     'botSessions.signOut': vi.fn(async () => ({ removed: 0 })),
     'botSessions.signOutAll': vi.fn(async () => ({ removed: 0 })),
-    'pipeline.start': vi.fn(async () => ({ threadIds: [] })),
     'team.list': vi.fn(async () => ({ teams: [] })),
     'team.save': vi.fn(async () => {
       throw new Error('not in this test');
@@ -218,6 +232,7 @@ function makeHandlers(): IpcHandlers {
       memberIds: [THREAD],
       leadBotId: THREAD,
       capDaily: null,
+      pick: 'lead' as const,
       createdAt: AT,
       updatedAt: AT,
     })),
@@ -395,7 +410,6 @@ function makeHandlers(): IpcHandlers {
     'askBar.submit': vi.fn(async () => ({ sent: true as const })),
     'askBar.ask': vi.fn(async () => ({ threadId: '00000000-0000-4000-8000-000000000001', runId: '00000000-0000-4000-8000-000000000002' })),
     'askBar.attach': vi.fn(async () => ({ files: [], refused: [] })),
-    'documents.list': vi.fn(async () => ({ documents: [] })),
     'documents.get': vi.fn(async () => {
       throw new Error('none');
     }),
@@ -422,7 +436,7 @@ function makeHandlers(): IpcHandlers {
 }
 
 const VOICE = {
-  setting: { on: false, model: 'whisper-turbo' as const, language: 'ar' as const },
+  setting: { on: false, model: 'whisper-turbo' as const },
   engine: true,
   models: [],
   download: null,
@@ -791,17 +805,6 @@ describe('createIpcDispatcher', () => {
       ok: true,
       data: { done: true, step: 'team' },
     });
-  });
-
-  it('never saves an unknown locale or one with extra fields', async () => {
-    const handlers = makeHandlers();
-    const dispatch = createIpcDispatcher(handlers);
-    for (const payload of [{ locale: 'fr' }, { locale: 'en', dir: 'ltr' }, {}]) {
-      const res = await dispatch('settings.setLocale', payload);
-      expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
-    }
-    expect(handlers['settings.setLocale']).not.toHaveBeenCalled();
-    await expect(dispatch('settings.setLocale', { locale: 'en' })).resolves.toEqual({ ok: true, data: { locale: 'en' } });
   });
 
   it('turns a handler crash into INTERNAL without leaking its message', async () => {

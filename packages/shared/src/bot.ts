@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { secretOk } from './paste.js';
 
 /**
  * Bots (P2-B1, PLAN §3): a name, a planet avatar, a role prompt, an engine and model, an approval
@@ -15,8 +16,11 @@ export const BOT_ABOUT_MAX = 300;
 export const BOT_BUDGET_MAX_USD = 1000;
 const BOT_MODEL_MAX = 100;
 
-/** Planet colours of the sprite kit, in brand order (BRAND.md §3, renderer sprites/art.ts). */
-export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember'] as const);
+/**
+ * A bot's planet, one for each of the MAX_BOTS bots, in the order new bots take them. What each
+ * looks like is the renderer's (planets/looks.ts). Ids are stored and travel in packs: add, never rename.
+ */
+export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember', 'violet', 'silver', 'sulphur'] as const);
 /**
  * Engines a stored bot may name (D26). New bots can pick AVAILABLE_BOT_ENGINES only: an engine
  * joins that list once the app can run it and its terms row is checked (D24). `copilot` is the
@@ -77,8 +81,8 @@ export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_d
 export const CHAT_MODES = Object.freeze(['ask_always', 'ask_risky', 'full_access'] as const);
 /** Every level the approval policy knows: a bot's levels and a chat's modes. */
 export const POLICY_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it', 'full_access'] as const);
-/** PLAN §5 per-bot tone override: فصحى / خليجي / مختصر. Null keeps the app default. */
-export const BOT_TONES = Object.freeze(['fusha', 'khaleeji', 'brief'] as const);
+/** PLAN §5 per-bot tone override. Null keeps the app default. */
+export const BOT_TONES = Object.freeze(['brief'] as const);
 
 export type BotAvatar = (typeof BOT_AVATARS)[number];
 export type BotEngine = (typeof BOT_ENGINES)[number];
@@ -198,7 +202,7 @@ const patchFields = {
   tone: fields.tone.optional(),
 };
 
-const hasAField = (patch: Record<string, unknown>): boolean => Object.keys(patch).some((k) => k !== 'botId');
+const hasAField = (patch: Record<string, unknown>): boolean => Object.keys(patch).some((k) => k !== 'botId' && k !== 'secretOk');
 
 /** The fields bot.update changes; at least one. */
 export const botPatchSchema = z
@@ -230,12 +234,12 @@ export const botRequestSchemas = {
   // Live bots, oldest first. No arguments.
   'bot.list': z.strictObject({}),
   'bot.get': z.strictObject({ botId }),
-  'bot.create': botCreateSchema,
-  'bot.update': z.strictObject({ botId, ...patchFields }).refine((p) => hasAField(p), { message: 'Nothing to update' }),
+  'bot.create': botCreateSchema.extend({ secretOk }),
+  'bot.update': z.strictObject({ botId, ...patchFields, secretOk }).refine((p) => hasAField(p), { message: 'Nothing to update' }),
   // A bot with history (threads or runs) is archived, not erased; one without is removed.
   'bot.delete': z.strictObject({ botId }),
   // P12-B10: a draft from the person's words; it creates nothing.
-  'bot.draft': z.strictObject({ description: z.string().trim().min(1).max(BOT_DESCRIPTION_MAX) }),
+  'bot.draft': z.strictObject({ description: z.string().trim().min(1).max(BOT_DESCRIPTION_MAX), secretOk }),
 } as const;
 
 export const botSchema = z.strictObject({

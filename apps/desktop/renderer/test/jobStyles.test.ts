@@ -1,24 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { expectFocusRing, expectLogicalSides, read, rulesOf, sheet } from './styleSheet';
 
-// Vitest blanks CSS imports, so the brand and 360 px rules are checked on the stylesheet itself (as routineStyles).
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-const css = read('src/styles/jobs.css').replace(/\/\*[\s\S]*?\*\//g, '');
-const rule = (selector: string) => {
-  const at = css.indexOf(`${selector} {`);
-  return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
-};
+const css = sheet('jobs.css');
+const rule = (selector: string) => rulesOf(css, selector);
 
 describe('P11-F1 job panel styles', () => {
   it('is loaded by the app', () => {
     expect(read('src/main.tsx')).toContain("import './styles/jobs.css'");
   });
 
-  it('uses logical sides only, so it mirrors in RTL', () => {
-    expect(css).not.toMatch(
-      /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m,
-    );
+  it('uses logical sides only', () => {
+    expectLogicalSides(css);
   });
 
   it('fits 360 px: nothing has a fixed width past the window, and bot text wraps anywhere', () => {
@@ -33,10 +25,30 @@ describe('P11-F1 job panel styles', () => {
     expect(rule('.job-helper')).toMatch(/flex-wrap:\s*wrap/);
   });
 
-  it('gives its fields the 4px gold focus ring; tokens only, square pixels', () => {
-    expect(rule('.job-input:focus-visible')).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
+  it('shows the focus on its fields; tokens only, nothing moves here', () => {
+    expectFocusRing(css, '.job-input:focus-visible');
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-    expect(css).not.toMatch(/border-radius:\s*[1-9]/);
     expect(css).not.toMatch(/transition:/);
+  });
+
+  it('sits in the work panel without a frame of its own, and sets no card inside another', () => {
+    expect(rule('.job')).not.toMatch(/background|border|padding/);
+    expect(rule('.job-prepared')).not.toMatch(/background/);
+  });
+
+  it('steps the sub-steps in, and fits its layout to its own width, not the window', () => {
+    expect(rule('.job')).toMatch(/container-type:\s*inline-size/);
+    expect(css).not.toMatch(/@media \((?:max|min)-width/);
+  });
+
+  it('draws the goal toggle and the helper limits', () => {
+    for (const selector of ['.chat-helpers', '.chat-helpers-fields', '.chat-helpers-actions']) expect(rule(selector), selector).not.toBe('');
+  });
+
+  it('marks only the item that waits for the person in sun yellow', () => {
+    // The kit's work mark is sun yellow in its waiting state only, and the panel leaves it alone.
+    expect(rulesOf(sheet('ui.css'), ".work-mark[data-state='waiting']")).toMatch(/var\(--sun\)/);
+    expect(rule(".job-item[data-state='jobItemNeedsYou'] .job-item-state")).toMatch(/var\(--sun\)/);
+    expect(rule(".job-item[data-state='jobItemCurrent'] .job-item-state")).not.toMatch(/var\(--sun\)/);
   });
 });

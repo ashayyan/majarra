@@ -2,7 +2,8 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 're
 import { createPortal } from 'react-dom';
 import type { MajarraBridge } from '../bridge';
 import { useT } from '../i18n';
-import { useReducedMotion } from '../sprites';
+import { useReducedMotion } from '../motion/reducedMotion';
+import { CloseButton } from '../states/CloseButton';
 import { InstallSkills } from './InstallSkills';
 import { LearnedSkills } from './LearnedSkills';
 
@@ -21,7 +22,7 @@ interface SkillsPopupProps {
 }
 
 /**
- * The skills pop-up: one dialog (STYLE level 2: shadow and scrim) opened from the composer's
+ * The skills pop-up: one dialog opened from the composer's
  * Skills button, `/skills`, or the palette. Two tabs: Learned (skills Majarra grew from chats with
  * this person and the ones they added, with suggested ones on top) and Install (a starter, one they
  * write, or a SKILL.md they pick, shown in full before it is kept). Esc closes, Tab stays inside,
@@ -92,26 +93,24 @@ export function SkillsPopup({ bridge, botId, onUse, onClose, initialTab = 'learn
   };
 
   return createPortal(
-    <div className="skills-layer">
-      <div className="skills-scrim" data-testid="skills-scrim" onClick={close} />
+    <div className="sheet-layer">
+      <div className="sheet-veil" data-testid="skills-scrim" data-motion={still ? 'still' : undefined} onClick={close} />
       <div
         ref={sheet}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="skills-dialog"
+        className="sheet dialog-tall"
         data-motion={still ? 'still' : 'ease'}
         onKeyDown={onKeyDown}
       >
-        <header className="skills-head">
-          <h2 id={titleId} className="skills-title">
+        <header className="sheet-head">
+          <h2 id={titleId} className="sheet-title">
             {t('skillsPopupTitle')}
           </h2>
-          <button type="button" className="btn btn-ghost btn-small" onClick={close}>
-            {t('skillsPopupClose')}
-          </button>
+          <CloseButton onClose={close} />
         </header>
-        <div role="tablist" aria-label={t('skillsPopupTabs')} className="skills-tabs" onKeyDown={onTabKey}>
+        <div role="tablist" aria-label={t('skillsPopupTabs')} className="tabs skills-tabs" onKeyDown={onTabKey}>
           {TABS.map((id) => (
             <button
               key={id}
@@ -124,16 +123,23 @@ export function SkillsPopup({ bridge, botId, onUse, onClose, initialTab = 'learn
               aria-selected={tab === id}
               aria-controls={panelId}
               tabIndex={tab === id ? 0 : -1}
-              className="skills-tab"
               onClick={() => setTab(id)}
             >
               {t(id === 'learned' ? 'skillsTabLearned' : 'skillsTabInstall')}
             </button>
           ))}
         </div>
-        <div id={panelId} role="tabpanel" aria-labelledby={tabIds[tab]} className="skills-panel">
+        <div id={panelId} role="tabpanel" aria-labelledby={tabIds[tab]} className="sheet-body">
           {tab === 'learned' ? (
-            <LearnedSkills bridge={bridge} botId={botId} onUse={use} />
+            <LearnedSkills
+              bridge={bridge}
+              botId={botId}
+              onUse={use}
+              onAdd={() => {
+                setTab('install');
+                tabRefs.current.install?.focus();
+              }}
+            />
           ) : (
             <InstallSkills bridge={bridge} onUse={use} />
           )}

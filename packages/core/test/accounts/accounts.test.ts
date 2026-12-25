@@ -16,6 +16,7 @@ import { FakeEngine } from '../../src/engines/fake-engine.js';
 import { PlanHeadroom } from '../../src/engines/plan-headroom.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { JobStore } from '../../src/jobs/job-store.js';
+import { planPrompt } from '../../src/jobs/job-protocol.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
 import { BotStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 
@@ -233,6 +234,15 @@ describe('Switching accounts (Orchestrator + AccountSwitcher)', () => {
     expect(codexAcc.id).not.toBe(claudeAcc.id);
   });
 
+  it("a chat whose team is on runs on no account, and its own is there when the team is off again", async () => {
+    const a = store.add({ kind: 'claude_plan', engine: 'claude', label: 'Claude Max' });
+    const { orch, switcher, threadId, bot } = setup();
+    await orch.send({ threadId, text: 'plain' }).done;
+    const turn = { threadId, botId: bot.id, unattended: false, pinned: false };
+    expect(switcher.pick({ ...turn, engine: 'team' })).toBeNull();
+    expect(switcher.pick({ ...turn, engine: 'claude' })).toMatchObject({ accountId: a.id });
+  });
+
   it('with no accounts, or none on its engine, the chat runs as configured', async () => {
     const { claude, threadId, orch } = setup();
     await orch.send({ threadId, text: 'hello' }).done;
@@ -275,6 +285,16 @@ describe('Switching accounts (Orchestrator + AccountSwitcher)', () => {
       { engine: 'codex', account_id: b.id },
       { engine: 'codex', account_id: b.id },
     ]);
+  });
+
+  it('hands over the sentence of the person, not the turns Majarra wrote for their goal', async () => {
+    store.update(store.add({ kind: 'claude_plan', engine: 'claude', label: 'Claude Max' }).id, { capTokens: 20 });
+    store.add({ kind: 'codex_plan', engine: 'codex', label: 'Codex Pro' });
+    const { written, threadId, orch } = setup();
+    await orch.send({ threadId, text: planPrompt('Ship the login page', []) }).done;
+    expect(written[0]?.text).toContain('> Ship the login page');
+    expect(written[0]?.text).not.toContain('break it into');
+    expect(written[0]?.text).not.toContain("person's last message");
   });
 
   it('a switch never raises access: the same bot, approval level and ask-every-step', async () => {

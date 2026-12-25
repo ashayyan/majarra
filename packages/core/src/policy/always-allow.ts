@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ALLOW_RULES_MAX, ALLOW_VALUE_MAX, type AllowRule, type AllowRuleEffect, type AllowScope } from '@majarra/shared';
+import { findPastedSecrets } from '../secrets/paste-guard.js';
 
 /**
  * Always allow (P12-L2): the narrow scope a step falls in, and the store of rules the person
@@ -86,9 +87,14 @@ function hostOf(raw: unknown): string | null {
 /**
  * The scope a step falls in, or null when it cannot be scoped safely: a command that chains,
  * pipes or deletes, a runner with no script, a git step that throws work away, a page address
- * that is not http(s), or an input that is not an object.
+ * that is not http(s), an input that is not an object, or a step that names itself with a key.
  */
 export function allowScopeFor(tool: string, input: unknown): AllowScope | null {
+  const scope = scopeOf(tool, input);
+  return scope && scopeHoldsKey(scope) ? null : scope;
+}
+
+function scopeOf(tool: string, input: unknown): AllowScope | null {
   if (tool === '' || tool.length > 128) return null;
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
   const fields = input as Record<string, unknown>;
@@ -104,45 +110,13 @@ export function allowScopeFor(tool: string, input: unknown): AllowScope | null {
   return { kind: 'tool', tool, value: '' };
 }
 
+/** Whether the words of a scope hold a key: a rule stands in a file, on the card and in Settings. */
+export const scopeHoldsKey = ({ tool, value }: AllowScope): boolean => findPastedSecrets(`${tool}\n${value}`).length > 0;
+
 export const sameScope = (a: AllowScope, b: AllowScope): boolean => a.kind === b.kind && a.tool === b.tool && a.value === b.value;
 
 /** Any tool (in a rule's tool) or any bot (in an Ask first rule's botId). */
 export const ANY = '*';
-
-/** The first word of a command, as a name: its last path part, lower case (`C:\\x\\Git.exe` is `git.exe`). */
-const commandName = (word: string) => lower(word.split(/[\\/]/).pop() ?? word).replace(/\.exe$/, '');
-
-/**
- * Whether an Ask first rule (P12-L4) covers this step. Wider than allowScopeFor on purpose, since
- * an Ask first rule can only make a step ask: a command rule matches any part of a chained or
- * piped command that starts with its words, and a site rule matches the site and its subdomains.
- * The tool `*` stands for any tool, so a site or command rule holds whatever tool the engine names.
- */
-export function askRuleMatches(scope: AllowScope, tool: string, input: unknown): boolean {
-  if (scope.tool !== ANY && lower(scope.tool) !== lower(tool)) return false;
-  if (scope.kind === 'tool') return true;
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
-  const fields = input as Record<string, unknown>;
-  if (scope.kind === 'host') {
-    const host = hostOf(fields.url);
-    const want = lower(scope.value);
-    return host !== null && (host === want || host.endsWith(`.${want}`));
-  }
-  const key = Object.keys(fields).find((k) => COMMAND_INPUT_KEYS.includes(lower(k)));
-  const command = key === undefined ? undefined : fields[key];
-  if (typeof command !== 'string') return false;
-  const want = scope.value.trim().split(/\s+/);
-  const [wantFirst, ...wantRest] = want;
-  if (wantFirst === undefined) return false;
-  return command
-    .split(/;|&&|\|\||\||&|\n|\r|\$\(|`|\(|\)/)
-    .map((part) => part.trim().split(/\s+/))
-    .some((words) => {
-      const [first, ...rest] = words;
-      if (first === undefined || commandName(first) !== commandName(wantFirst)) return false;
-      return wantRest.every((w, i) => lower(rest[i] ?? '') === lower(w));
-    });
-}
 
 /** Where the rules live; main keeps them in a file. Every method may throw: a failure asks. */
 export interface AllowRuleStore {

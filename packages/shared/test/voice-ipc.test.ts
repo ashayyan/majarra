@@ -3,6 +3,7 @@ import {
   VOICE_MAX_SAMPLES,
   VOICE_MIN_SAMPLES,
   parseIpcRequest,
+  voiceSettingSchema,
   voiceStatusSchema,
   voiceTranscriptSchema,
   VOICE_TEXT_MAX,
@@ -28,10 +29,10 @@ describe('voice.* requests (P12-B3)', () => {
     expect(JSON.stringify(result)).not.toContain('0.25');
   });
 
-  it('takes a known model, language and switch only', () => {
-    expect(parseIpcRequest('voice.set', { on: true, model: 'whisper-turbo', language: 'ar' }).ok).toBe(true);
-    expect(parseIpcRequest('voice.set', { on: true, model: 'whisper-large', language: 'ar' }).ok).toBe(false);
-    expect(parseIpcRequest('voice.set', { on: true, model: 'whisper-turbo', language: 'fr' }).ok).toBe(false);
+  it('takes a known model and switch only', () => {
+    expect(parseIpcRequest('voice.set', { on: true, model: 'whisper-turbo' }).ok).toBe(true);
+    expect(parseIpcRequest('voice.set', { on: true, model: 'whisper-large' }).ok).toBe(false);
+    expect(parseIpcRequest('voice.set', { on: true, model: 'whisper-turbo', language: 'en' }).ok).toBe(false);
     expect(parseIpcRequest('voice.download', { model: 'cohere-transcribe' }).ok).toBe(true);
     expect(parseIpcRequest('voice.download', { model: 'cohere-transcribe', url: 'https://example.com' }).ok).toBe(false);
     expect(parseIpcRequest('voice.remove', { model: 'whisper-small' }).ok).toBe(true);
@@ -39,10 +40,14 @@ describe('voice.* requests (P12-B3)', () => {
     expect(parseIpcRequest('voice.status', {}).ok).toBe(true);
   });
 
+  it('a setting saved with the old language field still loads, without it', () => {
+    expect(voiceSettingSchema.parse({ on: true, model: 'cohere-transcribe', language: 'ar' })).toEqual({ on: true, model: 'cohere-transcribe' });
+  });
+
   it('checks the answers: a status with no models is fine, a transcript has a cap', () => {
     expect(
       voiceStatusSchema.safeParse({
-        setting: { on: false, model: 'whisper-turbo', language: 'ar' },
+        setting: { on: false, model: 'whisper-turbo' },
         engine: false,
         models: [],
         download: null,

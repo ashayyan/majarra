@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SETTINGS_FILE_NAME, openLocaleSettings } from '../src/locale.js';
+import { SETTINGS_FILE_NAME } from '../src/settings-file.js';
 import { openOnboardingSettings } from '../src/onboarding.js';
 
 const dirs: string[] = [];
@@ -21,16 +21,9 @@ describe('openOnboardingSettings (P5-F2)', () => {
     expect(openOnboardingSettings(tempDir()).get()).toEqual({ done: false, step: 'meet' });
   });
 
-  it('is fresh even after main saved the first-run language (opened first, as main does)', () => {
+  it('another saved setting alone is still a profile that has not seen the welcome', () => {
     const dir = tempDir();
-    const onboarding = openOnboardingSettings(dir);
-    openLocaleSettings(dir, () => ['ar-SA']).get();
-    expect(onboarding.get()).toEqual({ done: false, step: 'meet' });
-  });
-
-  it('a saved language alone is still a profile that has not seen the welcome', () => {
-    const dir = tempDir();
-    writeFileSync(join(dir, SETTINGS_FILE_NAME), JSON.stringify({ locale: 'en' }));
+    writeFileSync(join(dir, SETTINGS_FILE_NAME), JSON.stringify({ botToBot: { on: false } }));
     expect(openOnboardingSettings(dir).get()).toEqual({ done: false, step: 'meet' });
   });
 
@@ -46,15 +39,11 @@ describe('openOnboardingSettings (P5-F2)', () => {
     expect(openOnboardingSettings(dir).get()).toEqual({ done: true, step: 'message' });
   });
 
-  it('keeps the saved language when it writes, and the language keeps onboarding', () => {
+  it('keeps the other settings when it writes', () => {
     const dir = tempDir();
-    const locale = openLocaleSettings(dir, () => ['ar-SA']);
-    const onboarding = openOnboardingSettings(dir);
-    locale.get();
-    onboarding.set({ done: false, step: 'engine' });
-    expect(saved(dir)).toEqual({ locale: 'ar', onboarding: { done: false, step: 'engine' } });
-    locale.set('en');
-    expect(saved(dir)).toEqual({ locale: 'en', onboarding: { done: false, step: 'engine' } });
+    writeFileSync(join(dir, SETTINGS_FILE_NAME), JSON.stringify({ botToBot: { on: false } }));
+    openOnboardingSettings(dir).set({ done: false, step: 'engine' });
+    expect(saved(dir)).toEqual({ botToBot: { on: false }, onboarding: { done: false, step: 'engine' } });
   });
 
   it('treats a broken onboarding value like a missing one', () => {

@@ -96,10 +96,14 @@ export { detectClaudeCli, detectInstalledClaude, type DetectInstalledOptions } f
 export {
   resolveClaudeCommand,
   resolveCliCommand,
+  searchDirs,
   systemResolveDeps,
   type ClaudeCommand,
   type ResolveClaudeDeps,
 } from './engines/claude/resolve-claude.js';
+export { engineEnv } from './engines/engine-env.js';
+export { PICTURE_BYTES_MAX, pictureSupport, type PictureSupport } from './engines/pictures.js';
+export { INSTALL_COMMANDS, installLines, installShell, sameInstallLine, type InstallCommand } from './engines/install-commands.js';
 export {
   ClaudeStreamMapper,
   classifyClaudeTool,
@@ -246,7 +250,9 @@ export {
   CANCEL_DEADLINE_MS,
   EngineInputError,
   type EngineAdapter,
+  type EngineContextReading,
   type EngineInputErrorCode,
+  type EnginePicture,
   type EngineRunRequest,
   type EngineTimingMark,
   type EngineWarmRequest,
@@ -256,6 +262,7 @@ export {
   DELTA_FRAME_MS,
   HISTORY_MESSAGE_LIMIT,
   Orchestrator,
+  EngineNeedsYouError,
   RoomEmptyError,
   QueueUnavailableError,
   ThreadBusyError,
@@ -268,6 +275,7 @@ export {
 } from './orchestrator/orchestrator.js';
 export { PLAIN_CHAT_INSTRUCTIONS, plainChatInstructionsFor, type PlainChatThreads } from './orchestrator/plain-chat.js';
 export { VISUALS_NOTE, withVisualsNote } from './orchestrator/visuals-note.js';
+export { SideQuestions, type SideQuestionsOptions } from './orchestrator/side-questions.js';
 export { ChatToolChoices, withChatToolChoices } from './mcp/chat-tools.js';
 export {
   APPROVAL_TIMEOUT_MS,
@@ -301,23 +309,52 @@ export {
 } from './policy/approval-policy.js';
 export { classifyConnectorCall, classifyConnectorTool, connectorTool, invitesOthers, toolWords, type ConnectorKind } from './policy/connector-policy.js';
 export { EARLIER_YES_MS } from './policy/earlier-yes.js';
-export { allowScopeFor, ANY as ANY_TOOL_OR_BOT, askRuleMatches, sameScope, MemoryAllowRules, type AllowRuleStore } from './policy/always-allow.js';
+export { allowScopeFor, ANY as ANY_TOOL_OR_BOT, sameScope, scopeHoldsKey, MemoryAllowRules, type AllowRuleStore } from './policy/always-allow.js';
+export { ownDataTool } from './policy/own-tools.js';
 export { findPrivateData, isPublicPost, publicPostFindings } from './policy/public-check.js';
 export {
   GOD_PASS_MS,
   GodMode,
   GodModePhraseError,
   godFloorFor,
-  judgeGodCall,
-  spendAmount,
+  type ApprovedPurchase,
+  type GodCallContext,
   type GodFloor,
+  type GodHold,
   type GodJudgement,
   type GodModeAuditEntry,
   type GodModeEnableInput,
+  type GodModeEnabled,
   type GodModeEnd,
   type GodModeOptions,
-  type GodRefusal,
 } from './policy/god-mode.js';
+export { GOD_AWAY_MAX_MS } from './policy/god-restart.js';
+export { NOT_CHOSEN, OTHER_BUTTON } from './policy/page-line.js';
+export { PAGE_TEXT_MAX, pageMoney, stillSays } from './policy/page-total.js';
+export { createGodMode, type GodModeDeps } from './policy/god-wiring.js';
+export { surelyReads, type KnownHints } from './policy/plan-mode.js';
+export { withPlanGate, type PlanGateOptions } from './mcp/plan-gate.js';
+export {
+  judgeCommand,
+  judgeFileChange,
+  type FileChange,
+  type Judgement,
+  type Keep,
+  type Verdict,
+} from './policy/command-judge.js';
+export type { Shell } from './policy/command-parse.js';
+export type { JudgePlace, ScriptReader } from './policy/command-paths.js';
+export {
+  GOD_SEAL_LABEL,
+  GodStore,
+  godSealKey,
+  type GodAnswer,
+  type GodEnding,
+  type GodSession,
+  type GodSnapshotRef,
+  type NewGodEntry,
+  type StoredGodEntry,
+} from './policy/god-store.js';
 export {
   AUTO_REVIEW_TIMEOUT_MS,
   buildAutoReviewRequest,
@@ -404,7 +441,6 @@ export {
   BackgroundQueue,
   TITLE_MAX_WORDS,
   cleanTitle,
-  isMostlyArabic,
   type BackgroundJobKind,
   type BackgroundLogEntry,
   type BackgroundQueueOptions,
@@ -443,7 +479,7 @@ export {
 export { botFileThere, readBotFiles, type BotFileFs, type BotFilesRead } from './bots/bot-file-reader.js';
 export { BotPackError, canonicalJson, exportPack, holdsSecret, importInputs, packTier, previewPack, readPack, signPack, type BotPackErrorCode, type PackOptions } from './bots/bot-pack.js';
 export { botTemplates, type BotTemplate } from './bots/bot-templates.js';
-export { parseMentions, routeRoomMessage, type MentionCandidate } from './rooms/mentions.js';
+export { parseMentions, routeRoom, routeRoomMessage, type MentionCandidate } from './rooms/mentions.js';
 export { ROOM_VIEW_LIMIT, RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from './rooms/room-view.js';
 export {
   DEFAULT_CONTEXT_CAP_TOKENS,
@@ -538,6 +574,8 @@ export {
   type RedactOptions,
   type Redactor,
 } from './secrets/redact.js';
+export { SECRET_TOOL_PREFIX, SecretEnvTools, isMajarrasOwnSecret, withSecretTools, type SecretEnvToolsOptions } from './secrets/env-writer.js';
+export { findPastedSecrets, withoutPastedSecrets, type PastedSecret } from './secrets/paste-guard.js';
 export { AuditLog, type AuditListFilter, type AuditLogOptions, type AuditPage, type AuditRecord } from './audit/audit-log.js';
 export {
   SecretStore,
@@ -552,7 +590,6 @@ export {
   ScheduleParseError,
   checkSchedule,
   describeSchedule,
-  normalizeScheduleText,
   parseScheduleText,
   type ParseScheduleOptions,
   type ParsedSchedule,
@@ -626,6 +663,7 @@ export {
 } from './foresight/brief.js';
 export { resolveWallTime, systemTimeZone, wallTimeOf, type WallTime } from './routines/zoned-time.js';
 export { EvidenceChecker, mailWhat, type EvidenceCheckerOptions, type EvidenceResult, type MailWatch, type NamedCheck, type QueueWatch } from './jobs/evidence.js';
+export { createEvidencePlaces, placeHere, placeOn, type EvidencePlace, type EvidencePlacesDeps } from './jobs/evidence-place.js';
 export { eventText, readEvent, SLACK_MAX_AGE_SECONDS, type EventReading, type IncomingEvent } from './routines/event-receiver.js';
 export { searchMailWatch, startQueueReceiver, WaitInbox, WAIT_ARRIVALS_MAX, WAIT_QUEUES_MAX, type MailSearchResult, type QueueReceiver } from './jobs/wait-inbox.js';
 export { fetchPublicPage, isPublicAddress, SiteCheckError, type SitePage } from './jobs/site-check.js';
@@ -638,10 +676,12 @@ export {
   type ScriptCheckName,
   type ScriptChecksOptions,
 } from './jobs/script-checks.js';
+export { endCutShortRuns } from './orchestrator/cut-short.js';
 export { itemPrompt, planPrompt, readSignal, type BotSignal } from './jobs/job-protocol.js';
 export { JobBusyError, JobStore, type Job, type JobItem, type JobItemStatus, type JobStatus, type JobUsage, type JobHelper } from './jobs/job-store.js';
-export { JobGoalError, JobRunner, type JobRunnerOptions } from './jobs/job-runner.js';
-export { botMayType, guardedField, type FieldInfo, type GuardedField } from './browser/field-guard.js';
+export { JobGoalError, JobRunner, JobTriesError, type JobRunnerOptions } from './jobs/job-runner.js';
+export { createParkForPerson, type JobGodMode, type JobGodReport, type ParkAsk, type ParkForPerson } from './jobs/god-job.js';
+export { botMayType, guardedField, type ButtonInfo, type FieldInfo, type GuardedField } from './browser/field-guard.js';
 export { SCREEN_IDLE_MS, SCREEN_WAIT_MS, ScreenQueue, type ScreenQueueOptions, type ScreenTurn } from './browser/screen-queue.js';
 export {
   RECORDED_ACTIONS,
@@ -829,24 +869,31 @@ export {
   type HandoffOptions,
   type HandoffResult,
 } from './team/handoff.js';
+export { ModelTeamError, ModelTeams, TEAM_RUNS_LISTED, type ModelTeamErrorCode, type ModelTeamsOptions } from './team/model-teams.js';
+export { allowedPick, checkTeam, pickProblem, planningPick, type RolePick, type RoleProblemCode, type TeamUse } from './team/team-check.js';
+export { TeamFigures, spread, type RoleTaken, type TeamFiguresOptions } from './team/team-figures.js';
 export {
-  PIPELINE_OUTPUT_MAX,
-  PIPELINE_SEND_BACKS,
-  Pipeline,
-  PipelineError,
-  SEND_BACK,
-  sentBack,
-  stepTitle,
-  type PipelineErrorCode,
-  type PipelineOptions,
-  type PipelineResult,
-  type PipelineRole,
-  type PipelineStatus,
-  type PipelineStepOutcome,
-  type PipelineStepStatus,
-  type StartedPipeline,
-} from './team/pipeline.js';
-export { ModelTeamError, ModelTeams, TEAM_RUNS_LISTED, spread, type ModelTeamErrorCode, type ModelTeamsOptions } from './team/model-teams.js';
+  TeamRunner,
+  TeamRunnerError,
+  type PreparedRun,
+  type TeamClock,
+  type TeamOutcome,
+  type TeamRunStatus,
+  type TeamRunnerOptions,
+} from './team/team-runner.js';
+export { chatTeams, withTeams, type TeamEngineDeps } from './team/team-engine.js';
+export { readAsk, readSendBack, type TeamTurn } from './team/role-brief.js';
+export { ChatFamily, FAMILY_STEPS_MAX, type FamilyKind, type FamilyMember } from './team/family.js';
+export {
+  TEAM_ENGINE_ID,
+  TeamRows,
+  promptHash,
+  type TeamRoleRow,
+  type TeamRow,
+  type TeamRowDraft,
+  type TeamRunRow,
+  type TeamTurnRow,
+} from './team/team-rows.js';
 export {
   parseSkillFile,
   renderSkillFile,
@@ -870,7 +917,7 @@ export type { ClaudeImportReading, ClaudeImportSkill } from './skills/claude-imp
 export type { SkillToolsOptions } from './skills/skill-tools.js';
 export { BRIDGE_TOOL_PREFIX, dryRunSkill, rememberListedTools, toolsNamedIn } from './skills/skill-replay.js';
 export type { ListedTools, SkillReplayProblem, SkillReplayResult } from './skills/skill-replay.js';
-export { crc32, readZip, writeZip, ZIP_PARTS_MAX } from './documents/zip.js';
+export { crc32, patchZip, readZip, writeZip, ZIP_PARTS_MAX, zipOpenSize } from './documents/zip.js';
 export type { ZipPart } from './documents/zip.js';
 export { isRtl, pdfUnsupported, writeDocument, writeDocx, writePdf, writePptx, xmlText } from './documents/write.js';
 export type { DocumentWords } from './documents/write.js';
@@ -957,6 +1004,7 @@ export {
 } from './coding/github-remote.js';
 export { TURN_SNAPSHOT_WAIT_MS, withWorktreeTurns, type TurnSnapshots } from './coding/worktree-turns.js';
 export { parseUnifiedDiff, unquoteGitPath, type ParseLimits, type ParsedDiff } from './coding/diff-parse.js';
+export { FolderSnapshots, type FolderSnapshotsOptions, type RestoreProblem, type SnapshotInfo, type SnapshotProblem, type SnapshotRestored, type SnapshotTaken } from './coding/folder-snapshots.js';
 export { GitUnavailableError, runGit, type GitResult, type GitRunOptions } from './coding/git.js';
 export {
   buildRepoMap,
@@ -1010,7 +1058,6 @@ export type {
   TelegramFetch,
   TelegramMessage,
   TelegramState,
-  TelegramWords,
 } from './telegram/telegram-bridge.js';
 export {
   TELEGRAM_PAIR_ALPHABET,
@@ -1050,7 +1097,7 @@ export { PROFILE_ENV, profileEnv } from './accounts/profiles.js';
 export { TROPHY_NOTES_MAX, TrophyError, TrophyStore } from './trophies/trophy-store.js';
 export type { RoutineFiringNote } from './trophies/trophy-store.js';
 export { CHALLENGES, seasonAt, TRACK, TROPHIES } from './trophies/catalog.js';
-export { arabicShare, CLEAN_MONTH_DAYS, CLEAN_MONTH_RUNS } from './trophies/evidence.js';
+export { CLEAN_MONTH_DAYS, CLEAN_MONTH_RUNS } from './trophies/evidence.js';
 // Machines (owner, 2026-12-19): where a bot works (this PC, WSL, a server over SSH, a container).
 export { MachineStore, MachineStoreError, type MachineStoreErrorCode } from './machines/machine-store.js';
 export {
@@ -1072,3 +1119,12 @@ export {
 } from './machines/machine-command.js';
 export { MACHINE_CHECK_MS, checkMachine, listWslDistros, localClis, runCommand, type CommandOutput as MachineCommandOutput, type MachineCheckDeps } from './machines/machine-probe.js';
 export { MachineEngines, launcherFor, type EngineLauncher, type MachineEnginesOptions } from './machines/machine-engines.js';
+export { MachineExec, type MachineExecDeps, type MachineRunOptions, type MachineRunResult } from './machines/machine-exec.js';
+export { MachineCopies, exportRegistryKeys, pruneRegistryKeys, type CopyProblem, type MachineCopiesOptions, type MachineCopy, type MachineRestored } from './machines/system-record.js';
+// Feature packages (2026-12-24): each one exports from its own index.
+export * from './boards/index.js';
+export * from './sheets/index.js';
+export * from './library/index.js';
+export * from './research/index.js';
+export * from './pictures/index.js';
+export * from './workspace-tools/index.js';

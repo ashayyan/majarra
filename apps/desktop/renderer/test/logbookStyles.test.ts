@@ -1,56 +1,46 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { expectEasedMotion, expectFocusRing, expectLogicalSides, read, rulesOf, sheet } from './styleSheet';
 
-// P4-F1: Vitest blanks CSS imports, so the brand rules are checked on the stylesheet itself.
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-const css = read('src/styles/logbook.css').replace(/\/\*[\s\S]*?\*\//g, '');
-const rule = (selector: string) => {
-  const at = css.search(new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{`, 'm'));
-  return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
-};
+const css = sheet('logbook.css');
+const rule = (selector: string) => rulesOf(css, selector);
 
-describe('P4-F1 logbook styles (BRAND.md §3-§8)', () => {
+describe('P4-F1 logbook styles', () => {
   it('is loaded by the app', () => {
     expect(read('src/main.tsx')).toContain("import './styles/logbook.css'");
   });
 
   it('uses logical sides only', () => {
-    expect(css).not.toMatch(
-      /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m,
-    );
+    expectLogicalSides(css);
   });
 
-  it('follows both themes: colours only through the tokens, never a literal', () => {
+  it('takes colours only through the tokens, never a literal', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(css).not.toMatch(/\b(rgb|hsl)a?\(/);
   });
 
-  it('keeps gold for the live lamp, a line that just arrived, the picked filter and focus', () => {
-    expect(rule('.logbook-live-lamp')).toMatch(/background:\s*var\(--gold\)/);
-    expect(rule(".logbook-entry[data-fresh='true']")).toMatch(/border-inline-start-color:\s*var\(--gold\)/);
-    expect(rule(".logbook-chip[aria-pressed='true']")).toMatch(/var\(--gold\)/);
-    expect(css).toMatch(/\.logbook-entry:focus-visible[^{]*\{\s*outline:\s*var\(--focus-width\) solid var\(--gold\)/);
-    expect(rule('.run-logbook:focus-visible')).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
+  it('lights the live lamp, brings a new line in and shows the focus', () => {
+    expect(rule('.logbook-live-lamp')).toMatch(/background:\s*var\(--ink\)/);
+    expect(rule(".logbook-entry[data-fresh='true']")).toMatch(/animation:\s*logbook-arrive/);
+    expectFocusRing(css, '.logbook-entry:focus-visible');
+    // The run panel's way here is a kit button: ui.css draws its ring, and nothing there takes it away.
+    expect(sheet('runpanel.css')).not.toMatch(/\.run-logbook[^{]*\{[^}]*outline:\s*none/);
   });
 
-  it('moves only in steps, and not at all under reduced motion (the lamp holds still, lit)', () => {
-    const animations = [...css.matchAll(/animation:\s*([^;]+);/g)].map((m) => m[1] ?? '');
-    expect(animations.length).toBeGreaterThan(0);
-    for (const a of animations) expect(a === 'none' || /steps\(/.test(a), a).toBe(true);
-    expect(css).not.toMatch(/transition:/);
+  it('eases, and does not move at all under reduced motion (the lamp holds still, lit)', () => {
+    expect(rule('.logbook-live-lamp')).toMatch(/animation:\s*logbook-live-step/);
+    expectEasedMotion(css);
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*\.logbook-live-lamp[^]*animation:\s*none/);
     expect(rule(".logbook-live[data-motion='still'] .logbook-live-lamp")).toMatch(/animation:\s*none/);
     expect(rule(".logbook-days[data-motion='still'] .logbook-entry")).toMatch(/animation:\s*none/);
   });
 
-  it('sets times in Plex with tabular figures; no Jersey 10 at small sizes', () => {
-    expect(css).not.toMatch(/var\(--f-num\)/);
-    expect(rule('.logbook-time')).toMatch(/font-variant-numeric:\s*tabular-nums/);
+  it('keeps every filter on one line, in a narrow window too', () => {
+    expect(rule('.logbook-filters')).toMatch(/display:\s*flex/);
+    expect(rule('.logbook-filters')).not.toMatch(/flex-wrap:\s*wrap/);
+    expect(rule('.logbook-filters > select')).toMatch(/min-inline-size:\s*0/);
   });
 
-  it('has square pixel corners and no smooth blur', () => {
-    expect(css).not.toMatch(/border-radius:\s*[1-9]/);
-    expect(css).not.toMatch(/blur\(/);
+  it('writes its times in plain figures: the tabular ones have a slashed zero, and are for columns of numbers', () => {
+    for (const file of ['logbook.css', 'documents.css', 'trophies.css', 'jobs.css', 'runpanel.css']) expect(sheet(file), file).not.toMatch(/tabular-nums/);
   });
 });

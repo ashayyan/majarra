@@ -5,7 +5,7 @@
  * that is gone, the wake lock, and the audit log.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { Routine, ThreadMessage } from '@majarra/shared';
+import type { Routine, TeamRole, ThreadMessage } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AuditLog } from '../../src/audit/audit-log.js';
 import { SpendingCapReachedError } from '../../src/ledger/spending-caps.js';
@@ -16,11 +16,13 @@ import { RoutineScheduler, type RoutineFiring } from '../../src/routines/schedul
 import { BotStore, RoomStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 import { MIGRATIONS } from '../../src/store/migrations.js';
 import { routineSkillName, routineSkillText } from '../../src/skills/routine-skill.js';
+import { TeamRows } from '../../src/team/team-rows.js';
+import { role, rolesOf } from '../team/team-roles.js';
 import { FakeClock } from './fake-clock.js';
 
 /** A stub orchestrator: each send starts a run that stays live until `finish`. */
 class StubOrchestrator {
-  readonly sent: { threadId: string; text: string; unattended?: boolean; at: string }[] = [];
+  readonly sent: { threadId: string; text: string; unattended?: boolean; presence?: 'here' | 'away'; at: string }[] = [];
   readonly #open = new Map<string, (o: RunOutcome) => void>();
   refuse: Error | null = null;
   #n = 0;
@@ -134,7 +136,7 @@ describe('firing on time (P5-B1)', () => {
     expect(sentAt()).toEqual(['2026-12-11T06:00:00.000Z']);
     expect(orch.sent[0]?.text).toBe('brief me');
     // P12-S8: nobody is watching a routine's run, so its mail waits for the person's Send.
-    expect(orch.sent[0]?.unattended).toBe(true);
+    expect(orch.sent[0]).toMatchObject({ unattended: true, presence: 'away' });
     expect(routines.get(r.id)).toMatchObject({ nextRunAt: '2026-12-12T06:00:00.000Z', lastStatus: 'running', lastRunAt: '2026-12-11T06:00:00.000Z' });
     orch.finish('done');
     await settle();
@@ -416,7 +418,8 @@ describe('engine policy for routines (P3-B9)', () => {
     expect(routines.get(r.id)?.lastStatus).toBe('refused');
 
     s.runNow(r.id);
-    expect(orch.sent).toHaveLength(1);
+    // The person is there; its mail still waits for them.
+    expect(orch.sent).toMatchObject([{ unattended: true, presence: 'here' }]);
     orch.finish();
     await settle();
   });
@@ -429,6 +432,71 @@ describe('engine policy for routines (P3-B9)', () => {
     await settle();
     expect(orch.sent).toEqual([]);
     expect(fired.at(-1)).toMatchObject({ status: 'refused', code: 'ENGINE_NOT_UNATTENDED' });
+  });
+
+  it('a routine that writes in a chat with an engine of its own is judged by that engine, and never falls back quietly', async () => {
+    const r = routines.create({ name: 'Nightly', botId, prompt: 'x', schedule: daily9 });
+    start();
+    clock.advance(HOUR);
+    orch.finish();
+    await settle();
+    expect(orch.sent).toHaveLength(1);
+    const chat = routines.get(r.id)?.threadId ?? '';
+    threads.setChoice(chat, { model: null, engine: 'codex' });
+    clock.advance(DAY);
+    await settle();
+    expect(orch.sent).toHaveLength(1);
+    expect(fired.at(-1)).toMatchObject({ status: 'refused', code: 'ENGINE_NOT_UNATTENDED' });
+    // Back on the bot's own engine it runs again; so does a routine that starts a new chat each time.
+    threads.setChoice(chat, { model: null, engine: null });
+    clock.advance(DAY);
+    orch.finish();
+    await settle();
+    expect(orch.sent).toHaveLength(2);
+    threads.setChoice(chat, { model: null, engine: 'codex' });
+    routines.update(r.id, { threadMode: 'new' });
+    clock.advance(DAY);
+    orch.finish();
+    await settle();
+    expect(orch.sent).toHaveLength(3);
+  });
+
+  it('a chat moved from an engine that may not run unattended to one that may runs its routine', async () => {
+    const copilot = bots.create({ name: 'Copilot', avatar: 'rose', engine: 'copilot' }).id;
+    const r = routines.create({ name: 'Nightly', botId: copilot, prompt: 'x', schedule: daily9 });
+    const s = start();
+    s.runNow(r.id);
+    orch.finish();
+    await settle();
+    threads.setChoice(routines.get(r.id)?.threadId ?? '', { model: null, engine: 'claude' });
+    clock.advance(HOUR);
+    expect(orch.sent).toHaveLength(2);
+    orch.finish();
+    await settle();
+  });
+
+  it('a routine that writes in a chat with a team is judged by every role of the team and their backups', async () => {
+    const r = routines.create({ name: 'Nightly', botId, prompt: 'x', schedule: daily9 });
+    start();
+    clock.advance(HOUR);
+    orch.finish();
+    await settle();
+    const teams = new TeamRows(db);
+    const team = (over: Partial<TeamRole>) => teams.changeTeam('t', { name: 'Team', botId, roles: rolesOf([role({ engine: 'claude', model: null, effort: null }), role({ kind: 'builder', engine: 'claude', model: null, effort: null, ...over })]) });
+    teams.addTeam('t', { name: 'Team', botId, roles: [] });
+    db.prepare("UPDATE thread SET team_id = 't' WHERE id = ?").run(routines.get(r.id)?.threadId ?? '');
+    for (const over of [{ engine: 'antigravity' }, { backups: [{ engine: 'codex', model: null }] }] satisfies Partial<TeamRole>[]) {
+      team(over);
+      clock.advance(DAY);
+      await settle();
+      expect(orch.sent).toHaveLength(1);
+      expect(fired.at(-1)).toMatchObject({ status: 'refused', code: 'ENGINE_NOT_UNATTENDED' });
+    }
+    team({ engine: 'openai' });
+    clock.advance(DAY);
+    orch.finish();
+    await settle();
+    expect(orch.sent).toHaveLength(2);
   });
 
   it('a room routine is refused when any live member is on such an engine', async () => {

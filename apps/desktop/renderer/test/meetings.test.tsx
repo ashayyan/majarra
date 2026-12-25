@@ -2,12 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { MeetingsScreen } from '../src/meetings/MeetingsScreen';
 import { getMeetingSeries, listMeetingSeries } from '../src/meetings/api';
 import { createMockBridge, type MockMeeting } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
+import { fillTemplate } from '../src/galaxy/model';
 
 // P12-J3/J4: the person reads and forgets what the bots recorded from meeting notes.
 
@@ -32,15 +31,13 @@ const SECOND: MockMeeting = {
 };
 const BOARD: MockMeeting = { id: id(3), series: 'Board', title: 'Q4 board', heldOn: '2026-11-20', summary: 'Approved hiring.', decisions: [], actions: [] };
 
-function setup(meetings: MockMeeting[] = [FIRST, SECOND, BOARD], locale: Locale = 'en') {
+function setup(meetings: MockMeeting[] = [FIRST, SECOND, BOARD]) {
   const mock = createMockBridge({ meetings });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const onClose = vi.fn();
   render(
-    <I18nProvider locale={locale}>
-      <MeetingsScreen bridge={bridge} onClose={onClose} />
-    </I18nProvider>,
+    <MeetingsScreen bridge={bridge} onClose={onClose} />,
   );
   return { mock, invoke, onClose, user: userEvent.setup() };
 }
@@ -63,21 +60,29 @@ describe('P12-J3/J4 meetings screen', () => {
   it('lists series, opens one with its decisions and open actions, and reads a summary', async () => {
     const { user } = setup();
     expect(await screen.findByText('Weekly marketing')).toBeTruthy();
-    expect(screen.getByText('2 meetings · last 2026-12-08')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Open Weekly marketing' }));
+    expect(screen.getByText(fillTemplate(en.meetSeriesLine, { n: '2' }))).toBeTruthy();
+    expect(screen.getByText('Last on 8 Dec 2026')).toBeTruthy();
+    expect(screen.getByText('1 meeting')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^Weekly marketing/ }));
     expect(await screen.findByRole('heading', { name: 'Weekly marketing' })).toBeTruthy();
     expect(screen.getByText('Launch on Jan 24')).toBeTruthy();
-    expect(screen.getByText('Decided 2026-12-08 · replaced: Launch on Jan 10')).toBeTruthy();
-    expect(screen.getByText('Owner: Ahmed · Due 2026-12-05 · Set 2026-12-01')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Read Weekly sync' }));
+    expect(screen.getByText('Decided 8 Dec 2026')).toBeTruthy();
+    expect(screen.getByText('Replaced: Launch on Jan 10')).toBeTruthy();
+    for (const words of ['Owner: Ahmed', 'Due 5 Dec 2026', 'Set 1 Dec 2026']) expect(screen.getByText(words)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^Weekly sync/ }));
     expect(await screen.findByRole('heading', { name: 'Weekly sync' })).toBeTruthy();
     expect(screen.getByText(/Planned the launch\./)).toBeTruthy();
+    expect(screen.getByText('Weekly marketing, 1 Dec 2026')).toBeTruthy();
+    // Back goes up one level at a time, and says where to.
+    await user.click(screen.getByRole('button', { name: 'Weekly marketing' }));
+    await user.click(await screen.findByRole('button', { name: en.meetBackToList }));
+    expect(await screen.findByRole('heading', { name: en.meetTitle })).toHaveFocus();
   });
 
   it('forgets a meeting only on the second press, then a whole series', async () => {
     const { user, mock } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Open Weekly marketing' }));
-    await user.click(await screen.findByRole('button', { name: 'Read Launch review' }));
+    await user.click(await screen.findByRole('button', { name: /^Weekly marketing/ }));
+    await user.click(await screen.findByRole('button', { name: /^Launch review/ }));
     await user.click(await screen.findByRole('button', { name: 'Forget this meeting' }));
     expect(mock.meetingsKept()).toHaveLength(3);
     await user.click(screen.getByRole('button', { name: 'Press again to forget this meeting' }));
@@ -91,7 +96,7 @@ describe('P12-J3/J4 meetings screen', () => {
 
   it('Escape goes back a level, then closes', async () => {
     const { user, onClose } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Open Board' }));
+    await user.click(await screen.findByRole('button', { name: /^Board/ }));
     await screen.findByRole('heading', { name: 'Board' });
     await user.keyboard('{Escape}');
     expect(await screen.findByRole('heading', { name: 'Meetings' })).toBeTruthy();
@@ -100,9 +105,24 @@ describe('P12-J3/J4 meetings screen', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('says so when nothing is recorded, in Arabic too', async () => {
-    setup([], 'ar');
-    expect(await screen.findByText(ar.meetNone)).toBeTruthy();
-    expect(Object.keys(en).filter((k) => k.startsWith('meet')).every((k) => k in ar)).toBe(true);
+  it('says it is reading, and a failure can be tried again and never reads as empty', async () => {
+    const mock = createMockBridge({ meetings: [BOARD] });
+    let fail = true;
+    const bridge: MajarraBridge = {
+      channels: mock.channels,
+      invoke: ((channel: BridgeChannel, payload: never) => (fail ? Promise.reject(new Error('no')) : mock.invoke(channel, payload))) as MajarraBridge['invoke'],
+    };
+    render(<MeetingsScreen bridge={bridge} onClose={vi.fn()} />);
+    expect(screen.getByText(en.meetLoading)).toBeTruthy();
+    expect(await screen.findByText(en.meetLoadFailed)).toBeTruthy();
+    expect(screen.queryByText(en.meetNone)).toBeNull();
+    fail = false;
+    await userEvent.setup().click(screen.getByRole('button', { name: en.retry }));
+    expect(await screen.findByRole('button', { name: /^Board/ })).toBeTruthy();
+  });
+
+  it('says so when nothing is recorded', async () => {
+    setup([]);
+    expect(await screen.findByText(en.meetNone)).toBeTruthy();
   });
 });

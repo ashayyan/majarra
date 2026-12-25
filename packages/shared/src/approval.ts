@@ -13,6 +13,9 @@ export const pendingApprovalSchema = z.strictObject({
   tool: approvalRequestEventSchema.shape.tool,
   summary: approvalRequestEventSchema.shape.summary,
   risk: approvalRequestEventSchema.shape.risk,
+  /** Set when the request asked for the whole family: the chat it waits in, and the role's name. */
+  threadId: z.uuid().optional(),
+  roleLabel: z.string().max(60).optional(),
 });
 
 export type PendingApproval = z.output<typeof pendingApprovalSchema>;

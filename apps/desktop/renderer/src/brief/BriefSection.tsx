@@ -95,7 +95,6 @@ export function BriefSection({ bridge, onShown }: { bridge: MajarraBridge; /** S
           id={ids.time}
           className="connections-input brief-time-input"
           type="time"
-          dir="ltr"
           value={settings.time}
           disabled={busy}
           aria-describedby={ids.hint}
@@ -105,7 +104,7 @@ export function BriefSection({ bridge, onShown }: { bridge: MajarraBridge; /** S
           {t('briefTimeHint')}
         </p>
       </div>
-      <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void makeNow()}>
+      <button type="button" className="btn" disabled={busy} onClick={() => void makeNow()}>
         {t('briefNow')}
       </button>
       {notice && (

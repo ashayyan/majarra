@@ -58,9 +58,13 @@ export function readYesRules(value: unknown): YesRules {
  * Auto review (P12-L3): a cheap model's second opinion on steps that would run without asking.
  * Off by default. It can only make a step ask.
  */
-export const autoReviewSettingSchema = z.strictObject({ enabled: z.boolean() });
+export const autoReviewSettingSchema = z.strictObject({
+  enabled: z.boolean(),
+  /** The review may also let a low-risk step run. Off by default; never a send, a payment, a delete or a post. */
+  allowLow: z.boolean().default(false),
+});
 export type AutoReviewSetting = z.infer<typeof autoReviewSettingSchema>;
-export const DEFAULT_AUTO_REVIEW: AutoReviewSetting = Object.freeze({ enabled: false });
+export const DEFAULT_AUTO_REVIEW: AutoReviewSetting = Object.freeze({ enabled: false, allowLow: false });
 
 export const yesRulesRequestSchemas = {
   'settings.getYesRules': z.strictObject({}),

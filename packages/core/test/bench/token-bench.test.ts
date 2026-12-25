@@ -43,7 +43,7 @@ class TapEngine implements EngineAdapter {
 }
 
 const SCENARIO: Record<string, string> = { a: 'plain', b: 'tool_call', c: 'partial', d: 'approval' };
-const task = (id: string, lang: 'en' | 'ar'): BenchTask => ({ id, lang, prompt: `task ${id}`, expect: ['the'] });
+const task = (id: string): BenchTask => ({ id, prompt: `task ${id}`, expect: ['the'] });
 
 async function benchOverReplay(tasks: readonly BenchTask[], repeats = 1) {
   const taps: TapEngine[] = [];
@@ -92,7 +92,7 @@ const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 
 describe('token bench (P9-B1)', () => {
   it('the CSV totals equal the usage events of the recorded streams, run by run', async () => {
-    const { rows, taps } = await benchOverReplay([task('a', 'en'), task('b', 'ar'), task('c', 'en')]);
+    const { rows, taps } = await benchOverReplay([task('a'), task('b'), task('c')]);
     expect(rows).toHaveLength(6);
 
     const streamed = new Map<string, Extract<EngineEvent, { type: 'usage' }>[]>();
@@ -130,7 +130,7 @@ describe('token bench (P9-B1)', () => {
   }, 60_000);
 
   it('denies every approval the engine asks for, and still records the run', async () => {
-    const { rows, approvals } = await benchOverReplay([task('d', 'en')]);
+    const { rows, approvals } = await benchOverReplay([task('d')]);
     expect(approvals.length).toBe(2);
     // The replay CLI answers a deny with the recorded denied stream (approval-deny.jsonl).
     for (const row of rows) {
@@ -140,7 +140,6 @@ describe('token bench (P9-B1)', () => {
 
   it('summaries add up per variant and give the cache-read share of the input side', () => {
     const base = {
-      lang: 'en' as const,
       repeat: 1,
       runId: 'r',
       engine: 'claude',
@@ -166,7 +165,6 @@ describe('token bench (P9-B1)', () => {
       {
         variant: 'a,"b"',
         taskId: 't',
-        lang: 'ar',
         repeat: 2,
         runId: 'r',
         engine: 'codex',
@@ -182,16 +180,15 @@ describe('token bench (P9-B1)', () => {
         ms: 12.6,
       },
     ]);
-    expect(csv.split('\n')[1]).toBe('"a,""b""",t,ar,2,codex,,1,0,0,0,done,1,1,2,3,4,,13');
+    expect(csv.split('\n')[1]).toBe('"a,""b""",t,2,codex,,1,0,0,0,done,1,1,2,3,4,,13');
   });
 
-  it('the fixed list has ten tasks, five in Arabic, each with a marker', () => {
+  it('the fixed list has ten tasks, each with a marker', () => {
     expect(BENCH_TASKS).toHaveLength(10);
-    expect(BENCH_TASKS.filter((t) => t.lang === 'ar')).toHaveLength(5);
     expect(new Set(BENCH_TASKS.map((t) => t.id)).size).toBe(10);
     for (const t of BENCH_TASKS) expect(t.expect.length).toBeGreaterThan(0);
     expect(TOKEN_TECHNIQUES).toEqual(Object.keys(ALL_TECHNIQUES_OFF));
-    const orders = BENCH_TASKS.find((t) => t.id === 'en-sum-orders');
+    const orders = BENCH_TASKS.find((t) => t.id === 'sum-orders');
     expect(orders && finishedBy(orders, 'The Riyadh total is 160.')).toBe(true);
     expect(orders && finishedBy(orders, 'I could not read it.')).toBe(false);
   });

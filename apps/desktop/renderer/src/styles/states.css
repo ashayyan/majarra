@@ -1,198 +1,66 @@
-/* UX-6 empty, loading and error states (docs/UX.md §4). Stepped motion only, and every loop
-   starts on its resting frame, so reduced motion shows a calm still picture. Logical properties only. */
-
-/* ---------- Empty thread: Suhail low over the dunes ---------- */
-
-.chat-empty {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-  min-inline-size: 0;
-}
-
-.chat-empty-sky {
-  position: relative;
-  block-size: 128px;
-  overflow: hidden;
-  background: var(--night);
-  border: 1px solid var(--line);
-}
-
-.chat-empty-stars {
-  position: absolute;
-  inset: 0;
-}
-
-/* Canopus sits low on the southern horizon; here it rises once, in four steps. */
-.chat-empty-star {
-  position: absolute;
-  inset-block-end: 44px;
-  inset-inline-start: clamp(var(--s-5), 14%, 120px);
-  animation: empty-rise 1.2s steps(4) 0.2s both;
-}
-
-@keyframes empty-rise {
-  from {
-    transform: translateY(32px);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-.chat-empty-dunes {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline: 0;
-}
-
-.chat-empty-words {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  max-inline-size: 38rem;
-  padding-inline: var(--s-2);
-}
-
-.chat-empty-title {
-  margin: 0;
-  font: 700 24px/1.4 var(--f-display);
-  color: var(--canopus);
-  text-wrap: balance;
-}
-
-.chat-empty-hint {
-  max-inline-size: 34rem;
-}
-
-.starters {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  margin-block-start: var(--s-3);
-}
-
-.starters-label {
-  margin: 0;
-  font: 600 14px/1.4 var(--f-display);
-  color: var(--muted);
-}
-
-.starters-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.starter {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  inline-size: 100%;
-  min-block-size: 44px;
-  padding-block: var(--s-2);
-  padding-inline: var(--s-4);
-  font: 400 15px/1.5 var(--f-body);
-  color: var(--canopus);
-  text-align: start;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  box-shadow: none;
-  cursor: pointer;
-}
-
-.starter:hover {
-  background: var(--raised);
-  border-color: var(--gold);
-}
-
-.starter:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-/* BRAND §6 press: a 2 px shift, instant. */
-.starter:active {
-  transform: translate(-2px, 2px);
-  box-shadow: none;
-}
-
-.starter-mark {
-  flex: none;
-}
-
-/* ---------- Loading: pixel bars with a stepped 4-frame shimmer ---------- */
+/* Loading: bars where the words will be. No ground of their own; they dim in turn. */
 
 .skeleton {
   display: flex;
   flex-direction: column;
-  gap: var(--s-4);
-  padding-block: var(--s-2);
+  gap: var(--s-5);
+  padding-block: var(--s-3);
 }
 
 .skeleton-row {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  padding: var(--s-3);
-  border: 1px solid var(--line);
+  gap: 10px;
 }
 
+/* The person's words: a bubble at the end of the line, as in the chat. */
 .skeleton-row[data-side='you'] {
-  align-self: flex-start;
-  inline-size: min(60%, 22rem);
-  background: var(--raised);
+  align-self: flex-end;
+  inline-size: min(56%, 320px);
+  padding: 14px;
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.skeleton--list {
+  gap: 0;
 }
 
 .skeleton-row[data-side='row'] {
-  padding-inline: 0;
-  border: 0;
-  border-block-end: 1px solid var(--line);
+  padding-block: 14px;
+}
+
+.skeleton-row[data-side='row'] + .skeleton-row {
+  border-block-start: 1px solid var(--line);
 }
 
 .skeleton-bar {
   display: block;
-  block-size: 12px;
+  block-size: 10px;
   inline-size: 100%;
-  background: var(--line);
-  animation: skeleton-step 1.2s steps(1) infinite;
-}
-
-.skeleton-row[data-side='you'] .skeleton-bar {
-  background: var(--line);
+  background: var(--hover);
+  border-radius: 999px;
+  animation: skeleton-step 1.6s var(--ease-in-out) infinite;
 }
 
 .skeleton-row[data-side='bot'] .skeleton-bar:nth-child(2) {
   inline-size: 86%;
-  animation-delay: 0.3s;
+  animation-delay: 0.2s;
 }
 
 .skeleton-row[data-side='bot'] .skeleton-bar:nth-child(3) {
   inline-size: 58%;
-  animation-delay: 0.6s;
-}
-
-.skeleton-row:nth-child(2) .skeleton-bar:first-child {
-  animation-delay: 0.15s;
-}
-
-.skeleton-row:nth-child(3) .skeleton-bar {
-  animation-delay: 0.9s;
+  animation-delay: 0.4s;
 }
 
 .skeleton-row[data-side='row'] .skeleton-bar:first-child {
-  block-size: 14px;
-  inline-size: 78%;
+  inline-size: 42%;
 }
 
 .skeleton-row[data-side='row'] .skeleton-bar:nth-child(2) {
-  block-size: 10px;
-  inline-size: 44%;
-  animation-delay: 0.3s;
+  block-size: 8px;
+  inline-size: 24%;
+  animation-delay: 0.2s;
 }
 
 /* Resting frame first, so a still skeleton shows the full bar. */
@@ -218,48 +86,95 @@
   animation: none;
 }
 
-/* ---------- Errors, in Suhail's voice ---------- */
+/* ---------- The top of a screen (states/ViewHead.tsx) ----------
+   The way back stands on its own line at the start, at every width; its arrow lines up with the title. */
 
-.suhail-note {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-3);
-  padding: var(--s-3) var(--s-4);
-  background: var(--night);
-  border: 1px solid var(--ember);
-  border-inline-start-width: var(--border-card);
-}
-
-.suhail-note[data-tone='notice'] {
-  border-color: var(--sky);
-}
-
-.suhail-note-star {
-  margin-block-start: 2px;
-}
-
-.suhail-note-body {
+.view-top {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--s-2);
-  min-inline-size: 0;
 }
 
-.suhail-note-text {
+.view-top > .view-head {
+  inline-size: 100%;
+}
+
+.view-back {
+  max-inline-size: 100%;
+  margin-inline-start: calc(-1 * var(--s-3) - 3px);
+}
+
+.view-back bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.view-title,
+.view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.view-actions {
+  gap: var(--s-2);
+}
+
+/* ---------- Memory and Skills ----------
+   One dialog for both. It keeps its height, so nothing jumps between its tabs; a small window it fills. */
+
+.dialog-tall {
+  inset-block-start: 8vh;
+  inline-size: min(680px, 100vw - 24px);
+  block-size: 84vh;
+  max-block-size: 84vh;
+}
+
+@media (max-width: 599.98px) {
+  .dialog-tall {
+    inset-block-start: 0;
+    inline-size: 100vw;
+    block-size: 100vh;
+    max-block-size: 100vh;
+    border-radius: 0;
+  }
+}
+
+/* ---------- Closing a dialog (states/CloseButton.tsx) ---------- */
+
+.close-button {
+  margin-inline-start: auto;
+}
+
+/* ---------- Nothing here yet (states/Blocks.tsx) ---------- */
+
+.empty-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+  color: var(--ink-2);
+}
+
+.empty-note-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  max-inline-size: 56ch;
+}
+
+.empty-note-body > p {
   margin: 0;
-  color: var(--canopus);
+  padding-block-start: 1px;
+  text-wrap: pretty;
 }
 
-.suhail-note-aside {
-  margin: 0;
-  font-size: 14px;
-  color: var(--sand);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chat-empty-star,
-  .skeleton-bar {
-    animation: none;
+/* Under the words, a quiet button starts where they do. */
+@media (max-width: 599.98px) {
+  .view-actions > .btn-quiet:first-child {
+    margin-inline-start: calc(-1 * var(--s-3) - 2px);
   }
 }

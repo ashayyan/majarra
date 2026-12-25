@@ -1,0 +1,166 @@
+/* Windows contrast themes. The app says most things with a fill, and a theme takes every fill away:
+   here the tokens become the theme's own colours, what a fill set apart gets an edge, and what a
+   fill marked as chosen gets the theme's highlight. Every rule starts at :root, so it holds
+   whatever the order the stylesheets load in. */
+
+@media (forced-colors: active) {
+  :root {
+    --side: Canvas;
+    --bg: Canvas;
+    --raise: Canvas;
+    --hover: Canvas;
+    --press: Canvas;
+    --pop: Canvas;
+    --pop-hover: Canvas;
+    --sun-wash: Canvas;
+    --veil: Canvas;
+    --line: CanvasText;
+    --control: CanvasText;
+    --ink: CanvasText;
+    --ink-2: CanvasText;
+    --ink-press: CanvasText;
+    --mute: CanvasText;
+    --on-ink: Canvas;
+    --bad: CanvasText;
+    --add: CanvasText;
+    --sun: CanvasText;
+  }
+
+  :root,
+  :root [style*='--hue'] {
+    --hue: CanvasText !important;
+  }
+
+  /* ---------- Edges: buttons, and what stands apart from the page ---------- */
+
+  :root :is(.btn:where(:not(.btn-quiet, .btn-icon)), .chip, .gallery-chip, .starter, .clarify-option) {
+    border: 1px solid ButtonText;
+  }
+
+  /* The one button that does the thing, and the one that confirms it. */
+  :root :is(.btn-primary, .btn-bad-fill, .chat-send) {
+    color: ButtonText;
+    background: ButtonFace;
+    border: 2px solid ButtonText;
+  }
+
+  :root :is(.btn, .chip, .gallery-chip, .chat-send):is(:disabled, [aria-disabled='true']) {
+    color: GrayText;
+    border-color: GrayText;
+    opacity: 1;
+  }
+
+  :root :is(
+      .approval-card,
+      .approval-command,
+      .job-ask,
+      .job-prepared-code,
+      .result-card,
+      .result-preview,
+      .msg--user,
+      .msg-code pre,
+      .chat-alert,
+      .chat-editing,
+      .chat-helpers,
+      .tool-detail pre,
+      .todo-card,
+      .clarify-card,
+      .model-slash,
+      .note,
+      .suhail-note,
+      .confirm,
+      .fact-forget,
+      .app-notices,
+      .tag,
+      kbd,
+      .sheet,
+      .browser-window,
+      .god-screen,
+      .god-bar,
+      .pc-bar,
+      .onb-ask,
+      .documents-page,
+      .diff-scroll,
+      .terminal-screen,
+      .sg,
+      .sv-bar,
+      .engine-command-line,
+      .engine-connect[data-slim],
+      .day-chart-tip,
+      .viz-tip,
+      .viz-chart,
+      .viz-dash,
+      .viz-html,
+      .att-chip,
+      .choice,
+      .skeleton-bar
+    ) {
+    border: 1px solid CanvasText;
+  }
+
+  /* A note inside the tray, or one that already stands in an edge, has no second one. */
+  :root .app-notices .suhail-note {
+    border: 0;
+  }
+
+  /* ---------- Chosen, pressed, on ---------- */
+
+  :root :is(
+      .btn[aria-pressed='true'],
+      .chip:is([aria-pressed='true'], [aria-checked='true'], [aria-current='true']),
+      .gallery-chip:is([aria-pressed='true'], [aria-checked='true']),
+      .row:is([aria-current]:not([aria-current='false']), [aria-selected='true']),
+      .thread-pick[aria-current='true'],
+      .plan-line[aria-current='page'],
+      [role='tab'][aria-selected='true'],
+      .choice:has(input:checked),
+      .choice-row:has(input:checked),
+      .planet-choice[aria-checked='true'],
+      .pick-button[aria-expanded='true'],
+      .palette-option[aria-selected='true'],
+      .mention-option[aria-selected='true'],
+      .model-slash-option[aria-pressed='true'],
+      .bb-tab[data-active='true'],
+      .onb-starter:has(input:checked),
+      .trophy-planet[aria-pressed='true'],
+      .day-chart-day[data-picked] > .day-chart-slot
+    ):not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* In a menu the row under the pointer or the arrows is the chosen one. */
+  :root :is(.menu .row, .chat-menu-item, .plus-item):is(:hover, :focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* ---------- How much is used ---------- */
+
+  :root :is(.bar, .usage-share-bar, .update-progress) {
+    border: 1px solid GrayText;
+  }
+
+  :root .goal-bar-track {
+    background: GrayText;
+  }
+
+  :root :is(.bar, .usage-share-bar)::before {
+    background: CanvasText;
+  }
+
+  /* The charts keep their colours, which are their meaning; the words beside them say them too. */
+  :root :is([data-c], .viz-swatch) {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+  }
+
+  /* A step not started is a ring and one at work a full square; a done one has its own tick. */
+  :root .todo-mark {
+    border: 1px solid CanvasText;
+  }
+
+  :root svg.todo-mark {
+    border: 0;
+  }
+}

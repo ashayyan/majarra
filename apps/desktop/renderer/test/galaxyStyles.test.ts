@@ -1,40 +1,41 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { expectFocusRing, expectLogicalSides, read, rulesOf, sheet } from './styleSheet';
 
-// Vitest blanks CSS imports, so the brand rules are checked on the stylesheet itself (as roomStyles).
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-const css = read('src/styles/galaxy.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = sheet('galaxy.css');
 
-describe('P2-F1 galaxy styles (BRAND.md §5-§7)', () => {
+describe('P2-F1 galaxy styles', () => {
   it('is loaded by the app', () => {
     expect(read('src/main.tsx')).toContain("import './styles/galaxy.css'");
   });
 
-  it('uses logical sides only and mirrors the sky with --flip', () => {
-    expect(css).not.toMatch(
-      /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m,
-    );
-    expect(css).toMatch(/\.galaxy:dir\(rtl\)\s*{\s*--flip:\s*-1/);
+  it('uses logical sides only', () => {
+    expectLogicalSides(css);
   });
 
   it('runs no CSS loop or transition of its own: the orbit and comet step from one timeout', () => {
     expect(css).not.toMatch(/animation:|@keyframes|transition:/);
   });
 
-  it('gives every control in the sky the 4px gold focus ring', () => {
-    const at = css.indexOf('.galaxy-sun-button:focus-visible');
-    const block = css.slice(at, css.indexOf('}', at));
-    for (const sel of ['.galaxy-planet-button:focus-visible', '.galaxy-room:focus-visible', '.galaxy-menu-item:focus-visible']) {
-      expect(block).toContain(sel);
-    }
-    expect(block).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
+  it('shows the focus on every control in the sky', () => {
+    for (const sel of ['.galaxy-sun-button', '.galaxy-planet-button']) expectFocusRing(css, `${sel}:focus-visible`);
   });
 
-  it('has no smooth gradient: the horizon is hard bands', () => {
-    for (const g of css.matchAll(/linear-gradient\(([^;]+)\);/g)) {
-      // Every colour stop after the first names where it starts, so each band ends hard.
-      expect(g[1]).toMatch(/calc\(/);
-    }
+  it('keeps a planet’s ring above the name under it', () => {
+    const rule = rulesOf(css, '.galaxy-planet-button:focus-visible');
+    const inset = Number(/outline-offset:\s*calc\(var\(--planet\) \* -([\d.]+)\)/.exec(rule)?.[1]);
+    const words = Number(/inset-block-start:\s*(\d+)%/.exec(rulesOf(css, '.galaxy-words'))?.[1]) / 100;
+    expect(1 - inset).toBeLessThanOrEqual(words);
+    // Still outside the body, whose edge is at a sixth of the square.
+    expect(inset).toBeLessThan(1 / 6);
+  });
+
+  it('tucks a bot’s mark against its planet, whose edge is a third of the square from the middle', () => {
+    const rule = rulesOf(css, '.galaxy-badge');
+    const [across, up] = ['inset-inline-start', 'inset-block-end'].map((side) => Number(new RegExp(`${side}:\\s*calc\\(50% \\+ var\\(--planet\\) \\* ([\\d.]+)`).exec(rule)?.[1]));
+    expect(Math.hypot(across ?? 0, up ?? 0)).toBeCloseTo(1 / 3, 1);
+  });
+
+  it('paints no gradient of its own: light comes from the planets', () => {
+    expect(css).not.toMatch(/gradient\(/);
   });
 });

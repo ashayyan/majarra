@@ -3,6 +3,7 @@ import type { MajarraBridge, NotificationSettingsView } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { NOTIFY_KINDS, getNotifications, isClockTime, setNotifications, type NotifyKind } from './notifications';
+import { LoadError } from '../states/Blocks';
 
 /**
  * P12-F3: which moments show a notification on this PC, and quiet hours when none do. Each change
@@ -65,12 +66,7 @@ export function NotificationsSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone notify-settings" aria-label={t('notifyTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('notifyLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchSettings()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void fetchSettings()}>{t('notifyLoadFailed')}</LoadError>
       </section>
     );
   }
@@ -130,7 +126,6 @@ export function NotificationsSection({ bridge }: { bridge: MajarraBridge }) {
             id={fromId}
             type="time"
             className="connections-input brief-time-input"
-            dir="ltr"
             value={settings.quiet.from}
             disabled={busy}
             onChange={(e) => settings.quiet && void save({ ...settings, quiet: { ...settings.quiet, from: e.target.value } })}
@@ -142,7 +137,6 @@ export function NotificationsSection({ bridge }: { bridge: MajarraBridge }) {
             id={toId}
             type="time"
             className="connections-input brief-time-input"
-            dir="ltr"
             value={settings.quiet.to}
             disabled={busy}
             onChange={(e) => settings.quiet && void save({ ...settings, quiet: { ...settings.quiet, to: e.target.value } })}

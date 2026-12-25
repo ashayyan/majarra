@@ -6,7 +6,6 @@ const deps = (over: Partial<MemoryExportPickerDeps> = {}): MemoryExportPickerDep
   showOpenDialog: vi.fn(async () => ({ canceled: false, filePaths: ['/home/a/Downloads/chatgpt-memories.txt'] })),
   fileSize: vi.fn(async () => 10),
   readFile: vi.fn(async () => 'Likes tea'),
-  locale: () => 'en',
   defaultDir: () => '/home/a/Downloads',
   ...over,
 });
@@ -33,11 +32,5 @@ describe('createMemoryExportPicker (P12-M2)', () => {
     });
     await expect(createMemoryExportPicker(d)()).resolves.toEqual({ name: 'conversations.json', text: '', tooLarge: true });
     expect(d.readFile).not.toHaveBeenCalled();
-  });
-
-  it('uses Arabic words in Arabic', async () => {
-    const d = deps({ locale: () => 'ar' });
-    await createMemoryExportPicker(d)();
-    expect(d.showOpenDialog).toHaveBeenCalledWith(expect.objectContaining({ title: 'استيراد ذاكرة من مساعد آخر' }));
   });
 });

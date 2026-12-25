@@ -55,6 +55,25 @@ export function pickedModel(d: Pick<BotDraft, 'model' | 'modelOther'>): string |
 /** Whether a bot on this engine may have a light model (API engines only). */
 export const isApiEngineChoice = (engine: BotEngineChoice): boolean => (API_ENGINE_IDS as readonly string[]).includes(engine);
 
+/** Model servers on this PC: free, whatever they answer. */
+const FREE_ENGINES: readonly BotEngineChoice[] = ['ollama', 'lmstudio'];
+/**
+ * Whether Majarra pays for a run on this engine with the person's key: a model API, and only then
+ * does a daily cap hold. Every tool with a sign-in of its own is never capped, and a model on this
+ * PC is free.
+ */
+export const spendsMoney = (engine: BotEngineChoice): boolean => isApiEngineChoice(engine) && !FREE_ENGINES.includes(engine);
+/** A role in a model team stops at its own cap by the cost its tool reports, so OpenCode can have one there. */
+export const capsRole = (engine: BotEngineChoice): boolean => engine === 'opencode' || spendsMoney(engine);
+/** OpenCode may be signed in with a paid account. Majarra can't tell and can't cap it, so the person is told. */
+export const usesOpenCode = (d: { engine: BotEngineChoice; fallbacks: readonly { engine: BotEngineChoice }[] }): boolean =>
+  d.engine === 'opencode' || d.fallbacks.some((f) => f.engine === 'opencode');
+/** Whether this bot may spend money, on its own engine or on a backup. Only then does a daily cap mean money. */
+export const botSpendsMoney = (d: { engine: BotEngineChoice; fallbacks: readonly { engine: BotEngineChoice }[] }): boolean =>
+  spendsMoney(d.engine) || d.fallbacks.some((f) => spendsMoney(f.engine));
+/** A tool that runs on a plan the person pays for by the month, with limits of its own. Devin bills in its own units. */
+export const runsOnPlan = (engine: BotEngineChoice): boolean => !isApiEngineChoice(engine) && engine !== 'opencode' && engine !== 'devin';
+
 /** Same rule as the Claude argv builder and the shared schema: never starts with '-'. */
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]*$/;
 /** Same characters the shared name schema refuses: C0/C1 controls and bidi embeddings/overrides/isolates. */
@@ -82,7 +101,7 @@ export interface BotDraft {
   approvalLevel: ApprovalLevel;
   /** No daily cap: budgetDaily null. */
   noCap: boolean;
-  /** As typed; Arabic-Indic digits are fine. */
+  /** As typed. */
   budget: string;
   tone: ToneChoice;
 }
@@ -170,8 +189,11 @@ export function fromSuggestion(s: BotSuggestion): BotDraft {
 /** The draft on another engine: a Claude alias does not carry over, so the model goes back to the default. */
 export function withEngine(d: BotDraft, engine: BotEngineChoice): BotDraft {
   // A light model is only for API engines: a subscription CLI is never rerouted.
-  return { ...d, engine, model: modelChoicesFor(engine).includes(d.model) ? d.model : 'default', lightModel: isApiEngineChoice(engine) ? d.lightModel : '' };
+  return settleCap({ ...d, engine, model: modelChoicesFor(engine).includes(d.model) ? d.model : 'default', lightModel: isApiEngineChoice(engine) ? d.lightModel : '' });
 }
+
+/** A bot that spends no money has no field for a daily cap, so a cap that can't be read must not stay behind it. */
+export const settleCap = (d: BotDraft): BotDraft => (!d.noCap && !botSpendsMoney(d) && parseBudget(d.budget) === null ? { ...d, noCap: true, budget: '' } : d);
 
 /**
  * P3-B12: whether the editor offers "use a backup at once when its plan is out of room": only a
@@ -179,16 +201,8 @@ export function withEngine(d: BotDraft, engine: BotEngineChoice): BotDraft {
  */
 export const offersPlanSpread = (d: Pick<BotDraft, 'engine' | 'fallbacks'>): boolean => !isApiEngineChoice(d.engine) && d.fallbacks.length > 0;
 
-/** Arabic-Indic and Persian digits and the Arabic decimal separator, as Latin. */
-export function latinDigits(text: string): string {
-  return text
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[٫,]/g, '.');
-}
-
 export function parseBudget(text: string): number | null {
-  const plain = latinDigits(text.trim());
+  const plain = text.trim().replace(',', '.');
   if (!/^\d{1,4}(\.\d{1,2})?$/.test(plain)) return null;
   const n = Number(plain);
   return n >= 0 && n <= BOT_BUDGET_MAX ? n : null;

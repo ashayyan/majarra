@@ -70,10 +70,10 @@ describe('SecretStore (P0-B5)', () => {
     const store = await opened();
     await store.put('openai', SECRET);
     expect(store.get('openai')).toBe(SECRET);
-    await store.put('arabic', 'مفتاح سري');
-    expect(store.get('arabic')).toBe('مفتاح سري');
+    await store.put('accented', 'clé secrète');
+    expect(store.get('accented')).toBe('clé secrète');
     // A fresh store decrypts what the first one wrote.
-    expect((await opened()).get('arabic')).toBe('مفتاح سري');
+    expect((await opened()).get('accented')).toBe('clé secrète');
   });
 
   it('put replaces an existing value under the same label', async () => {
@@ -167,7 +167,7 @@ describe('SecretStore (P0-B5)', () => {
     expect(locked.list()).toEqual(['openai']);
   });
 
-  it.each(['', 'A', 'a b', '../etc', 'a'.repeat(65), 'مفتاح'])('rejects label %j', async (label) => {
+  it.each(['', 'A', 'a b', '../etc', 'a'.repeat(65), 'clé'])('rejects label %j', async (label) => {
     const store = await opened();
     expect(await codeOfAsync(() => store.put(label, 'x'))).toBe('INVALID_LABEL');
     expect(codeOf(() => store.get(label))).toBe('INVALID_LABEL');
@@ -179,7 +179,7 @@ describe('SecretStore (P0-B5)', () => {
     const store = await opened();
     expect(await codeOfAsync(() => store.put('k', ''))).toBe('INVALID_VALUE');
     expect(await codeOfAsync(() => store.put('k', 'x'.repeat(8193)))).toBe('INVALID_VALUE');
-    expect(await codeOfAsync(() => store.put('k', 'ب'.repeat(4097)))).toBe('INVALID_VALUE');
+    expect(await codeOfAsync(() => store.put('k', 'é'.repeat(4097)))).toBe('INVALID_VALUE');
     expect(await codeOfAsync(() => store.put('k', 'x'.repeat(8192)))).toBeUndefined();
   });
 

@@ -48,7 +48,8 @@ export async function converse(page: Page, prompt: string): Promise<Conversation
       const timer = setTimeout(() => reject(new Error('run did not end within 10 s')), 10_000);
       const off = bridge.onRunEvent((raw) => {
         const payload = raw as { threadId: string; event: SeenEvent };
-        if (payload.threadId !== thread.id) return;
+        // Main says when the run begins; its events are what the engine did.
+        if (payload.threadId !== thread.id || payload.event.type === 'run_started') return;
         events.push(payload.event);
         if (payload.event.type === 'result' || payload.event.type === 'error') {
           clearTimeout(timer);

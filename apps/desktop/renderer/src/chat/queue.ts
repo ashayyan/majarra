@@ -9,6 +9,10 @@ import { QUEUE_MAX_PER_THREAD, type MajarraBridge } from '../bridge';
 export interface WaitingMessage {
   id: string;
   text: string;
+  /** It waits for the person: main does not send it by itself. */
+  held?: true;
+  /** It was its turn and main could not send it. */
+  refused?: 'needs_you' | 'cap' | 'failed';
 }
 
 type Answer<T> = { ok: true; data: T } | { ok: false; code: string };
@@ -16,12 +20,14 @@ type Answer<T> = { ok: true; data: T } | { ok: false; code: string };
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 100;
 
+const isRefusal = (v: unknown): v is NonNullable<WaitingMessage['refused']> => v === 'needs_you' || v === 'cap' || v === 'failed';
+
 function readWaiting(v: unknown): WaitingMessage[] | null {
   if (!Array.isArray(v) || v.length > QUEUE_MAX_PER_THREAD) return null;
   const out: WaitingMessage[] = [];
   for (const item of v) {
     if (!isRecord(item) || !isId(item.id) || typeof item.text !== 'string' || item.text === '') return null;
-    out.push({ id: item.id, text: item.text });
+    out.push({ id: item.id, text: item.text, ...(item.held === true && { held: true as const }), ...(isRefusal(item.refused) && { refused: item.refused }) });
   }
   return out;
 }
@@ -48,8 +54,9 @@ export async function queueMessage(
   bridge: MajarraBridge,
   threadId: string,
   text: string,
+  secretOk = false,
 ): Promise<Answer<{ waiting: WaitingMessage[]; runId: string | null; full: boolean }>> {
-  const r = await ask(() => bridge.invoke('thread.queue.add', { threadId, text }));
+  const r = await ask(() => bridge.invoke('thread.queue.add', { threadId, text, ...(secretOk && { secretOk }) }));
   if (!r.ok) return r;
   const waiting = readWaiting(r.data.queued);
   const runId = runIdOf(r.data.runId);
@@ -68,6 +75,14 @@ export async function listWaiting(bridge: MajarraBridge, threadId: string): Prom
 /** thread.queue.remove: takes one out without sending it. */
 export async function removeWaiting(bridge: MajarraBridge, threadId: string, id: string): Promise<Answer<WaitingMessage[]>> {
   const r = await ask(() => bridge.invoke('thread.queue.remove', { threadId, id }));
+  if (!r.ok) return r;
+  const waiting = readWaiting(r.data.queued);
+  return waiting ? { ok: true, data: waiting } : { ok: false, code: 'BAD_RESPONSE' };
+}
+
+/** thread.queue.edit: new words for one that still waits; NOT_FOUND once it went out. */
+export async function editWaiting(bridge: MajarraBridge, threadId: string, id: string, text: string, secretOk: boolean): Promise<Answer<WaitingMessage[]>> {
+  const r = await ask(() => bridge.invoke('thread.queue.edit', { threadId, id, text, ...(secretOk && { secretOk }) }));
   if (!r.ok) return r;
   const waiting = readWaiting(r.data.queued);
   return waiting ? { ok: true, data: waiting } : { ok: false, code: 'BAD_RESPONSE' };
@@ -94,8 +109,8 @@ export type SteerResult =
   | { outcome: 'approval_pending' | 'full'; waiting: WaitingMessage[] };
 
 /** thread.queue.steer: a note for the live run, read at its next step; never an approval's answer. */
-export async function steerMessage(bridge: MajarraBridge, threadId: string, text: string): Promise<Answer<SteerResult>> {
-  const r = await ask(() => bridge.invoke('thread.queue.steer', { threadId, text }));
+export async function steerMessage(bridge: MajarraBridge, threadId: string, text: string, secretOk = false): Promise<Answer<SteerResult>> {
+  const r = await ask(() => bridge.invoke('thread.queue.steer', { threadId, text, ...(secretOk && { secretOk }) }));
   if (!r.ok) return r;
   const waiting = readWaiting(r.data.queued);
   if (!waiting) return { ok: false, code: 'BAD_RESPONSE' };

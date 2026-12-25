@@ -30,12 +30,18 @@ export const ENGINE_EVENT_TYPES = [
   'error',
 ] as const;
 
+/**
+ * Why a run ended in an error. TEAM_LIMIT and TEAM_REFUSED are a team's own ends: a limit the
+ * person set stopped a role, or an engine's terms did not let a role work. No backup takes those over.
+ */
 export const ENGINE_ERROR_CODES = [
   'AUTH_REQUIRED',
   'RATE_LIMITED',
   'NETWORK',
   'ENGINE_CRASHED',
   'INVALID_OUTPUT',
+  'TEAM_LIMIT',
+  'TEAM_REFUSED',
   'UNKNOWN',
 ] as const;
 
@@ -128,7 +134,7 @@ export const resultEventSchema = z
   })
   .refine((e) => e.stop === undefined || e.status === 'cancelled', { message: 'Only a cancelled run is stopped', path: ['stop'] });
 
-/** Terminal: the run failed. `message` is for logs; the UI maps `code` to Arabic copy. */
+/** Terminal: the run failed. `message` is for logs; the UI maps `code` to its own words. */
 export const errorEventSchema = z.strictObject({
   ...envelope,
   type: z.literal('error'),
@@ -186,7 +192,7 @@ export type EngineInstalledResponse = z.output<typeof engineInstalledResponseSch
 
 /** Input sent into a live run: an approval decision or a follow-up message. */
 export const engineInputSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('approval_decision'), approvalId: id, decision: z.enum(['approve', 'deny']) }),
+  z.strictObject({ type: z.literal('approval_decision'), approvalId: id, decision: z.enum(['approve', 'deny']), note: z.string().min(1).max(500).optional() }),
   z.strictObject({
     type: z.literal('user_text'),
     text: z.string().max(MAX_TEXT).refine((t) => t.trim().length > 0, { message: 'Message is empty' }),

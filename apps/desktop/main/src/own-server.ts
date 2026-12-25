@@ -23,7 +23,7 @@ import {
 import path from 'node:path';
 import { apiKeyLabel } from './api-providers.js';
 import { OwnServerRuleError } from './ipc-router.js';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 /**
  * Majarra on the person's own server (P10-B5), main's side. The pairing text comes from the

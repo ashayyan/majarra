@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveKey, SHEET, SHORTCUTS, threadShortcut, type KeyContext, type KeyLike } from '../src/keymap/keymap';
+import { QUESTION_KEYS, resolveKey, SHEET, SHORTCUTS, threadShortcut, type KeyContext, type KeyLike } from '../src/keymap/keymap';
 
 const OUTSIDE: KeyContext = { modalOpen: false, inThread: false };
 const IN_THREAD: KeyContext = { modalOpen: false, inThread: true };
@@ -77,21 +77,21 @@ describe('keymap: each binding', () => {
   });
 });
 
-describe('keymap: Arabic keyboard layout (physical keys, event.code)', () => {
-  it('Ctrl+K types ن on the Arabic layout and still opens the palette', () => {
-    expect(resolveKey(ctrl('KeyK', { key: 'ن' }), OUTSIDE)).toEqual({ type: 'palette' });
+describe('keymap: a non-Latin keyboard layout (physical keys, event.code)', () => {
+  it('Ctrl+K types л on a Russian layout and still opens the palette', () => {
+    expect(resolveKey(ctrl('KeyK', { key: 'л' }), OUTSIDE)).toEqual({ type: 'palette' });
   });
 
-  it('Ctrl+N types ى and still starts a new chat', () => {
-    expect(resolveKey(ctrl('KeyN', { key: 'ى' }), OUTSIDE)).toEqual({ type: 'newChat' });
+  it('Ctrl+N types т and still starts a new chat', () => {
+    expect(resolveKey(ctrl('KeyN', { key: 'т' }), OUTSIDE)).toEqual({ type: 'newChat' });
   });
 
-  it('Ctrl+digit with Arabic-Indic digits still jumps', () => {
-    expect(resolveKey(ctrl('Digit4', { key: '٤' }), OUTSIDE)).toEqual({ type: 'thread', index: 3 });
+  it('Ctrl+digit still jumps when the key types a symbol (French layout)', () => {
+    expect(resolveKey(ctrl('Digit4', { key: "'" }), OUTSIDE)).toEqual({ type: 'thread', index: 3 });
   });
 
-  it('Ctrl+Shift+. on the Arabic layout (key is not ".") still stops all', () => {
-    expect(resolveKey(ctrl('Period', { key: 'ز', shiftKey: true }), OUTSIDE)).toEqual({ type: 'stopAll' });
+  it('Ctrl+Shift+. on a Russian layout (key is not ".") still stops all', () => {
+    expect(resolveKey(ctrl('Period', { key: 'Ю', shiftKey: true }), OUTSIDE)).toEqual({ type: 'stopAll' });
   });
 
   it('a letter that happens to be "k" on another physical key is not Ctrl+K', () => {
@@ -121,9 +121,9 @@ describe('keymap: no stealing plain keys from text inputs', () => {
 
 describe('keymap: shortcut labels come from the same table', () => {
   it('names each shortcut for aria-keyshortcuts and shows Latin key caps', () => {
-    expect(SHORTCUTS.palette).toEqual({ keys: ['Ctrl', 'K'], aria: 'Control+K' });
-    expect(SHORTCUTS.newChat).toEqual({ keys: ['Ctrl', 'N'], aria: 'Control+N' });
-    expect(SHORTCUTS.stopAll).toEqual({ keys: ['Ctrl', 'Shift', '.'], aria: 'Control+Shift+Period' });
+    expect(SHORTCUTS.palette).toEqual({ code: 'KeyK', shift: false, keys: ['Ctrl', 'K'], aria: 'Control+K' });
+    expect(SHORTCUTS.newChat).toEqual({ code: 'KeyN', shift: false, keys: ['Ctrl', 'N'], aria: 'Control+N' });
+    expect(SHORTCUTS.stopAll).toEqual({ code: 'Period', shift: true, keys: ['Ctrl', 'Shift', '.'], aria: 'Control+Shift+Period' });
     expect(SHORTCUTS.cancelRun).toEqual({ keys: ['Esc'], aria: 'Escape' });
     expect(threadShortcut(0)).toEqual({ keys: ['Ctrl', '1'], aria: 'Control+1' });
     expect(threadShortcut(8)).toEqual({ keys: ['Ctrl', '9'], aria: 'Control+9' });
@@ -161,21 +161,21 @@ describe('keymap P7-F3: the rest of the keyboard-first set', () => {
     }
   });
 
-  it('on the Arabic layout they follow the physical key, not the letter typed', () => {
-    expect(resolveKey(ctrl('KeyL', { key: 'م' }), OUTSIDE)).toEqual({ type: 'focusComposer' });
-    expect(resolveKey(ctrl('KeyG', { key: 'ل', shiftKey: true }), OUTSIDE)).toEqual({ type: 'openChanges' });
-    expect(resolveKey(ctrl('Slash', { key: 'ظ' }), OUTSIDE)).toEqual({ type: 'shortcuts' });
-    // "/" typed from another physical key (the Arabic layout puts no "/" on Slash) is not Ctrl+/.
+  it('on a Russian layout they follow the physical key, not the letter typed', () => {
+    expect(resolveKey(ctrl('KeyL', { key: 'д' }), OUTSIDE)).toEqual({ type: 'focusComposer' });
+    expect(resolveKey(ctrl('KeyG', { key: 'П', shiftKey: true }), OUTSIDE)).toEqual({ type: 'openChanges' });
+    expect(resolveKey(ctrl('Slash', { key: '.' }), OUTSIDE)).toEqual({ type: 'shortcuts' });
+    // "/" typed from another physical key (a Russian layout puts "." on Slash) is not Ctrl+/.
     expect(resolveKey(ctrl('Digit7', { key: '/' }), OUTSIDE)).toEqual({ type: 'thread', index: 6 });
     expect(resolveKey(ctrl('KeyQ', { key: 'l' }), OUTSIDE)).toBeNull();
   });
 
   it('the new shortcuts have labels from the same table', () => {
-    expect(SHORTCUTS.focusComposer).toEqual({ keys: ['Ctrl', 'L'], aria: 'Control+L' });
-    expect(SHORTCUTS.nextThread).toEqual({ keys: ['Ctrl', 'Tab'], aria: 'Control+Tab' });
-    expect(SHORTCUTS.prevThread).toEqual({ keys: ['Ctrl', 'Shift', 'Tab'], aria: 'Control+Shift+Tab' });
-    expect(SHORTCUTS.openChanges).toEqual({ keys: ['Ctrl', 'Shift', 'G'], aria: 'Control+Shift+G' });
-    expect(SHORTCUTS.shortcuts).toEqual({ keys: ['Ctrl', '/'], aria: 'Control+/' });
+    expect(SHORTCUTS.focusComposer).toEqual({ code: 'KeyL', shift: false, keys: ['Ctrl', 'L'], aria: 'Control+L' });
+    expect(SHORTCUTS.nextThread).toEqual({ code: 'Tab', shift: false, keys: ['Ctrl', 'Tab'], aria: 'Control+Tab' });
+    expect(SHORTCUTS.prevThread).toEqual({ code: 'Tab', shift: true, keys: ['Ctrl', 'Shift', 'Tab'], aria: 'Control+Shift+Tab' });
+    expect(SHORTCUTS.openChanges).toEqual({ code: 'KeyG', shift: true, keys: ['Ctrl', 'Shift', 'G'], aria: 'Control+Shift+G' });
+    expect(SHORTCUTS.shortcuts).toEqual({ code: 'Slash', shift: false, keys: ['Ctrl', '/'], aria: 'Control+/' });
   });
 });
 
@@ -211,10 +211,10 @@ describe('keymap P7-F3: no key sends, pays or approves on its own', () => {
 });
 
 describe('keymap P7-F3: the sheet lists every shortcut once', () => {
-  it('groups cover every SHORTCUTS entry and the thread jump', () => {
+  it('groups cover every SHORTCUTS entry, the keys of a waiting question and the thread jump', () => {
     const listed = SHEET.flatMap((g) => g.rows.map((r) => r.id));
     expect(new Set(listed).size).toBe(listed.length);
-    for (const id of Object.keys(SHORTCUTS)) expect(listed, id).toContain(id);
+    for (const id of [...Object.keys(SHORTCUTS), ...Object.keys(QUESTION_KEYS)]) expect(listed, id).toContain(id);
     expect(listed).toContain('thread');
   });
 });

@@ -68,9 +68,9 @@ describe('audit log handlers (P4-B3)', () => {
   it('records bot and room changes, and pages newest first', async () => {
     const { handlers } = await setup();
     const bot = await handlers['bot.create']({ name: 'Researcher', avatar: 'oasis' });
-    await handlers['bot.update']({ botId: bot.id, name: 'الباحث', rolePrompt: 'Be brief' });
+    await handlers['bot.update']({ botId: bot.id, name: 'Researcher', rolePrompt: 'Be brief' });
     const room = await handlers['room.create']({ name: 'Team', memberIds: [bot.id] });
-    await handlers['room.update']({ roomId: room.id, name: 'الفريق' });
+    await handlers['room.update']({ roomId: room.id, name: 'Team' });
     await handlers['room.delete']({ roomId: room.id });
     await handlers['bot.delete']({ botId: bot.id });
 
@@ -82,7 +82,7 @@ describe('audit log handlers (P4-B3)', () => {
     expect(data.events.map((e) => [e.kind, e.summary])).toEqual([
       ['bot_change', 'deleted'],
       ['room_change', 'deleted'],
-      ['room_change', 'updated: الفريق (name)'],
+      ['room_change', 'updated: Team (name)'],
       ['room_change', 'created: Team'],
     ]);
     expect(data.events[0]?.botId).toBe(bot.id);
@@ -90,7 +90,7 @@ describe('audit log handlers (P4-B3)', () => {
     const rest = await handlers['audit.list']({ limit: 4, before: data.events.at(-1)?.id });
     expect(rest).toEqual({
       events: [
-        expect.objectContaining({ kind: 'bot_change', summary: 'updated: الباحث (name, rolePrompt)' }),
+        expect.objectContaining({ kind: 'bot_change', summary: 'updated: Researcher (name, rolePrompt)' }),
         expect.objectContaining({ kind: 'bot_change', summary: 'created: Researcher' }),
       ],
       hasMore: false,
@@ -174,7 +174,7 @@ describe('logbook filters, export and live push (P4-F1)', () => {
     await expect(plain['audit.export']({ from: 1, through: 1 })).rejects.toBeInstanceOf(NotImplementedError);
   });
 
-  it('the saver asks with a native dialog in the UI language and writes only where the person chose', async () => {
+  it('the saver asks with a native dialog and writes only where the person chose', async () => {
     const asked: SaveDialogOptions[] = [];
     const writes: [string, string][] = [];
     let answer = { canceled: false, filePath: '/home/me/Documents/log.json' };
@@ -186,11 +186,10 @@ describe('logbook filters, export and live push (P4-F1)', () => {
       writeFile: async (p, c) => {
         writes.push([p, c]);
       },
-      locale: () => 'ar',
       defaultDir: () => '/home/me/Documents',
     });
     await expect(save({ suggestedName: auditCopyName(NOW), json: '{}' })).resolves.toBe(true);
-    expect(asked[0]).toMatchObject({ title: 'حفظ نسخة من السجل', defaultPath: '/home/me/Documents/majarra-logbook-2026-12-11.json' });
+    expect(asked[0]).toMatchObject({ title: 'Save a copy of the logbook', defaultPath: '/home/me/Documents/majarra-logbook-2026-12-11.json' });
     expect(writes).toEqual([['/home/me/Documents/log.json', '{}']]);
     // A name that is not a plain file name is not used for the default path.
     await save({ suggestedName: '../../etc/passwd', json: '{}' });

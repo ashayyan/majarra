@@ -26,11 +26,11 @@ const feed = (s: ChatState, at: number, ...events: RunEvent[]) => chatReducer(s,
 /** FakeEngine's approval script: text, a shell tool, its gate, then (after Allow) text, usage, result. */
 function approvalScript(decision: 'approved' | 'denied' = 'approved'): ChatState {
   let s = sending(1000);
-  s = feed(s, 1400, delta(0, 'أحتاج إلى تشغيل أمر.'));
+  s = feed(s, 1400, delta(0, 'I need to run a command.'));
   s = feed(s, 1600, tool(1, 'tc-shell'), ask(2, 'tc-shell'));
   s = chatReducer(s, { type: 'deciding', approvalId: 'ap-tc-shell' });
   s = chatReducer(s, { type: 'decided', approvalId: 'ap-tc-shell', outcome: decision });
-  s = feed(s, 4600, delta(3, 'تم تنفيذ الأمر.'));
+  s = feed(s, 4600, delta(3, 'The command ran.'));
   return feed(s, 5000, usage(4, { cacheReadTokens: 200, costUsd: 0.0042 }), end(5));
 }
 
@@ -166,5 +166,45 @@ describe('run activity (UX-4)', () => {
     const view = activityView(s);
     expect(brief(view?.steps ?? [])).toEqual([['approval', 'waiting', null]]);
     expect(view?.live).toBe(true);
+  });
+});
+
+describe('steps asked for at the same time', () => {
+  const two = () => feed(sending(), 1600, tool(0, 'a'), tool(1, 'b'), tool(2, 'c'), ask(3, 'a'));
+  const allow = (s: ChatState, id: string) => chatReducer(chatReducer(s, { type: 'deciding', approvalId: `ap-${id}` }), { type: 'decided', approvalId: `ap-${id}`, outcome: 'approved' });
+  const inChat = (s: ChatState) => (s.run?.tools ?? s.messages.at(-1)?.tools ?? []).map((t) => t.state);
+  const inPanel = (s: ChatState) => activityView(s)?.steps.filter((x) => x.kind === 'tool').map((x) => x.status);
+
+  it('the ones after the one that waits have not started, and each has its turn', () => {
+    let s = two();
+    expect(inChat(s)).toEqual(['running', 'notStarted', 'notStarted']);
+    expect(inPanel(s)).toEqual(['waiting', 'notStarted', 'notStarted']);
+    // What the call used says nothing about them.
+    s = feed(allow(s, 'a'), 1700, usage(4));
+    expect(inChat(s).slice(1)).toEqual(['notStarted', 'notStarted']);
+    s = feed(s, 1800, ask(5, 'b'));
+    expect(inChat(s)).toEqual(['done', 'running', 'notStarted']);
+    expect(inPanel(s)).toEqual(['done', 'waiting', 'notStarted']);
+    s = feed(allow(s, 'b'), 1900, delta(6));
+    expect(inChat(s)).toEqual(['done', 'done', 'done']);
+    expect(inPanel(s)).toEqual(['done', 'done', 'done']);
+  });
+
+  it('are stopped with the run, and not one of them is left at its turn', () => {
+    const s = feed(two(), 1700, end(4, 'cancelled'));
+    expect(inChat(s)).toEqual(['stopped', 'stopped', 'stopped']);
+    expect(inPanel(s)?.slice(1)).toEqual(['stopped', 'stopped']);
+    expect(inChat(feed(two(), 1700, end(4)))).toEqual(['done', 'done', 'done']);
+  });
+
+  it('a step that was asked about before is not put back to its turn, nor is one from before the last words', () => {
+    // Asked about in another order: b was allowed first.
+    let s = allow(feed(sending(), 1600, tool(0, 'a'), tool(1, 'b'), ask(2, 'b')), 'b');
+    s = feed(s, 1700, ask(3, 'a'));
+    expect(inChat(s)).toEqual(['running', 'done']);
+    // A server names the steps of every turn alike.
+    s = feed(sending(), 1600, tool(0, 'call_0'), tool(1, 'call_1'), delta(2), tool(3, 'call_0'), ask(4, 'call_0'));
+    expect(inChat(s)).toEqual(['running', 'done']);
+    expect(inPanel(s)).toEqual(['waiting', 'done']);
   });
 });

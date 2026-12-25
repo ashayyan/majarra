@@ -60,9 +60,9 @@ describe('AnthropicApiEngine', () => {
     expect(log[0]?.headers['x-api-key']).toBe('sk-ant-test');
     expect(log[0]?.headers['anthropic-version']).toBe(ANTHROPIC_VERSION);
     expect(log[0]?.headers['authorization']).toBeUndefined();
-    expect(log[0]?.body).toMatchObject({ model: 'claude-haiku-4-5', stream: true, max_tokens: 8192 });
+    expect(log[0]?.body).toMatchObject({ model: 'claude-haiku-4-5', stream: true, max_tokens: 32_000 });
     expect(JSON.stringify(events)).not.toContain('sk-ant-test');
-    expect(events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('')).toBe('أهلًا! This is a short reply.');
+    expect(events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('')).toBe('Hello! This is a short reply.');
     expect(JSON.stringify(events)).not.toContain('Say hello');
   });
 
@@ -119,6 +119,31 @@ describe('AnthropicApiEngine', () => {
       role: 'user',
       content: [{ type: 'tool_result', tool_use_id: 'toolu_save', content: 'Saved note.md', cache_control: { type: 'ephemeral' } }],
     });
+  });
+
+  it('a server that sends no ids: each step has an id of its own, also beside thinking, and its result goes back to its call', async () => {
+    const log: AnthropicLog[] = [];
+    let n = 0;
+    const e = engine({
+      log,
+      reply: () =>
+        ++n % 3 === 0
+          ? { lines: anthropicSse([{ text: 'Saved.' }]) }
+          : { lines: anthropicSse([{ thinking: 'Save it.' }, { tool: { id: '', name: 'documents__write', json: [`{"name":"${String(n)}","text":"b"}`] } }]) },
+    });
+    const events: EngineEvent[] = [];
+    for (const runId of ['a1', 'a2']) {
+      for await (const ev of e.start({ runId, threadId: 't-ids', prompt: 'x' }, new AbortController().signal)) {
+        events.push(ev);
+        if (ev.type === 'approval_request') await e.send(ev.runId, { type: 'approval_decision', approvalId: ev.approvalId, decision: 'approve' });
+      }
+    }
+    const shown = events.flatMap((ev) => (ev.type === 'tool_call' ? [ev.toolCallId] : []));
+    expect(shown).toHaveLength(4);
+    expect(new Set(shown).size).toBe(4);
+    const blocks = (log.at(-1)?.body.messages ?? []).flatMap((m) => m.content);
+    expect(blocks.flatMap((b) => (b['type'] === 'tool_use' ? [b['id']] : []))).toEqual(shown);
+    expect(blocks.flatMap((b) => (b['type'] === 'tool_result' ? [b['tool_use_id']] : []))).toEqual(shown);
   });
 
   it('a denied step is sent back as an error result and never runs', async () => {
@@ -185,7 +210,10 @@ describe('AnthropicApiEngine review fixes', () => {
     expect(JSON.stringify(events)).not.toContain('opaque-data');
   });
 
-  it.each(['max_tokens', 'model_context_window_exceeded'])('a reply stopped by %s is not a finished reply and is not kept', async (stop) => {
+  it.each([
+    ['max_tokens', []],
+    ['model_context_window_exceeded', [{ tool: { id: 'toolu_cut', name: 'documents__write', json: ['{"name":"a.md","text":"x"}'] } }]],
+  ])('a reply stopped by %s is not a finished reply and is not kept', async (stop, tool) => {
     const log: AnthropicLog[] = [];
     const calls: { name: string; args: unknown }[] = [];
     let first = true;
@@ -195,7 +223,7 @@ describe('AnthropicApiEngine review fixes', () => {
       reply: () => {
         if (!first) return { lines: anthropicSse([{ text: 'Fresh.' }]) };
         first = false;
-        return { lines: anthropicSse([{ text: 'The first half of a long ' }, { tool: { id: 'toolu_cut', name: 'documents__write', json: ['{"name":"a.md","text":"x"}'] } }], { input: 10, output: 8192 }, undefined, stop) };
+        return { lines: anthropicSse([{ text: 'The first half of a long ' }, ...tool], { input: 10, output: 8192 }, undefined, stop) };
       },
     });
     const events = await collect(e, 'long', { threadId: 'cut' });

@@ -22,7 +22,7 @@ describe('P0-F2 lint: no inline strings, no physical direction', () => {
     // ml-2, pl-3, mr-4 (through the local `side` constant), right-0, text-left,
     // plus marginLeft and textAlign: 'left' in style.
     expect(count('majarra/no-physical-direction')).toBe(7);
-    // "نص ثابت", aria-label="Close", "x", alt="logo", {'inline string'},
+    // the paragraph text, aria-label="Close", "x", alt="logo", {'inline string'},
     // both branches of the Loading/Ready conditional, both branches of the alt conditional.
     expect(count('majarra/no-inline-strings')).toBe(9);
     expect(messages.every((m) => m.severity === 2)).toBe(true);

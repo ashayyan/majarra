@@ -37,7 +37,7 @@ export function installedAcpEngines(deps: Pick<ResolveClaudeDeps, 'platform' | '
   });
 }
 
-export interface AcpBotEngineOptions extends Omit<AcpEngineOptions, 'id' | 'command' | 'args'> {
+export interface AcpBotEngineOptions extends Omit<AcpEngineOptions, 'id' | 'command' | 'args' | 'allowedModels'> {
   /** How to look for the installed CLI (systemResolveDeps in main). */
   readonly resolveDeps: Pick<ResolveClaudeDeps, 'platform' | 'env' | 'homedir' | 'isFile'>;
 }
@@ -60,5 +60,5 @@ export function createAcpBotEngine(engine: string, options: AcpBotEngineOptions)
     ? acpLaunchCandidates(agent, 'linux').find((l) => l.via === 'installed')
     : (resolveAcpLaunch(agent, resolveDeps) ?? acpLaunchCandidates(agent, resolveDeps.platform as AcpPlatform).find((l) => l.via === 'installed'));
   if (!launch) throw new Error(`No launch for ACP agent ${agent.id}`);
-  return new AcpEngine({ ...rest, id: engine, command: launch.command, args: launch.args });
+  return new AcpEngine({ ...rest, id: engine, command: launch.command, args: launch.args, allowedModels: policy.allowedModels });
 }

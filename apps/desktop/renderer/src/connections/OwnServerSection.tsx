@@ -1,8 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { OWN_SERVER_ENGINES, listBots, type BotSummary, type MajarraBridge, type OwnServerEngine, type OwnServerRoutineView, type OwnServerView, type RoutineSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
+import { CopyCommand } from '../engines/EngineConnect';
+import { useT, type MessageKey } from '../i18n';
+import { dayAndClock } from '../i18n/clock';
 import { listRoutines } from '../routines/api';
+import { RowMenu } from '../states/RowMenu';
+import { LoadError } from '../states/Blocks';
 import { Skeleton } from '../states/Skeleton';
 import {
   forgetOwnServer,
@@ -53,7 +57,7 @@ const LAST_WORDS: Record<NonNullable<OwnServerRoutineView['lastStatus']>, Messag
   cancelled: 'ownServerLastCancelled',
 };
 
-/** Brand names, the same in both languages. */
+/** Brand names. */
 const ENGINE_NAMES: Record<OwnServerEngine, string> = {
   anthropic: 'Anthropic',
   openai: 'OpenAI',
@@ -67,10 +71,6 @@ const ENGINE_NAMES: Record<OwnServerEngine, string> = {
   lmstudio: 'LM Studio',
 };
 
-const WHEN = {
-  ar: new Intl.DateTimeFormat('ar-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }),
-  en: new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }),
-} as const;
 
 const isServerEngine = (engine: string): engine is OwnServerEngine => (OWN_SERVER_ENGINES as readonly string[]).includes(engine);
 
@@ -84,7 +84,6 @@ function pushable(routines: RoutineSummary[], bots: BotSummary[]): RoutineSummar
 
 export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
   const t = useT();
-  const locale = useLocale();
   const ids = { title: useId(), pasteHint: useId(), keysHint: useId(), push: useId(), pushHint: useId() };
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [routines, setRoutines] = useState<RoutineSummary[]>([]);
@@ -124,24 +123,21 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('ownServerTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('ownServerLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void getOwnServer(bridge).then(show);
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            void getOwnServer(bridge).then(show);
+          }}
+        >
+          {t('ownServerLoadFailed')}
+        </LoadError>
       </section>
     );
   }
 
   const view = load.view;
+  // navigator.clipboard is denied in Electron, so Copy goes through the preload.
+  const onCopy = typeof bridge.copyText === 'function' ? bridge.copyText.bind(bridge) : undefined;
 
   const run = async (action: () => Promise<OwnServerResult>, done: MessageKey) => {
     setBusy(true);
@@ -154,11 +150,6 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
     }
     setLoad({ status: 'ready', view: result.value });
     setNotice({ key: done, problem: false });
-  };
-
-  const when = (iso: string) => {
-    const at = new Date(iso);
-    return Number.isNaN(at.getTime()) ? iso : WHEN[locale].format(at);
   };
 
   const header = (
@@ -182,17 +173,15 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
         {header}
         <ol className="phone-steps">
           <li>
-            {t('ownServerStepInstall')}{' '}
-            <code dir="ltr" className="own-server-command">
-              {OWN_SERVER_INSTALL}
-            </code>
+            {t('ownServerStepInstall')}
+            <CopyCommand command={OWN_SERVER_INSTALL} onCopy={onCopy} />
           </li>
           <li>{t('ownServerStepCopy')}</li>
           <li>{t('ownServerStepPaste')}</li>
         </ol>
         <div className="connections-field" aria-describedby={ids.pasteHint}>
           <div className="catalogue-sync">
-            <button type="button" className="btn btn-ghost" data-own-server="paste" disabled={busy} onClick={() => void run(() => pasteOwnServerPairing(bridge), 'ownServerPairedNotice')}>
+            <button type="button" className="btn btn-primary" data-own-server="paste" disabled={busy} onClick={() => void run(() => pasteOwnServerPairing(bridge), 'ownServerPairedNotice')}>
               {t('ownServerPaste')}
             </button>
           </div>
@@ -214,39 +203,60 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
     <section className="phone" aria-labelledby={ids.title} data-own-server="paired">
       {header}
 
-      <div className="phone-topic-row">
-        <span data-own-server="address">{fillTemplate(t('ownServerPaired'), { host: server.host, port: String(server.port), version: server.version })}</span>
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => getOwnServer(bridge), 'ownServerChecked')}>
-          {t('ownServerRefresh')}
-        </button>
+      <div className="app-row" data-plain>
+        <span className="app-words">
+          <span data-own-server="address">{fillTemplate(t('ownServerPaired'), { host: server.host, port: String(server.port), version: server.version })}</span>
+          <span className="app-state" role="status" data-own-server="reachable">
+            {t(view.reachable ? 'ownServerReachable' : 'ownServerUnreachable')}
+          </span>
+        </span>
+        <span className="app-end">
+          <button type="button" className="btn btn-small" disabled={busy} onClick={() => void run(() => getOwnServer(bridge), 'ownServerChecked')}>
+            {t('ownServerRefresh')}
+          </button>
+        </span>
       </div>
-      <p className="sand small" role="status" data-own-server="reachable">
-        {t(view.reachable ? 'ownServerReachable' : 'ownServerUnreachable')}
-      </p>
 
       <div className="connections-field" aria-describedby={ids.keysHint}>
         <h4 className="field-label">{t('ownServerKeysTitle')}</h4>
         {engines.length === 0 ? (
           <p className="sand small">{t('ownServerKeysNone')}</p>
         ) : (
-          <ul className="own-server-list">
+          <ul className="app-rows">
             {engines.map((engine) => {
               const there = view.keysThere.includes(engine);
               return (
-                <li key={engine} className="phone-topic-row" data-own-server-key={engine}>
-                  <span>
-                    {ENGINE_NAMES[engine]} · {t(there ? 'ownServerKeyThere' : 'ownServerKeyNotThere')}
+                <li key={engine} className="app-row" data-plain data-own-server-key={engine}>
+                  <span className="app-words">
+                    <span className="connection-name">{ENGINE_NAMES[engine]}</span>
+                    <span className="app-state">{t(there ? 'ownServerKeyThere' : 'ownServerKeyNotThere')}</span>
                   </span>
-                  <span className="catalogue-sync">
+                  <span className="app-end">
                     {view.keysHere.includes(engine) && (
-                      <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => sendOwnServerKey(bridge, engine), 'ownServerKeySent')}>
+                      <button
+                        type="button"
+                        className="btn btn-small"
+                        disabled={busy}
+                        aria-label={fillTemplate(t('ownServerSendKeyNamed'), { name: ENGINE_NAMES[engine] })}
+                        onClick={() => void run(() => sendOwnServerKey(bridge, engine), 'ownServerKeySent')}
+                      >
                         {t('ownServerSendKey')}
                       </button>
                     )}
                     {there && (
-                      <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => removeOwnServerKey(bridge, engine), 'ownServerKeyRemoved')}>
-                        {t('ownServerRemoveKey')}
-                      </button>
+                      <RowMenu
+                        label={fillTemplate(t('moreFor'), { name: ENGINE_NAMES[engine] })}
+                        items={[
+                          {
+                            id: 'remove',
+                            label: t('ownServerRemoveKey'),
+                            icon: 'trash',
+                            bad: true,
+                            disabled: busy,
+                            run: () => void run(() => removeOwnServerKey(bridge, engine), 'ownServerKeyRemoved'),
+                          },
+                        ]}
+                      />
                     )}
                   </span>
                 </li>
@@ -264,21 +274,42 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
         {view.routines.length === 0 ? (
           <p className="sand small">{t('ownServerRoutinesNone')}</p>
         ) : (
-          <ul className="own-server-list">
+          <ul className="app-rows">
             {view.routines.map((r) => (
-              <li key={r.id} className="phone-topic-row" data-own-server-routine={r.id}>
-                <span>
-                  <strong>{r.name}</strong> · {t(r.lastStatus === null ? 'ownServerLastNone' : LAST_WORDS[r.lastStatus])}
-                  {!r.enabled && ` · ${t('ownServerPaused')}`}
-                  {r.nextRunAt !== null && ` · ${fillTemplate(t('ownServerNext'), { time: when(r.nextRunAt) })}`}
+              <li key={r.id} className="app-row" data-plain data-own-server-routine={r.id}>
+                <span className="app-words">
+                  <span className="connection-name">{r.name}</span>
+                  <span className="app-state">
+                    {[
+                      t(r.lastStatus === null ? 'ownServerLastNone' : LAST_WORDS[r.lastStatus]),
+                      ...(r.enabled ? [] : [t('ownServerPaused')]),
+                      ...(r.nextRunAt === null ? [] : [fillTemplate(t('ownServerNext'), { time: dayAndClock(r.nextRunAt) })]),
+                    ].join('. ')}
+                  </span>
                 </span>
-                <span className="catalogue-sync">
-                  <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => runOwnServerRoutine(bridge, r.id), 'ownServerRunStarted')}>
+                <span className="app-end">
+                  <button
+                    type="button"
+                    className="btn btn-small"
+                    disabled={busy}
+                    aria-label={fillTemplate(t('ownServerRunNowNamed'), { name: r.name })}
+                    onClick={() => void run(() => runOwnServerRoutine(bridge, r.id), 'ownServerRunStarted')}
+                  >
                     {t('ownServerRunNow')}
                   </button>
-                  <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => removeOwnServerRoutine(bridge, r.id), 'ownServerRoutineRemoved')}>
-                    {t('ownServerRemoveRoutine')}
-                  </button>
+                  <RowMenu
+                    label={fillTemplate(t('moreFor'), { name: r.name })}
+                    items={[
+                      {
+                        id: 'remove',
+                        label: t('ownServerRemoveKey'),
+                        icon: 'trash',
+                        bad: true,
+                        disabled: busy,
+                        run: () => void run(() => removeOwnServerRoutine(bridge, r.id), 'ownServerRoutineRemoved'),
+                      },
+                    ]}
+                  />
                 </span>
               </li>
             ))}
@@ -296,7 +327,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
               </option>
             ))}
           </select>
-          <button type="button" className="btn btn-ghost" disabled={busy || picked === ''} onClick={() => void run(() => pushOwnServerRoutine(bridge, picked), 'ownServerPushed')}>
+          <button type="button" className="btn" disabled={busy || picked === ''} onClick={() => void run(() => pushOwnServerRoutine(bridge, picked), 'ownServerPushed')}>
             {t('ownServerPush')}
           </button>
         </div>
@@ -307,16 +338,12 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
 
       <div className="connections-field">
         <div className="catalogue-sync">
-          <button type="button" className="btn btn-ghost" data-own-server="forget" disabled={busy} onClick={() => void run(() => forgetOwnServer(bridge), 'ownServerForgot')}>
+          <button type="button" className="btn btn-quiet btn-bad app-forget" data-own-server="forget" disabled={busy} onClick={() => void run(() => forgetOwnServer(bridge), 'ownServerForgot')}>
             {t('ownServerForget')}
           </button>
         </div>
-        <p className="field-hint">
-          {t('ownServerForgetHint')}{' '}
-          <code dir="ltr" className="own-server-command">
-            {OWN_SERVER_UNINSTALL}
-          </code>
-        </p>
+        <p className="field-hint">{t('ownServerForgetHint')}</p>
+        <CopyCommand command={OWN_SERVER_UNINSTALL} onCopy={onCopy} />
       </div>
 
       {noticeLine}

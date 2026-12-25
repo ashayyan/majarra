@@ -14,23 +14,23 @@ export const PHONE_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 export const PHONE_HTML = `<!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="dark">
 <title>Majarra</title>
 <link rel="stylesheet" href="/phone.css">
 <script src="/phone.js" defer></script>
 </head>
 <body>
-<header><h1 id="title">مجرة</h1><button id="back" type="button" hidden></button></header>
+<header><h1 id="title">Majarra</h1><button id="back" type="button" hidden></button></header>
 <main>
 <section id="pair" hidden>
 <p id="pair-intro"></p>
 <label for="code" id="code-label"></label>
-<input id="code" dir="ltr" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12">
+<input id="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12">
 <button id="pair-go" type="button"></button>
 </section>
 <section id="chats" hidden>
@@ -57,8 +57,7 @@ export const PHONE_HTML = `<!doctype html>
 </html>
 `;
 
-export const PHONE_CSS = `:root{color-scheme:dark light;--bg:#0b1020;--fg:#e8ecf6;--muted:#9aa4bd;--line:#26304a;--accent:#f2b84b}
-@media (prefers-color-scheme:light){:root{--bg:#f7f7fb;--fg:#141826;--muted:#5b6478;--line:#d8dce8;--accent:#9a5b00}}
+export const PHONE_CSS = `:root{color-scheme:dark;--bg:#0b1020;--fg:#e8ecf6;--muted:#9aa4bd;--line:#26304a;--accent:#f2b84b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
 header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
 h1{font-size:20px;margin:0}main{padding:16px;max-width:720px;margin:0 auto}
@@ -74,28 +73,14 @@ ul,ol{list-style:none;padding:0;margin:0}
 
 export const PHONE_JS = `'use strict';
 (() => {
-  const WORDS = {
-    ar: {
-      pairIntro: 'اكتب رمز الربط الذي يطبعه الأمر majarra-server phone على خادمك. يصلح الرمز مرة واحدة ولمدة 10 دقائق.',
-      code: 'رمز الربط', pair: 'اربط هذا الهاتف', paired: 'ربطنا هذا الهاتف.', pairFailed: 'تعذّر الربط. اطبع رمزًا جديدًا ثم حاول مرة أخرى.',
-      noCrypto: 'هذا المتصفح لا يدعم مفاتيح Ed25519. حدّثه ثم حاول مرة أخرى.',
-      bot: 'البوت', first: 'رسالتك الأولى', start: 'ابدأ محادثة', send: 'أرسل', back: 'رجوع', forget: 'افصل هذا الهاتف',
-      noChats: 'لا محادثات بعد. اختر بوتًا واكتب رسالة لتبدأ.', running: 'البوت يكتب…', failed: 'تعذّر الإرسال. حاول مرة أخرى.',
-      loadFailed: 'تعذّر الوصول إلى الخادم.', busy: 'البوت ما زال يرد. انتظر حتى ينتهي.', error: 'توقّف الرد: ', unpaired: 'لم يعد الخادم يعرف هذا الهاتف. اربطه من جديد.'
-    },
-    en: {
-      pairIntro: 'Type the pairing code that majarra-server phone prints on your server. It works once, for 10 minutes.',
-      code: 'Pairing code', pair: 'Pair this phone', paired: 'This phone is paired.', pairFailed: "Couldn't pair. Print a new code and try again.",
-      noCrypto: "This browser doesn't support Ed25519 keys. Update it and try again.",
-      bot: 'Bot', first: 'Your first message', start: 'Start a chat', send: 'Send', back: 'Back', forget: 'Unpair this phone',
-      noChats: 'No chats yet. Pick a bot and write a message to start.', running: 'The bot is writing…', failed: "Couldn't send. Try again.",
-      loadFailed: "Couldn't reach the server.", busy: 'The bot is still answering. Wait until it finishes.', error: 'The reply stopped: ', unpaired: 'The server no longer knows this phone. Pair it again.'
-    }
+  const w = {
+    pairIntro: 'Type the pairing code that majarra-server phone prints on your server. It works once, for 10 minutes.',
+    code: 'Pairing code', pair: 'Pair this phone', paired: 'This phone is paired.', pairFailed: "Couldn't pair. Print a new code and try again.",
+    noCrypto: "This browser doesn't support Ed25519 keys. Update it and try again.",
+    bot: 'Bot', first: 'Your first message', start: 'Start a chat', send: 'Send', back: 'Back', forget: 'Unpair this phone',
+    noChats: 'No chats yet. Pick a bot and write a message to start.', running: 'The bot is writing…', failed: "Couldn't send. Try again.",
+    loadFailed: "Couldn't reach the server.", busy: 'The bot is still answering. Wait until it finishes.', error: 'The reply stopped: ', unpaired: 'The server no longer knows this phone. Pair it again.'
   };
-  const lang = (navigator.language || 'ar').toLowerCase().startsWith('ar') ? 'ar' : 'en';
-  const w = WORDS[lang];
-  document.documentElement.lang = lang;
-  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   const $ = (id) => document.getElementById(id);
   const say = (text) => { $('status').textContent = text; };
   for (const [id, key] of [['pair-intro', 'pairIntro'], ['code-label', 'code'], ['pair-go', 'pair'], ['bot-label', 'bot'], ['start', 'start'], ['send', 'send'], ['back', 'back'], ['forget', 'forget'], ['running', 'running']]) $(id).textContent = w[key];
@@ -240,8 +225,7 @@ export const PHONE_JS = `'use strict';
   $('pair-go').addEventListener('click', () => void pair());
   $('start').addEventListener('click', () => void start());
   $('send').addEventListener('click', () => void send());
-  const home = lang === 'ar' ? 'مجرة' : 'Majarra';
-  $('back').addEventListener('click', () => { $('title').textContent = home; void chats(); });
+  $('back').addEventListener('click', () => { $('title').textContent = 'Majarra'; void chats(); });
   $('forget').addEventListener('click', async () => {
     try { await api('DELETE', '/v1/devices/self'); } catch { /* gone already */ }
     await dropDevice();

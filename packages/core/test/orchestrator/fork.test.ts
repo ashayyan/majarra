@@ -86,7 +86,7 @@ const marked = (threadId: string): string | null =>
 
 /** A thread of three turns, written straight to the store: user, reply, user, reply, user. */
 function threeTurns(botId?: string) {
-  const thread = threads.create({ title: 'خطة الإطلاق', ...(botId && { botId }), mode: 'ask_risky' });
+  const thread = threads.create({ title: 'Launch plan', ...(botId && { botId }), mode: 'ask_risky' });
   const say = (role: 'user' | 'assistant', text: string) => {
     if (role === 'user') return threads.send({ threadId: thread.id, text }).id;
     const id = crypto.randomUUID();
@@ -98,11 +98,11 @@ function threeTurns(botId?: string) {
     );
     return id;
   };
-  const u1 = say('user', 'الأول');
-  say('assistant', 'رد أول');
-  const u2 = say('user', 'الثاني');
-  say('assistant', 'رد ثانٍ');
-  const u3 = say('user', 'الثالث');
+  const u1 = say('user', 'First');
+  say('assistant', 'First reply');
+  const u2 = say('user', 'Second');
+  say('assistant', 'Second reply');
+  const u3 = say('user', 'Third');
   return { thread, u1, u2, u3 };
 }
 
@@ -133,11 +133,11 @@ describe('ThreadStore.fork', () => {
     const { thread, u2 } = threeTurns();
     const fork = threads.fork({ threadId: thread.id, beforeMessageId: u2 });
     expect(fork.id).not.toBe(thread.id);
-    expect(fork.title).toBe('خطة الإطلاق');
+    expect(fork.title).toBe('Launch plan');
     const copied = threads.get(fork.id)?.messages ?? [];
     expect(copied.map((m) => [m.role, m.text])).toEqual([
-      ['user', 'الأول'],
-      ['assistant', 'رد أول'],
+      ['user', 'First'],
+      ['assistant', 'First reply'],
     ]);
     const originalIds = new Set(threads.get(thread.id)?.messages.map((m) => m.id));
     expect(copied.some((m) => originalIds.has(m.id))).toBe(false);
@@ -192,17 +192,58 @@ describe('ThreadStore.fork', () => {
   });
 });
 
+describe('a copy up to a reply', () => {
+  it('stops at the chosen message, that one included, and says where it came from', () => {
+    const { thread, u2 } = threeTurns();
+    const reply = threads.get(thread.id)?.messages[3]?.id ?? '';
+    const copy = threads.fork({ threadId: thread.id, throughMessageId: reply });
+    expect(threads.get(copy.id)?.messages.map((m) => m.text)).toEqual(['First', 'First reply', 'Second', 'Second reply']);
+    expect(copy.forkedFrom).toEqual({ threadId: thread.id, messageId: reply });
+    // One of the person's own messages works too, and nothing after it comes along.
+    expect(threads.get(threads.fork({ threadId: thread.id, throughMessageId: u2 }).id)?.messages.at(-1)?.text).toBe('Second');
+    const other = threeTurns();
+    expect(() => threads.fork({ threadId: thread.id, throughMessageId: other.u2 })).toThrow(ThreadForkError);
+  });
+
+  it('keeps the engine, model, level, backups, team, machine, name and mark, but not plan mode, a pin or the archive', () => {
+    const botId = bots.create({ name: 'Noor', avatar: 'sky' }).id;
+    const { thread, u3 } = threeTurns(botId);
+    threads.setChoice(thread.id, { model: 'opus', engine: 'claude', effort: 'high' });
+    threads.rename(thread.id, 'My launch');
+    threads.markUntrusted(thread.id);
+    db.prepare("INSERT INTO model_team (id, name, bot_id, roles_json, created_at, updated_at) VALUES ('w', 'Team', ?, '[]', 'x', 'x')").run(botId);
+    db.prepare("INSERT INTO machine (id, kind, name, distro, position, created_at) VALUES ('mc', 'wsl', 'Ubuntu', 'Ubuntu', 0, 'x')").run();
+    db.prepare("INSERT INTO thread_machine (thread_id, machine_id, updated_at) VALUES (?, 'mc', 'x')").run(thread.id);
+    db.prepare("UPDATE thread SET team_id = 'w', fallbacks_json = '[]', plan_mode = 1, pinned_at = 'x', archived_at = 'x' WHERE id = ?").run(thread.id);
+    const copy = threads.fork({ threadId: thread.id, throughMessageId: u3 });
+    expect(copy).toMatchObject({ title: 'My launch', botId, model: 'opus', engine: 'claude', effort: 'high', teamId: 'w' });
+    for (const key of ['planMode', 'pinnedAt', 'archivedAt']) expect(copy).not.toHaveProperty(key);
+    expect(db.prepare('SELECT fallbacks_json, titled_by_person FROM thread WHERE id = ?').get(copy.id)).toEqual({ fallbacks_json: '[]', titled_by_person: 1 });
+    expect(db.prepare('SELECT machine_id FROM thread_machine WHERE thread_id = ?').get(copy.id)).toEqual({ machine_id: 'mc' });
+    expect(marked(copy.id)).not.toBeNull();
+  });
+
+  it('sends nothing', () => {
+    const { thread } = threeTurns();
+    const reply = threads.get(thread.id)?.messages[1]?.id ?? '';
+    const made = make().fork({ threadId: thread.id, messageId: reply });
+    expect(made.message).toBeNull();
+    expect(threads.get(made.thread.id)?.messages.map((m) => m.text)).toEqual(['First', 'First reply']);
+    expect(engine.runs).toEqual([]);
+  });
+});
+
 describe('Orchestrator.fork', () => {
   it('sends the new words in the copy, with the copied turns as history', async () => {
     const { thread, u3 } = threeTurns();
-    const started = make().fork({ threadId: thread.id, messageId: u3, text: 'الثالث بصيغة أخرى' });
+    const started = make().fork({ threadId: thread.id, messageId: u3, text: 'Third, reworded' });
     await expect(started.done).resolves.toBe('done');
     expect(started.thread.id).not.toBe(thread.id);
     const after = threads.get(started.thread.id)?.messages ?? [];
-    expect(after.map((m) => m.text).slice(0, 5)).toEqual(['الأول', 'رد أول', 'الثاني', 'رد ثانٍ', 'الثالث بصيغة أخرى']);
-    expect(started.message.text).toBe('الثالث بصيغة أخرى');
-    expect(engine.runs[0]?.history?.map((h) => h.text)).toEqual(['الأول', 'رد أول', 'الثاني', 'رد ثانٍ']);
-    expect(threads.get(thread.id)?.messages.at(-1)?.text).toBe('الثالث');
+    expect(after.map((m) => m.text).slice(0, 5)).toEqual(['First', 'First reply', 'Second', 'Second reply', 'Third, reworded']);
+    expect(started.message.text).toBe('Third, reworded');
+    expect(engine.runs[0]?.history?.map((h) => h.text)).toEqual(['First', 'First reply', 'Second', 'Second reply']);
+    expect(threads.get(thread.id)?.messages.at(-1)?.text).toBe('Third');
   });
 
   it('a copy of a tainted chat starts tainted: even a just_do_it bot asks', async () => {
@@ -222,7 +263,7 @@ describe('Orchestrator.fork', () => {
   it('a refused send takes the copy back and leaves the original as it was', () => {
     const { thread, u2 } = threeTurns();
     const orch = make({ caps: { capsFor: () => [{ scope: 'room', scopeId: 'r', capUsd: 1, spentUsd: 1 }], runCostUsd: () => 0 } });
-    expect(() => orch.fork({ threadId: thread.id, messageId: u2, text: 'مرة أخرى' })).toThrow();
+    expect(() => orch.fork({ threadId: thread.id, messageId: u2, text: 'Again' })).toThrow();
     expect(threads.list().map((t) => t.id)).toEqual([thread.id]);
     expect(threads.get(thread.id)?.messages).toHaveLength(5);
   });

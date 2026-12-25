@@ -46,7 +46,7 @@ export function AccountSwitchNotice({ bridge, threadId, running, now = Date.now 
           <button type="button" className="btn btn-primary" onClick={() => void answerSwitch(bridge, threadId, true).then(() => read())}>
             {fillTemplate(t('accSwitchNow'), { to: ask.toLabel })}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={() => void answerSwitch(bridge, threadId, false).then(() => read())}>
+          <button type="button" className="btn" onClick={() => void answerSwitch(bridge, threadId, false).then(() => read())}>
             {t('accNotNow')}
           </button>
         </div>
@@ -66,7 +66,7 @@ export function AccountSwitchNotice({ bridge, threadId, running, now = Date.now 
         {last.handover && (
           <button
             type="button"
-            className="btn btn-outline"
+            className="btn"
             onClick={() =>
               void openHandover(bridge, threadId).then((ok) => {
                 if (alive.current) setOpened(ok ? 'idle' : 'failed');
@@ -76,7 +76,7 @@ export function AccountSwitchNotice({ bridge, threadId, running, now = Date.now 
             {t('accOpenHandover')}
           </button>
         )}
-        <button type="button" className="btn btn-ghost" onClick={() => setDismissed(last.switchId)}>
+        <button type="button" className="btn" onClick={() => setDismissed(last.switchId)}>
           {t('accGotIt')}
         </button>
       </div>

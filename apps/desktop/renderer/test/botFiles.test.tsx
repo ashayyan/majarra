@@ -2,27 +2,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { BotFilesSection } from '../src/bots/BotFilesSection';
 import { listBotFiles, readBotFilesAnswer } from '../src/bots/botFiles';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 const BOT = SAMPLE_BOTS[0]?.id ?? '';
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
-function renderSection(opts: MockBridgeOptions = {}, locale: 'en' | 'ar' = 'en') {
+function renderSection(opts: MockBridgeOptions = {}) {
   const mock = createMockBridge({ bots: SAMPLE_BOTS, ...opts });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { ...mock, channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   render(
-    <I18nProvider locale={locale}>
-      <form onSubmit={(e) => e.preventDefault()}>
+    <form onSubmit={(e) => e.preventDefault()}>
         <BotFilesSection bridge={bridge} botId={BOT} />
-      </form>
-    </I18nProvider>,
+      </form>,
   );
   return { invoke, bridge, user: userEvent.setup() };
 }
@@ -72,9 +68,9 @@ describe('BotFilesSection', () => {
     expect(invoke.mock.calls.some(([c]) => c === 'botFiles.add')).toBe(false);
   });
 
-  it('reads in Arabic', async () => {
-    renderSection({}, 'ar');
-    expect(await screen.findByText(ar.botFilesLabel)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: ar.botFilesAdd })).toBeInTheDocument();
+  it('shows its label and the add button', async () => {
+    renderSection({});
+    expect(await screen.findByText(en.botFilesLabel)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.botFilesAdd })).toBeInTheDocument();
   });
 });

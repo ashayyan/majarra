@@ -1,5 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import {
   APPROVAL_LEVELS,
   BOT_ABOUT_MAX,
@@ -21,22 +20,30 @@ import {
   type ApiEngineId,
 } from '../bridge';
 import { ENGINE_NAME } from './engineNames';
+import { CLOUD_AGENTS, ENGINE_GROUPS, EngineOptions, LOCAL_API_ENGINES } from './engineGroups';
+import { listAccounts } from '../accounts/api';
 import { installedEngines } from '../engines/api';
 import { PcAppsSection } from '../pc/PcAppsSection';
 import { BotFilesSection } from './BotFilesSection';
 import { MachinePicker } from '../settings/MachinePicker';
 import { fillTemplate } from '../galaxy/model';
 import { RunCostLine, useEngineUsage } from '../usage/RunCostLine';
-import { LOCALE_DIR, useLocale, useT, type MessageKey } from '../i18n';
-import { SHORTCUTS } from '../keymap/keymap';
-import { Keys } from '../palette/CommandPalette';
-import { Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
+import { HELD } from '../godmode/HeldKey';
+import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
+import { useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
+import { Planet } from '../planets/Planet';
+import { useReducedMotion } from '../motion/reducedMotion';
 import { SuhailNote } from '../states/SuhailNote';
 import { createBot, deleteBot, draftBotFromWords, exportBotPack, updateBot } from './api';
 import { BotPackImport, packErrorKey } from './BotPackImport';
 import { BotTitle } from './BotTitle';
+import { CapField, capWords, describe, EditorConfirm, KeptCap, NameField } from './editorFields';
+import { Choice, ChoiceRow, EditorPart, EditorSheet, FieldCount, useSheetFocus } from './EditorSheet';
+import { PlanRoom, usePlans } from './PlanRoom';
 import { useHiddenBots } from '../shell/hiddenBots';
 import {
+  botSpendsMoney,
   createPayload,
   draftFor,
   draftProblems,
@@ -47,6 +54,10 @@ import {
   offersPlanSpread,
   pickedModel,
   patchFor,
+  runsOnPlan,
+  settleCap,
+  spendsMoney,
+  usesOpenCode,
   withEngine,
   type BotDraft,
   type DraftProblem,
@@ -61,27 +72,15 @@ export const PLANET_NAME: Readonly<Record<BotAvatar, MessageKey>> = {
   rose: 'planetRose',
   gold: 'planetGold',
   ember: 'planetEmber',
+  violet: 'planetViolet',
+  silver: 'planetSilver',
+  sulphur: 'planetSulphur',
 };
-
-const LOCAL_API_ENGINES: readonly ApiEngineId[] = ['ollama', 'lmstudio'];
 
 /** One message for the cloud model APIs and one for the model servers on this PC (P3-F1). */
 function apiEngineKeys(cloud: MessageKey, local: MessageKey): Record<ApiEngineId, MessageKey> {
   return Object.fromEntries(API_ENGINE_IDS.map((id) => [id, LOCAL_API_ENGINES.includes(id) ? local : cloud])) as Record<ApiEngineId, MessageKey>;
 }
-
-const isApiEngine = (e: BotEngineChoice): e is ApiEngineId => (API_ENGINE_IDS as readonly string[]).includes(e);
-/** Coding agents that work in their own machine in the cloud, not on this PC (Devin). */
-const CLOUD_AGENTS: readonly BotEngineChoice[] = ['devin'];
-
-/** The engine pickers in four kinds, so 15 engines never sit in one row. */
-const ENGINE_GROUPS: readonly { key: string; label: MessageKey; has: (e: BotEngineChoice) => boolean }[] = [
-  { key: 'tools', label: 'botEngineGroupTools', has: (e) => !isApiEngine(e) && !CLOUD_AGENTS.includes(e) },
-  { key: 'cloud', label: 'botEngineGroupCloud', has: (e) => CLOUD_AGENTS.includes(e) },
-  { key: 'apis', label: 'botEngineGroupApis', has: (e) => isApiEngine(e) && !LOCAL_API_ENGINES.includes(e) },
-  { key: 'local', label: 'botEngineGroupLocal', has: (e) => isApiEngine(e) && LOCAL_API_ENGINES.includes(e) },
-];
-
 
 /** What the model field says on each engine: Claude has aliases; the others take their default or a typed id. */
 const MODEL_HINT: Readonly<Record<BotEngineChoice, MessageKey>> = {
@@ -123,8 +122,6 @@ const APPROVAL: Readonly<Record<ApprovalLevel, { label: MessageKey; hint: Messag
 
 const TONES: readonly { value: ToneChoice; label: MessageKey }[] = [
   { value: 'default', label: 'toneDefault' },
-  { value: 'fusha', label: 'toneFusha' },
-  { value: 'khaleeji', label: 'toneKhaleeji' },
   { value: 'brief', label: 'toneBrief' },
 ];
 
@@ -138,9 +135,6 @@ const PROBLEM_TEXT: Readonly<Record<DraftProblem, MessageKey>> = {
   lightInvalid: 'botLightInvalid',
   lightSame: 'botLightSame',
 };
-
-/** Elements Tab can reach inside the sheet, in document order. */
-const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]';
 
 /** The first planet colour no live bot wears yet; with every colour taken, the next in order. */
 export function freePlanet(bots: readonly BotSummary[]): BotAvatar {
@@ -163,7 +157,7 @@ interface BotEditorProps {
   bot: BotSummary | null;
   /** Live bots now, for the count and the first free planet. */
   bots: readonly BotSummary[];
-  /** Something changed in main; the owner refreshes the rail. The sheet closes for every kind. */
+  /** Something changed in main; the owner refreshes its list. The page closes for every kind. */
   onDone: (done: BotEditorDone) => void;
   /** Asks the owner to unmount the sheet. Focus is already back on the opener (or the rail) by then. */
   onClose: () => void;
@@ -174,24 +168,20 @@ interface BotEditorProps {
 }
 
 /**
- * Bot editor (P2-F2): name a planet in your sky. A modal sheet from the inline-start side, the
- * same one the memory panel uses, with the planet you are naming on top. Create, edit, delete
- * (a bot with chats is archived: they stay, it leaves its rooms). Mount it only while open: it
- * remembers what had focus and gives it back on close.
+ * Bot editor (P2-F2): one page. The bot's planet, alive, with its name and the planet picker
+ * beside it; then what it does, what it runs on and when to ask. "More options" folds the rest.
+ * Create, edit, delete (a bot with chats is archived: they stay, it leaves its rooms). Mount it
+ * only while open: it remembers what had focus and gives it back on close.
  */
 export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpenSkills }: BotEditorProps) {
   const t = useT();
-  const locale = useLocale();
   const still = useReducedMotion();
+  const { sheet, opener, focusOn, giveBack } = useSheetFocus('name', '[data-bot-add]');
   const { hide: hideBot } = useHiddenBots();
   const ids = {
     title: useId(),
-    name: useId(),
     nameHint: useId(),
-    nameCount: useId(),
-    nameError: useId(),
     avatar: useId(),
-    avatarHint: useId(),
     role: useId(),
     roleHint: useId(),
     roleCount: useId(),
@@ -203,15 +193,13 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     fallbackHint: useId(),
     fallbackError: useId(),
     planSpreadHint: useId(),
-    budget: useId(),
-    budgetHint: useId(),
-    budgetError: useId(),
-    groupName: useId(),
+    groupStart: useId(),
     groupWhat: useId(),
     groupRuns: useId(),
+    groupAsk: useId(),
+    groupBot: useId(),
     warning: useId(),
     full: useId(),
-    confirm: useId(),
     describe: useId(),
     about: useId(),
     aboutHint: useId(),
@@ -219,9 +207,6 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     describeHint: useId(),
     drafted: useId(),
   };
-  const sheet = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const focusNext = useRef<string | null>(null);
 
   const [draft, setDraft] = useState<BotDraft>(() => draftFor(bot, freePlanet(bots)));
   /** Show field problems only once the person tried to save. */
@@ -232,27 +217,43 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
   const [takenName, setTakenName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<MessageKey | null>(null);
+  /** What main held back because the words hold a key: the save, or the draft from the description. */
+  const [held, setHeld] = useState<'save' | 'draft' | null>(null);
   const [confirming, setConfirming] = useState(false);
   /** P12-B10: the person's words for a new bot, and where the last draft came from. */
   const [description, setDescription] = useState('');
   const [drafting, setDrafting] = useState(false);
+  const [pickedPlanet, setPickedPlanet] = useState(false);
   const [drafted, setDrafted] = useState<'model' | 'words' | null>(null);
   /** P3-F1: runs and cost per engine and model over the last 30 days, for the cost line. */
   const engineUsage = useEngineUsage(bridge);
+  const plans = usePlans(bridge);
   /** P3-B6: engines offered only once installed that main found on PATH. */
   const [installed, setInstalled] = useState<readonly BotEngineChoice[]>([]);
+  /** The engines with an account that is signed in, or a key that is there: these are offered first. */
+  const [signedIn, setSignedIn] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     let live = true;
     void installedEngines(bridge).then((found) => {
       if (live) setInstalled(found);
+    });
+    void listAccounts(bridge).then((answer) => {
+      if (live && answer.ok) setSignedIn(new Set(answer.value.accounts.filter((a) => !a.needsSignIn).map((a) => a.engine)));
     });
     return () => {
       live = false;
     };
   }, [bridge]);
   /** What the pickers offer: every engine, but an installed-only one only when found or already in use. */
-  const inUse = new Set<BotEngineChoice>([...(bot ? [bot.engine, ...bot.fallbacks.map((f) => f.engine)] : []), draft.engine, ...draft.fallbacks.map((f) => f.engine)]);
+  const inUse = new Set<BotEngineChoice>([
+    ...(bot ? [bot.engine, ...bot.fallbacks.map((f) => f.engine)] : []),
+    draft.engine,
+    ...draft.fallbacks.map((f) => f.engine),
+  ]);
   const offered = BOT_ENGINE_CHOICES.filter((e) => !INSTALLED_ONLY_ENGINES.includes(e) || installed.includes(e) || inUse.has(e));
+  // The one it started on is always in sight; a pick under More engines stays there, so nothing moves under the pointer.
+  const ready = offered.filter((e) => signedIn.has(e) || e === (bot?.engine ?? 'claude'));
+  const more = offered.filter((e) => !ready.includes(e));
 
   const creating = bot === null;
   const full = creating && bots.length >= MAX_BOTS;
@@ -265,123 +266,108 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
   const fallbackError = tried && problems.fallbacks ? t(PROBLEM_TEXT[problems.fallbacks]) : null;
   const lightError = tried && problems.light ? t(PROBLEM_TEXT[problems.light]) : null;
 
-  useLayoutEffect(() => {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    focusNext.current = 'name';
-  }, []);
-
-  // Move focus where the last action asked, once the element is on screen.
-  useEffect(() => {
-    const key = focusNext.current;
-    if (!key) return;
-    const target = sheet.current?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
-    if (!target) return;
-    focusNext.current = null;
-    target.focus();
-  });
-
   const set = <K extends keyof BotDraft>(key: K, value: BotDraft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
     setNote(null);
+    setHeld(null);
   };
-  const setFallback = (index: number, next: Partial<FallbackDraft>) =>
-    set(
-      'fallbacks',
-      draft.fallbacks.map((f, i) => (i === index ? { ...f, ...next } : f)),
-    );
+  const setFallbacks = (fallbacks: FallbackDraft[]) => {
+    setDraft((d) => settleCap({ ...d, fallbacks }));
+    setNote(null);
+  };
+  const setFallback = (index: number, next: Partial<FallbackDraft>) => setFallbacks(draft.fallbacks.map((f, i) => (i === index ? { ...f, ...next } : f)));
   const addFallback = () => {
     if (draft.fallbacks.length >= BOT_FALLBACKS_MAX) return;
     // A cloud agent (Devin) bills per session on its own servers, so it is never picked for the person.
-    const engine =
-      offered.find((e) => e !== draft.engine && !CLOUD_AGENTS.includes(e) && !draft.fallbacks.some((f) => f.engine === e)) ?? draft.engine;
-    focusNext.current = `fallback-${draft.fallbacks.length}`;
-    set('fallbacks', [...draft.fallbacks, { engine, model: '' }]);
+    const engine = offered.find((e) => e !== draft.engine && !CLOUD_AGENTS.includes(e) && !draft.fallbacks.some((f) => f.engine === e)) ?? draft.engine;
+    focusOn(`fallback-${draft.fallbacks.length}`);
+    setFallbacks([...draft.fallbacks, { engine, model: '' }]);
   };
   const removeFallback = (index: number) => {
-    focusNext.current = draft.fallbacks.length > 1 ? `fallback-${Math.max(0, index - 1)}` : 'fallback-add';
-    set(
-      'fallbacks',
-      draft.fallbacks.filter((_, i) => i !== index),
-    );
+    focusOn(draft.fallbacks.length > 1 ? `fallback-${Math.max(0, index - 1)}` : 'fallback-add');
+    setFallbacks(draft.fallbacks.filter((_, i) => i !== index));
   };
   const setEngine = (engine: BotEngineChoice) => {
     setDraft((d) => withEngine(d, engine));
     setNote(null);
   };
 
-  /** Back to the opener; if it left the page (or is about to: the bot is gone), to the rail's New bot. */
+  /** Back to the opener; if it left the page (or is about to: the bot is gone), to New bot. */
   const close = (openerGone = false) => {
-    const back =
-      !openerGone && opener.current?.isConnected
-        ? opener.current
-        : document.querySelector<HTMLElement>('[data-bot-add]');
-    back?.focus();
+    giveBack(openerGone);
     onClose();
   };
   const finish = (done: BotEditorDone) => {
-    // A deleted bot's row leaves the rail with it.
+    // A deleted bot's row leaves the list with it.
     const gone = done.kind === 'deleted' || done.kind === 'gone';
-    close(gone && opener.current?.closest('.orbit-bot') !== null);
+    close(gone && opener.current?.closest('.side-item') != null);
     onDone(done);
   };
 
-  const save = async () => {
+  const save = async (secretOk = false) => {
     if (busy || full) return;
     setTried(true);
     setNote(null);
+    setHeld(null);
+    const said = secretOk && { secretOk: true as const };
     const first = (['name', 'model', 'light', 'fallbacks', 'budget'] as const).find((f) => problems[f]);
     if (first) {
       // A problem inside the fold opens it, so its field can take focus.
-      if (first === 'fallbacks' || first === 'budget') setMoreOpen(true);
-      focusNext.current = first === 'model' ? 'model-other' : first === 'fallbacks' ? 'fallback-0' : first === 'light' ? 'light-model' : first;
-      // Re-render so the focus effect runs even when nothing else changed.
-      setDraft((d) => ({ ...d }));
+      if (first === 'fallbacks' || (first === 'budget' && !spendsMoney(draft.engine))) setMoreOpen(true);
+      focusOn(first === 'model' ? 'model-other' : first === 'fallbacks' ? 'fallback-0' : first === 'light' ? 'light-model' : first);
       return;
     }
     if (bot) {
       const patch = patchFor(bot, draft);
       if (!patch) return close();
       setBusy(true);
-      const result = await updateBot(bridge, { botId: bot.id, ...patch });
+      const result = await updateBot(bridge, { botId: bot.id, ...patch, ...said });
       setBusy(false);
       if (result.ok) return finish({ kind: 'saved', bot: result.value });
-      return failed(result.code);
+      return failed(result.code, secretOk);
     }
     setBusy(true);
-    const result = await createBot(bridge, createPayload(draft));
+    const result = await createBot(bridge, { ...createPayload(draft), ...said });
     setBusy(false);
     if (result.ok) return finish({ kind: 'created', bot: result.value });
-    failed(result.code);
+    failed(result.code, secretOk);
   };
 
   /** P12-B10: fill the form from the person's words. Nothing is created until they press Create. */
-  const draftFromWords = async () => {
+  const draftFromWords = async (secretOk = false) => {
     const words = description.trim();
     if (drafting || busy || full || words === '') return;
     setDrafting(true);
     setNote(null);
-    const result = await draftBotFromWords(bridge, words);
+    setHeld(null);
+    const result = await draftBotFromWords(bridge, words, secretOk);
     setDrafting(false);
     if (!result.ok) {
-      setNote('botDraftError');
+      if (result.code === HELD) setHeld('draft');
+      else setNote('botDraftError');
       return;
     }
-    setDraft(fromSuggestion(result.value));
+    // A name or a planet the person picked before asking for a draft stays theirs.
+    const suggested = fromSuggestion(result.value);
+    setDraft((d) => ({ ...suggested, ...(d.name.trim() === '' ? {} : { name: d.name }), ...(pickedPlanet ? { avatar: d.avatar } : {}) }));
     setDrafted(result.value.source);
     setTakenName(null);
     setTried(false);
-    focusNext.current = 'name';
+    focusOn('name');
   };
 
-  const failed = (code: string) => {
+  const failed = (code: string, secretOk: boolean) => {
     if (code === 'BOT_NAME_TAKEN') {
       setTakenName(draft.name.trim());
-      focusNext.current = 'name';
-      setDraft((d) => ({ ...d }));
+      focusOn('name');
     } else if (code === 'NOT_FOUND') {
       finish({ kind: 'gone' });
     } else if (code === 'BOT_LIMIT') {
       setNote('botsFull');
+    } else if (code === HELD) {
+      // A yes covers the words, never the name of a model.
+      if (secretOk) setNote('keyOutToSave');
+      else setHeld('save');
     } else {
       setNote('botSaveError');
     }
@@ -396,7 +382,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     if (result.code === 'NOT_FOUND') return finish({ kind: 'gone' });
     setConfirming(false);
     setNote('botDeleteError');
-    focusNext.current = 'delete';
+    focusOn('delete');
   };
 
   /** P12-B13: this bot as pack text on the clipboard, to share. Main refuses one whose text holds a secret. */
@@ -420,42 +406,23 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     setBusy(false);
   };
 
-  const onSheetKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      if (confirming) {
-        setConfirming(false);
-        focusNext.current = 'delete';
-      } else close();
-    } else if (e.key === 'Tab') {
-      // Modal: Tab and Shift+Tab wrap inside the sheet.
-      const stops = Array.from(sheet.current?.querySelectorAll<HTMLElement>(TABBABLE) ?? []).filter(
-        (el) => el.tabIndex >= 0,
-      );
-      const first = stops[0];
-      const last = stops.at(-1);
-      if (!first || !last) return;
-      if (e.shiftKey && (document.activeElement === first || !sheet.current?.contains(document.activeElement))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
+  const keepIt = () => {
+    setConfirming(false);
+    focusOn('delete');
+  };
+  const pickPlanet = (avatar: BotAvatar) => {
+    set('avatar', avatar);
+    setPickedPlanet(true);
   };
 
-  // Planet picker: a radio group with roving focus; arrows follow the reading direction.
+  // Planet picker: a radio group with roving focus.
   const onPlanetKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const rtl = LOCALE_DIR[locale] === 'rtl';
     const at = BOT_AVATARS.indexOf(draft.avatar);
     const n = BOT_AVATARS.length;
     const to: Record<string, number> = {
-      [rtl ? 'ArrowLeft' : 'ArrowRight']: (at + 1) % n,
+      ArrowRight: (at + 1) % n,
       ArrowDown: (at + 1) % n,
-      [rtl ? 'ArrowRight' : 'ArrowLeft']: (at - 1 + n) % n,
+      ArrowLeft: (at - 1 + n) % n,
       ArrowUp: (at - 1 + n) % n,
       Home: 0,
       End: n - 1,
@@ -464,717 +431,590 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     const next = index === undefined ? undefined : BOT_AVATARS[index];
     if (next === undefined) return;
     e.preventDefault();
-    set('avatar', next);
-    focusNext.current = `planet:${next}`;
+    pickPlanet(next);
+    focusOn(`planet:${next}`);
   };
 
-  const shownName = draft.name.trim();
-  const count = fillTemplate(t('botsCountLabel'), { count: String(bots.length), max: String(MAX_BOTS) });
-  const describe = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ') || undefined;
+  const count = (used: number, max: number) => fillTemplate(t('fieldCount'), { count: String(used), max: String(max) });
+  const money = spendsMoney(draft.engine);
+  const engineChoice = (engine: BotEngineChoice) => (
+    <Choice key={engine} name={`${ids.title}-engine`} checked={draft.engine === engine} onChange={() => setEngine(engine)}>
+      {ENGINE_NAME[engine]}
+    </Choice>
+  );
 
-  return createPortal(
-    <div className="memory-layer bot-layer">
-      <div className="memory-backdrop" data-testid="bot-backdrop" onClick={() => close()} />
-      <div
-        ref={sheet}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={ids.title}
-        className="memory-sheet bot-sheet"
-        data-motion={still ? 'still' : 'step'}
-        onKeyDown={onSheetKey}
-      >
-        <header className="memory-head">
-          <Suhail scale={3} className="memory-suhail" />
-          <h2 id={ids.title} className="memory-title">
-            {creating ? t('botEditorNew') : <BotTitle template={t('botEditorEdit')} name={bot.name} />}
-          </h2>
-          <button
-            type="button"
-            className="btn btn-ghost btn-small memory-close"
-            aria-keyshortcuts={SHORTCUTS.cancelRun.aria}
-            onClick={() => close()}
-          >
-            {t('memoryClose')}
-            <span aria-hidden="true">
-              <Keys keys={SHORTCUTS.cancelRun.keys} />
-            </span>
-          </button>
-        </header>
+  /** The daily cap: only a bot on a key has one, right where the key is picked (P2-B5). */
+  const cap = (
+    <CapField
+      legend={t('botBudgetLabel')}
+      hint={t('botSpendingHint')}
+      amountHint={t('botBudgetHint')}
+      noCap={draft.noCap}
+      amount={draft.budget}
+      error={budgetError}
+      onNoCap={() => set('noCap', true)}
+      onCap={() => {
+        set('noCap', false);
+        focusOn('budget');
+      }}
+      onAmount={(amount) => set('budget', amount)}
+    />
+  );
 
-        <form
-          className="bot-form"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <div className="bot-body">
-            {/* The planet being named, in its own patch of sky: the one picture that changes as you type. */}
-            <div className="bot-hero">
-              <Starfield scale={2} className="bot-hero-stars" />
-              <span className="bot-hero-sun" aria-hidden="true">
-                <Suhail scale={2} reducedMotion />
-              </span>
-              <span className="bot-hero-path" aria-hidden="true" />
-              <span key={draft.avatar} className="bot-hero-planet" data-motion={still ? 'still' : 'step'} aria-hidden="true">
-                <Planet color={draft.avatar} scale={4} reducedMotion />
-              </span>
-              <span className="bot-hero-name" dir="auto" aria-hidden="true" data-empty={shownName === '' || undefined}>
-                {shownName === '' ? t('botPreviewUnnamed') : shownName}
-              </span>
-            </div>
-            <p className="bot-count num-small">{count}</p>
-
-            {full && (
-              <div id={ids.full}>
-                <SuhailNote>
-                  <p className="suhail-note-text">{t('botsFull')}</p>
-                </SuhailNote>
-              </div>
-            )}
-
-            {creating && !full && (
-              <div className="bot-field bot-describe">
-                <label htmlFor={ids.describe} className="field-label">
-                  {t('botDescribeLabel')}
-                </label>
-                <textarea
-                  id={ids.describe}
-                  className="memory-input bot-describe-input"
-                  dir="auto"
-                  rows={2}
-                  maxLength={BOT_DESCRIPTION_MAX}
-                  value={description}
-                  data-focus="describe"
-                  aria-describedby={describe(ids.describeHint, drafted !== null && ids.drafted)}
-                  onChange={(e) => setDescription(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      void draftFromWords();
-                    }
-                  }}
-                />
-                <div className="bot-field-row">
-                  <p id={ids.describeHint} className="field-hint">
-                    {t('botDescribeHint')}
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small bot-draft-button"
-                    disabled={drafting || description.trim() === ''}
-                    aria-busy={drafting || undefined}
-                    onClick={() => void draftFromWords()}
-                  >
-                    {drafting ? t('botDrafting') : t('botDraftIt')}
-                  </button>
-                </div>
-                {drafted !== null && (
-                  <p id={ids.drafted} className="field-hint bot-drafted" role="status">
-                    {t(drafted === 'model' ? 'botDraftedModel' : 'botDraftedWords')}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* P12-B13: or add bots someone shared, as a pack. */}
-            {creating && !full && (
-              <BotPackImport bridge={bridge} onImported={(title, added) => finish({ kind: 'imported', title, bots: added })} />
-            )}
-
-            {/* UX-13 (DESIGN §5): three short groups, then one "More options" fold for budget, backups,
-                tone and files. The fold keeps its fields mounted, so nothing typed is lost when it closes. */}
-            <section className="bot-group" aria-labelledby={ids.groupName}>
-              <h3 id={ids.groupName} className="bot-group-title">
-                {t('botGroupName')}
-              </h3>
-              <div className="bot-field">
-                <label htmlFor={ids.name} className="field-label">
-                  {t('botNameLabel')}
-                </label>
-                <input
-                  id={ids.name}
-                  className="bot-input bot-input--name"
-                  dir="auto"
-                  autoComplete="off"
-                  spellCheck={false}
-                  maxLength={BOT_NAME_MAX}
-                  value={draft.name}
-                  data-focus="name"
-                  aria-invalid={nameError !== null || undefined}
-                  aria-describedby={describe(nameError !== null && ids.nameError, ids.nameHint, ids.nameCount)}
-                  onChange={(e) => set('name', e.target.value)}
-                />
-                {nameError !== null && (
-                  <p id={ids.nameError} className="field-error">
-                    {nameError}
-                  </p>
-                )}
-                <div className="bot-field-row">
-                  <p id={ids.nameHint} className="field-hint">
-                    {t('botNameHint')}
-                  </p>
-                  <span id={ids.nameCount} className="field-count num-small" dir="ltr">
-                    {fillTemplate(t('fieldCount'), { count: String(draft.name.length), max: String(BOT_NAME_MAX) })}
-                  </span>
-                </div>
-              </div>
-
-              <div className="bot-field">
-                <span id={ids.avatar} className="field-label">
-                  {t('botAvatarLabel')}
-                </span>
-                <div
-                  role="radiogroup"
-                  aria-labelledby={ids.avatar}
-                  aria-describedby={ids.avatarHint}
-                  className="planet-picker"
-                  onKeyDown={onPlanetKey}
-                >
-                  {BOT_AVATARS.map((avatar) => {
-                    const checked = draft.avatar === avatar;
-                    return (
-                      <button
-                        key={avatar}
-                        type="button"
-                        role="radio"
-                        aria-checked={checked}
-                        tabIndex={checked ? 0 : -1}
-                        className="planet-choice"
-                        data-focus={`planet:${avatar}`}
-                        onClick={() => set('avatar', avatar)}
-                      >
-                        <Planet color={avatar} scale={2} reducedMotion />
-                        <span className="planet-choice-name">{t(PLANET_NAME[avatar])}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <p id={ids.avatarHint} className="field-hint">
-                  {t('botAvatarHint')}
-                </p>
-              </div>
-            </section>
-
-            <section className="bot-group" aria-labelledby={ids.groupWhat}>
-              <h3 id={ids.groupWhat} className="bot-group-title">
-                {t('botGroupWhat')}
-              </h3>
-              <div className="bot-field">
-                <label htmlFor={ids.role} className="field-label">
-                  {t('botRoleLabel')}
-                </label>
-                <textarea
-                  id={ids.role}
-                  className="memory-input bot-role"
-                  dir="auto"
-                  rows={4}
-                  maxLength={BOT_ROLE_PROMPT_MAX}
-                  value={draft.rolePrompt}
-                  data-focus="role"
-                  aria-describedby={describe(ids.roleHint, ids.roleCount)}
-                  onChange={(e) => set('rolePrompt', e.target.value)}
-                />
-                <div className="bot-field-row">
-                  <p id={ids.roleHint} className="field-hint">
-                    {t('botRoleHint')}
-                  </p>
-                  <span id={ids.roleCount} className="field-count num-small" dir="ltr">
-                    {fillTemplate(t('fieldCount'), {
-                      count: String(draft.rolePrompt.length),
-                      max: String(BOT_ROLE_PROMPT_MAX),
-                    })}
-                  </span>
-                </div>
-              </div>
-
-              {/* P12-B12: how the bot describes itself; it answers "who are you?" from this. */}
-              <div className="bot-field">
-                <label htmlFor={ids.about} className="field-label">
-                  {t('botAboutLabel')}
-                </label>
-                <input
-                  id={ids.about}
-                  className="bot-input bot-about"
-                  dir="auto"
-                  autoComplete="off"
-                  maxLength={BOT_ABOUT_MAX}
-                  value={draft.description}
-                  data-focus="about"
-                  aria-describedby={describe(ids.aboutHint, ids.aboutCount)}
-                  onChange={(e) => set('description', e.target.value)}
-                />
-                <div className="bot-field-row">
-                  <p id={ids.aboutHint} className="field-hint">
-                    {t('botAboutHint')}
-                  </p>
-                  <span id={ids.aboutCount} className="field-count num-small" dir="ltr">
-                    {fillTemplate(t('fieldCount'), { count: String(draft.description.length), max: String(BOT_ABOUT_MAX) })}
-                  </span>
-                </div>
-              </div>
-
-              {/* D26: the coding tool on this PC that runs the bot's turns. */}
-
-              {/* Read by core at each run start (P2-B8, approval-policy.ts); the hints say what each level asks for. */}
-              <fieldset className="bot-field bot-choices">
-                <legend className="field-label">{t('botApprovalLabel')}</legend>
-                <div className="approval-choices">
-                  {APPROVAL_LEVELS.map((level) => (
-                    <label key={level} className="approval-choice" data-level={level}>
-                      <input
-                        type="radio"
-                        name={`${ids.title}-approval`}
-                        checked={draft.approvalLevel === level}
-                        onChange={() => set('approvalLevel', level)}
-                        aria-describedby={level === 'just_do_it' && draft.approvalLevel === level ? ids.warning : undefined}
-                      />
-                      <span className="approval-choice-text">
-                        <span className="approval-choice-label">{t(APPROVAL[level].label)}</span>
-                        <span className="approval-choice-hint">{t(APPROVAL[level].hint)}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-                {draft.approvalLevel === 'just_do_it' && (
-                  <p id={ids.warning} className="bot-warning">
-                    {t('botJustDoWarning')}
-                  </p>
-                )}
-              </fieldset>
-            </section>
-
-            <section className="bot-group" aria-labelledby={ids.groupRuns}>
-              <h3 id={ids.groupRuns} className="bot-group-title">
-                {t('botGroupRuns')}
-              </h3>
-              <fieldset className="bot-field bot-choices">
-                <legend className="field-label">{t('botEngineLabel')}</legend>
-                <p className="field-hint">{t('botEngineHint')}</p>
-                {ENGINE_GROUPS.map((group) => {
-                  const engines = offered.filter(group.has);
-                  if (engines.length === 0) return null;
-                  const labelId = `${ids.title}-engines-${group.key}`;
-                  return (
-                    <div key={group.key} className="bot-engine-group" role="group" aria-labelledby={labelId}>
-                      <p id={labelId} className="field-hint bot-engine-group-label">
-                        {t(group.label)}
-                      </p>
-                      <div className="chip-row">
-                        {engines.map((engine) => (
-                          <Choice
-                            key={engine}
-                            name={`${ids.title}-engine`}
-                            checked={draft.engine === engine}
-                            onChange={() => setEngine(engine)}
-                            lang="en"
-                          >
-                            {ENGINE_NAME[engine]}
-                          </Choice>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-                {/* Devin works on Cognition's servers and bills in ACUs: said where the engine is picked. */}
-                {draft.engine === 'devin' && (
-                  <p className="field-hint" data-engine-note="devin">
-                    {t('botEngineDevinNote')}
-                  </p>
-                )}
-              </fieldset>
-
-              <fieldset className="bot-field bot-choices">
-                <legend className="field-label">{t('botModelLabel')}</legend>
-                <p className="field-hint">{t(MODEL_HINT[draft.engine])}</p>
-                <div className="chip-row">
-                  {modelChoicesFor(draft.engine).map((choice) => (
-                    <Choice
-                      key={choice}
-                      name={`${ids.title}-model`}
-                      checked={draft.model === choice}
-                      onChange={() => set('model', choice)}
-                      lang={choice === 'default' || choice === 'other' ? undefined : 'en'}
-                    >
-                      {t(choice === 'default' ? ENGINE_DEFAULT_MODEL[draft.engine] : MODEL_LABEL[choice])}
-                    </Choice>
-                  ))}
-                </div>
-                {draft.model === 'other' && (
-                  <div className="bot-subfield">
-                    <label htmlFor={ids.modelOther} className="field-label">
-                      {t('botModelOtherLabel')}
-                    </label>
-                    <input
-                      id={ids.modelOther}
-                      className="bot-input"
-                      dir="ltr"
-                      lang="en"
-                      autoComplete="off"
-                      spellCheck={false}
-                      maxLength={100}
-                      value={draft.modelOther}
-                      data-focus="model-other"
-                      aria-invalid={modelError !== null || undefined}
-                      aria-describedby={modelError !== null ? ids.modelError : undefined}
-                      onChange={(e) => set('modelOther', e.target.value)}
-                    />
-                    {modelError !== null && (
-                      <p id={ids.modelError} className="field-error">
-                        {modelError}
-                      </p>
-                    )}
-                  </div>
-                )}
-                {/* P3-F1: what a run on this engine and model really cost lately, from the usage ledger. */}
-                <RunCostLine rows={engineUsage} engine={draft.engine} model={pickedModel(draft)} />
-              </fieldset>
-
-              {/* P3-B7 / P9-B8: only an API engine may switch models between turns; a subscription CLI never is. */}
-              {isApiEngineChoice(draft.engine) && (
-                <div className="bot-field">
-                  <label htmlFor={ids.light} className="field-label">
-                    {t('botLightLabel')}
-                  </label>
-                  <p id={ids.lightHint} className="field-hint">
-                    {t('botLightHint')}
-                  </p>
-                  <input
-                    id={ids.light}
-                    className="bot-input"
-                    dir="ltr"
-                    lang="en"
-                    autoComplete="off"
-                    spellCheck={false}
-                    maxLength={100}
-                    value={draft.lightModel}
-                    placeholder={t('botLightBlank')}
-                    data-focus="light-model"
-                    aria-invalid={lightError !== null || undefined}
-                    aria-describedby={describe(ids.lightHint, lightError !== null ? ids.lightError : undefined)}
-                    onChange={(e) => set('lightModel', e.target.value)}
-                  />
-                  {lightError !== null && (
-                    <p id={ids.lightError} className="field-error">
-                      {lightError}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {/* P3-B7: core tries these in order when the bot's own engine fails before it answers. */}
-            </section>
-
-            <details className="bot-more" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
-              <summary className="bot-more-summary" data-focus="more">{t('botMoreOptions')}</summary>
-              <div className="bot-more-body">
-                <fieldset className="bot-field bot-fallbacks" aria-describedby={describe(ids.fallbackHint, fallbackError !== null ? ids.fallbackError : undefined)}>
-                  <legend className="field-label">{t('botFallbackLabel')}</legend>
-                  <p id={ids.fallbackHint} className="field-hint">
-                    {t('botFallbackHint')}
-                  </p>
-                  {draft.fallbacks.length > 0 && (
-                    <ol className="bot-fallback-list">
-                      {draft.fallbacks.map((f, index) => {
-                        const n = String(index + 1);
-                        return (
-                          <li key={index} className="bot-fallback">
-                            <label className="bot-fallback-part">
-                              <span className="field-label">{fillTemplate(t('botFallbackEngine'), { n })}</span>
-                              <select
-                                className="bot-input"
-                                value={f.engine}
-                                data-focus={`fallback-${index}`}
-                                aria-invalid={fallbackError !== null || undefined}
-                                onChange={(e) => {
-                                  const picked = BOT_ENGINE_CHOICES.find((c) => c === e.target.value);
-                                  // P3-B6: a backup on OpenCode runs on OpenCode's own model.
-                                  if (picked) setFallback(index, ENGINE_OWN_MODEL.includes(picked) ? { engine: picked, model: '' } : { engine: picked });
-                                }}
-                              >
-                                {ENGINE_GROUPS.map((group) => {
-                                  const engines = offered.filter(group.has);
-                                  return engines.length === 0 ? null : (
-                                    <optgroup key={group.key} label={t(group.label)}>
-                                      {engines.map((engine) => (
-                                        <option key={engine} value={engine} lang="en">
-                                          {ENGINE_NAME[engine]}
-                                        </option>
-                                      ))}
-                                    </optgroup>
-                                  );
-                                })}
-                              </select>
-                            </label>
-                            <label className="bot-fallback-part">
-                              <span className="field-label">{fillTemplate(t('botFallbackModel'), { n })}</span>
-                              <input
-                                className="bot-input"
-                                dir="ltr"
-                                lang="en"
-                                autoComplete="off"
-                                spellCheck={false}
-                                maxLength={100}
-                                placeholder={t(ENGINE_OWN_MODEL.includes(f.engine) ? ENGINE_DEFAULT_MODEL[f.engine] : 'botFallbackModelBlank')}
-                                disabled={ENGINE_OWN_MODEL.includes(f.engine)}
-                                value={f.model}
-                                aria-invalid={fallbackError !== null || undefined}
-                                onChange={(e) => setFallback(index, { model: e.target.value })}
-                              />
-                            </label>
-                            <button type="button" className="btn btn-ghost btn-small" onClick={() => removeFallback(index)}>
-                              {fillTemplate(t('botFallbackRemove'), { n })}
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  )}
-                  {draft.fallbacks.length < BOT_FALLBACKS_MAX && (
-                    <button type="button" className="btn btn-ghost btn-small" data-focus="fallback-add" onClick={addFallback}>
-                      {t('botFallbackAdd')}
-                    </button>
-                  )}
-                  {/* P3-B12: with a backup, a bot on a subscription tool may skip its own plan while it is out of room. */}
-                  {offersPlanSpread(draft) && (
-                    <>
-                      <label className="bot-plan-spread phone-check">
-                        <input
-                          type="checkbox"
-                          checked={draft.skipFullPlan}
-                          aria-describedby={ids.planSpreadHint}
-                          onChange={(e) => set('skipFullPlan', e.target.checked)}
-                        />
-                        <span>{t('botSkipFullPlanLabel')}</span>
-                      </label>
-                      <p id={ids.planSpreadHint} className="field-hint">
-                        {t('botSkipFullPlanHint')}
-                      </p>
-                    </>
-                  )}
-                  {fallbackError !== null && (
-                    <p id={ids.fallbackError} className="field-error">
-                      {fallbackError}
-                    </p>
-                  )}
-                </fieldset>
-
-                <fieldset className="bot-field bot-choices">
-                  <legend className="field-label">{t('botBudgetLabel')}</legend>
-                  <div className="chip-row">
-                    <Choice name={`${ids.title}-budget`} checked={draft.noCap} onChange={() => set('noCap', true)}>
-                      {t('botBudgetNoCap')}
-                    </Choice>
-                    <Choice
-                      name={`${ids.title}-budget`}
-                      checked={!draft.noCap}
-                      onChange={() => {
-                        set('noCap', false);
-                        focusNext.current = 'budget';
-                      }}
-                    >
-                      {t('botBudgetCap')}
-                    </Choice>
-                  </div>
-                  {!draft.noCap && (
-                    <div className="bot-subfield bot-budget">
-                      <label htmlFor={ids.budget} className="field-label">
-                        {t('botBudgetAmount')}
-                      </label>
-                      <div className="bot-budget-row" dir="ltr">
-                        <span className="bot-budget-unit" aria-hidden="true">
-                          $
-                        </span>
-                        <input
-                          id={ids.budget}
-                          className="bot-input bot-input--money num-small"
-                          inputMode="decimal"
-                          autoComplete="off"
-                          value={draft.budget}
-                          data-focus="budget"
-                          aria-invalid={budgetError !== null || undefined}
-                          aria-describedby={describe(budgetError !== null && ids.budgetError, ids.budgetHint)}
-                          onChange={(e) => set('budget', e.target.value)}
-                        />
-                      </div>
-                      <p id={ids.budgetHint} className="field-hint">
-                        {t('botBudgetHint')}
-                      </p>
-                      {budgetError !== null && (
-                        <p id={ids.budgetError} className="field-error">
-                          {budgetError}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </fieldset>
-
-                <fieldset className="bot-field bot-choices">
-                  <legend className="field-label">{t('botToneLabel')}</legend>
-                  <div className="chip-row">
-                    {TONES.map(({ value, label }) => (
-                      <Choice
-                        key={value}
-                        name={`${ids.title}-tone`}
-                        checked={draft.tone === value}
-                        onChange={() => set('tone', value)}
-                      >
-                        {t(label)}
-                      </Choice>
-                    ))}
-                  </div>
-                </fieldset>
-
-                {bot && <MachinePicker bridge={bridge} botId={bot.id} />}
-                {bot && <PcAppsSection bridge={bridge} botId={bot.id} />}
-                {bot && <BotFilesSection bridge={bridge} botId={bot.id} />}
-              </div>
-            </details>
-
-            {bot && onOpenSkills && (
-              <div className="bot-field bot-skills-link">
-                <span className="field-label">{t('skillsTitle')}</span>
-                <p className="field-hint">
-                  {t('skillsLiveInPopup')}{' '}
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small"
-                    onClick={() => {
-                      close();
-                      onOpenSkills();
-                    }}
-                  >
-                    {t('skillsOpenPopup')}
-                  </button>
-                </p>
-              </div>
-            )}
-
+  return (
+    <EditorSheet
+      sheet={sheet}
+      titleId={ids.title}
+      title={creating ? t('botEditorNew') : <BotTitle template={t('botEditorEdit')} name={bot.name} />}
+      aside={
+        creating ? <p className="editor-aside">{fillTemplate(t('botsCountOf'), { count: String(bots.length), max: String(MAX_BOTS) })}</p> : undefined
+      }
+      veilId="bot-backdrop"
+      color={draft.avatar}
+      className="bot-editor"
+      onSave={() => void save()}
+      onClose={() => close()}
+      onBack={() => {
+        if (!confirming) return false;
+        keepIt();
+        return true;
+      }}
+      foot={
+        confirming && bot ? (
+          <EditorConfirm
+            title={<BotTitle template={t('botDeleteTitle')} name={bot.name} />}
+            body={t('botDeleteBody')}
+            keep={t('botDeleteKeep')}
+            confirm={t('botDeleteConfirm')}
+            busy={busy}
+            onKeep={keepIt}
+            onConfirm={() => void remove()}
+          />
+        ) : (
+          <>
             {note && (
               <SuhailNote tone={note === 'botPackCopied' ? 'notice' : 'error'}>
                 <p className="suhail-note-text">{t(note)}</p>
               </SuhailNote>
             )}
+            <PastedKeyNotice
+              bridge={bridge}
+              saves
+              draft={[draft.name, draft.description, draft.rolePrompt].join('\n')}
+              setDraft={(change) => {
+                setDraft((d) => ({ ...d, name: change(d.name), description: change(d.description), rolePrompt: change(d.rolePrompt) }));
+                setHeld(null);
+              }}
+              refused={held === 'save'}
+              onSendAsIs={() => void save(true)}
+            />
+            <div className="editor-actions">
+              <button type="submit" className="btn btn-primary" aria-disabled={busy || full || undefined} aria-describedby={full ? ids.full : undefined}>
+                {creating ? t('botCreate') : t('botSave')}
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={() => close()}>
+                {t('botCancel')}
+              </button>
+            </div>
+          </>
+        )
+      }
+    >
+      {/* The bot itself: its planet, alive, beside the name it goes by. */}
+      <div className="bot-hero">
+        <span key={draft.avatar} className="bot-hero-planet" data-motion={still ? 'still' : 'ease'} aria-hidden="true">
+          <Planet color={draft.avatar} size={168} />
+        </span>
+        <div className="bot-hero-fields">
+          <NameField
+            label={t('botNameLabel')}
+            placeholder={t('botNamePlaceholder')}
+            value={draft.name}
+            max={BOT_NAME_MAX}
+            error={nameError}
+            onChange={(name) => set('name', name)}
+          />
+          <div className="planet-pick">
+            <div role="radiogroup" aria-label={t('botAvatarLabel')} className="planet-picker" onKeyDown={onPlanetKey}>
+              {BOT_AVATARS.map((avatar) => {
+                const checked = draft.avatar === avatar;
+                return (
+                  <button
+                    key={avatar}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    tabIndex={checked ? 0 : -1}
+                    className="planet-choice"
+                    title={t(PLANET_NAME[avatar])}
+                    data-focus={`planet:${avatar}`}
+                    onClick={() => pickPlanet(avatar)}
+                  >
+                    <Planet color={avatar} size={42} reducedMotion />
+                    <span className="sr-only">{t(PLANET_NAME[avatar])}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <span className="field-hint" aria-hidden="true">
+              {t(PLANET_NAME[draft.avatar])}
+            </span>
           </div>
+        </div>
+      </div>
 
-          <footer className="memory-foot bot-foot">
-            {confirming && bot ? (
-              <div className="fact-forget bot-confirm" role="group" aria-labelledby={ids.confirm}>
-                <p id={ids.confirm} className="fact-forget-title">
-                  <BotTitle template={t('botDeleteTitle')} name={bot.name} />
-                </p>
-                <p className="fact-forget-body">{t('botDeleteBody')}</p>
-                <div className="fact-actions">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small"
-                    data-focus="keep"
-                    onClick={() => {
-                      setConfirming(false);
-                      focusNext.current = 'delete';
-                    }}
-                  >
-                    {t('botDeleteKeep')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ember btn-small"
-                    aria-disabled={busy || undefined}
-                    onClick={() => void remove()}
-                  >
-                    {t('botDeleteConfirm')}
-                  </button>
-                </div>
+      {full && (
+        <div id={ids.full}>
+          <SuhailNote>
+            <p className="suhail-note-text">{t('botsFull')}</p>
+          </SuhailNote>
+        </div>
+      )}
+
+      {/* P12-B10: a new bot can start from a sentence, a template, or a pack someone shared (P12-B13). */}
+      {creating && !full && (
+        <EditorPart id={ids.groupStart} title={t('botGroupStart')}>
+          <div className="field-group">
+            <label htmlFor={ids.describe} className="field-label">
+              {t('botDescribeLabel')}
+            </label>
+            <textarea
+              id={ids.describe}
+              className="field bot-describe-input"
+              dir="auto"
+              rows={2}
+              maxLength={BOT_DESCRIPTION_MAX}
+              value={description}
+              data-focus="describe"
+              aria-describedby={describe(ids.describeHint, drafted !== null && ids.drafted)}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                setHeld(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void draftFromWords();
+                }
+              }}
+            />
+            <p id={ids.describeHint} className="field-hint">
+              {t('botDescribeHint')}
+            </p>
+          </div>
+          <PastedKeyNotice
+            bridge={bridge}
+            draft={description}
+            setDraft={(change) => {
+              setDescription(change);
+              setHeld(null);
+            }}
+            refused={held === 'draft'}
+            onSendAsIs={() => void draftFromWords(true)}
+          />
+          {drafted !== null && (
+            <p id={ids.drafted} className="field-hint" role="status">
+              {t(drafted === 'model' ? 'botDraftedModel' : 'botDraftedWords')}
+            </p>
+          )}
+          <BotPackImport
+            bridge={bridge}
+            onImported={(title, added) => finish({ kind: 'imported', title, bots: added })}
+            before={
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={drafting || description.trim() === ''}
+                aria-busy={drafting || undefined}
+                onClick={() => void draftFromWords()}
+              >
+                {drafting ? t('botDrafting') : t('botDraftIt')}
+              </button>
+            }
+          />
+        </EditorPart>
+      )}
+
+      <EditorPart id={ids.groupWhat} title={t('botGroupWhat')}>
+        <div className="field-group">
+          <label htmlFor={ids.role} className="field-label">
+            {t('botRoleLabel')}
+          </label>
+          <textarea
+            id={ids.role}
+            className="field bot-role"
+            dir="auto"
+            rows={5}
+            maxLength={BOT_ROLE_PROMPT_MAX}
+            value={draft.rolePrompt}
+            data-focus="role"
+            aria-describedby={describe(ids.roleHint, ids.roleCount)}
+            onChange={(e) => set('rolePrompt', e.target.value)}
+          />
+          <div className="editor-under">
+            <p id={ids.roleHint} className="field-hint">
+              {t('botRoleHint')}
+            </p>
+            <FieldCount
+              id={ids.roleCount}
+              text={count(draft.rolePrompt.length, BOT_ROLE_PROMPT_MAX)}
+              used={draft.rolePrompt.length}
+              max={BOT_ROLE_PROMPT_MAX}
+            />
+          </div>
+        </div>
+
+        {/* P12-B12: how the bot describes itself; it answers "who are you?" from this. */}
+        <div className="field-group">
+          <label htmlFor={ids.about} className="field-label">
+            {t('botAboutLabel')}
+          </label>
+          <input
+            id={ids.about}
+            className="field"
+            dir="auto"
+            autoComplete="off"
+            maxLength={BOT_ABOUT_MAX}
+            value={draft.description}
+            data-focus="about"
+            aria-describedby={describe(ids.aboutHint, ids.aboutCount)}
+            onChange={(e) => set('description', e.target.value)}
+          />
+          <div className="editor-under">
+            <p id={ids.aboutHint} className="field-hint">
+              {t('botAboutHint')}
+            </p>
+            <FieldCount id={ids.aboutCount} text={count(draft.description.length, BOT_ABOUT_MAX)} used={draft.description.length} max={BOT_ABOUT_MAX} />
+          </div>
+        </div>
+      </EditorPart>
+
+      {/* D26: the coding tool on this PC, or the model API, that runs the bot's turns. */}
+      <EditorPart id={ids.groupRuns} title={t('botGroupRuns')}>
+        <div role="group" aria-labelledby={ids.groupRuns} className="bot-engines">
+          <div className="choices">{ready.map(engineChoice)}</div>
+          {more.length > 0 && (
+            <details className="editor-fold bot-engine-more">
+              <summary className="row">
+                <LineIcon name="chevron" size={16} className="editor-more-mark" />
+                <span className="row-text">
+                  <span>{t('botEngineMore')}</span>
+                  <span>{more.includes(draft.engine) ? fillTemplate(t('botEngineMorePicked'), { engine: ENGINE_NAME[draft.engine] }) : t('botEngineMoreHint')}</span>
+                </span>
+              </summary>
+              <div className="bot-engine-more-body">
+                {ENGINE_GROUPS.map((group) => {
+                  const engines = more.filter(group.has);
+                  if (engines.length === 0) return null;
+                  const labelId = `${ids.title}-engines-${group.key}`;
+                  return (
+                    <div key={group.key} className="bot-engine-group" role="group" aria-labelledby={labelId}>
+                      <p id={labelId} className="field-hint">
+                        {t(group.label)}
+                      </p>
+                      <div className="choices">{engines.map(engineChoice)}</div>
+                    </div>
+                  );
+                })}
               </div>
-            ) : (
-              <div className="bot-actions">
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  aria-disabled={busy || full || undefined}
-                  aria-describedby={full ? ids.full : undefined}
-                >
-                  {creating ? t('botCreate') : t('botSave')}
-                </button>
-                <button type="button" className="btn btn-ghost" onClick={() => close()}>
-                  {t('botCancel')}
-                </button>
-                {bot && (
-                  <span className="bot-actions-more">
-                    {onNewChat && (
+            </details>
+          )}
+          {/* Devin works on Cognition's servers and bills in ACUs: said where the engine is picked. */}
+          {draft.engine === 'devin' && (
+            <p className="field-hint" data-engine-note="devin">
+              {t('botEngineDevinNote')}
+            </p>
+          )}
+        </div>
+
+        <fieldset className="field-group">
+          <legend className="field-label">{t('botModelLabel')}</legend>
+          <p className="field-hint">{t(MODEL_HINT[draft.engine])}</p>
+          <div className="choices">
+            {modelChoicesFor(draft.engine).map((choice) => (
+              <Choice key={choice} name={`${ids.title}-model`} checked={draft.model === choice} onChange={() => set('model', choice)}>
+                {t(choice === 'default' ? ENGINE_DEFAULT_MODEL[draft.engine] : MODEL_LABEL[choice])}
+              </Choice>
+            ))}
+          </div>
+          {draft.model === 'other' && (
+            <div className="field-group">
+              <label htmlFor={ids.modelOther} className="field-label">
+                {t('botModelOtherLabel')}
+              </label>
+              <input
+                id={ids.modelOther}
+                className="field"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={100}
+                value={draft.modelOther}
+                data-focus="model-other"
+                aria-invalid={modelError !== null || undefined}
+                aria-describedby={modelError !== null ? ids.modelError : undefined}
+                onChange={(e) => set('modelOther', e.target.value)}
+              />
+              {modelError !== null && (
+                <p id={ids.modelError} className="field-error">
+                  {modelError}
+                </p>
+              )}
+            </div>
+          )}
+        </fieldset>
+
+        {/* What a run costs: a plan's own limits, or what the ledger says a run on this key cost (P3-F1). */}
+        {runsOnPlan(draft.engine) ? (
+          <PlanRoom read={plans} engine={draft.engine} />
+        ) : (
+          <RunCostLine rows={engineUsage} engine={draft.engine} model={pickedModel(draft)} />
+        )}
+
+        {/* P3-B7 / P9-B8: only an API engine may switch models between turns; a subscription CLI never is. */}
+        {isApiEngineChoice(draft.engine) && (
+          <div className="field-group">
+            <label htmlFor={ids.light} className="field-label">
+              {t('botLightLabel')}
+            </label>
+            <input
+              id={ids.light}
+              className="field"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={100}
+              value={draft.lightModel}
+              placeholder={t('botLightBlank')}
+              data-focus="light-model"
+              aria-invalid={lightError !== null || undefined}
+              aria-describedby={describe(lightError !== null && ids.lightError, ids.lightHint)}
+              onChange={(e) => set('lightModel', e.target.value)}
+            />
+            {lightError !== null && (
+              <p id={ids.lightError} className="field-error">
+                {lightError}
+              </p>
+            )}
+            <p id={ids.lightHint} className="field-hint">
+              {t('botLightHint')}
+            </p>
+          </div>
+        )}
+
+        {money && cap}
+        {usesOpenCode(draft) && <p className="field-hint">{t('openCodeSpending')}</p>}
+        {/* A cap saved before the bot left its key does nothing now: said, and it can go. */}
+        {!botSpendsMoney(draft) && !draft.noCap && (
+          <KeptCap
+            text={fillTemplate(t('botCapKept'), { amount: capWords(draft.budget) })}
+            onRemove={() => {
+              setDraft((d) => ({ ...d, noCap: true, budget: '' }));
+              setNote(null);
+              focusOn('more');
+            }}
+          />
+        )}
+      </EditorPart>
+
+      {/* Read by core at each run start (P2-B8, approval-policy.ts); the hints say what each level asks for. */}
+      <EditorPart id={ids.groupAsk} title={t('botApprovalLabel')}>
+        <div role="group" aria-labelledby={ids.groupAsk} className="choice-rows">
+          {APPROVAL_LEVELS.map((level) => (
+            <ChoiceRow
+              key={level}
+              name={`${ids.title}-approval`}
+              checked={draft.approvalLevel === level}
+              onChange={() => set('approvalLevel', level)}
+              describedBy={level === 'just_do_it' && draft.approvalLevel === level ? ids.warning : undefined}
+              label={t(APPROVAL[level].label)}
+              hint={t(APPROVAL[level].hint)}
+            />
+          ))}
+        </div>
+        {draft.approvalLevel === 'just_do_it' && (
+          <p id={ids.warning} className="note bot-warning" data-tone="bad">
+            {t('botJustDoWarning')}
+          </p>
+        )}
+      </EditorPart>
+
+      {/* UX-13: everything a bot works without. The fold keeps its fields mounted, so nothing typed is lost when it closes. */}
+      <details className="editor-fold editor-more" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+        <summary className="row" data-focus="more">
+          <LineIcon name="chevron" size={16} className="editor-more-mark" />
+          <span className="row-text">
+            <span>{t('botMoreOptions')}</span>
+            <span>{t(creating ? 'botMoreHint' : 'botMoreHintEdit')}</span>
+          </span>
+        </summary>
+        <div className="editor-more-body">
+          {/* P3-B7: core tries these in order when the bot's own engine fails before it answers. */}
+          <fieldset className="field-group" aria-describedby={describe(ids.fallbackHint, fallbackError !== null ? ids.fallbackError : undefined)}>
+            <legend className="field-label">{t('botFallbackLabel')}</legend>
+            <p id={ids.fallbackHint} className="field-hint">
+              {t('botFallbackHint')}
+            </p>
+            {draft.fallbacks.length > 0 && (
+              <ol className="bot-fallbacks">
+                {draft.fallbacks.map((f, index) => {
+                  const n = String(index + 1);
+                  return (
+                    <li key={index} className="bot-fallback">
+                      <label className="field-group">
+                        <span className="field-hint">{fillTemplate(t('botFallbackEngine'), { n })}</span>
+                        <select
+                          className="field"
+                          value={f.engine}
+                          data-focus={`fallback-${index}`}
+                          aria-invalid={fallbackError !== null || undefined}
+                          onChange={(e) => {
+                            const picked = BOT_ENGINE_CHOICES.find((c) => c === e.target.value);
+                            // P3-B6: a backup on OpenCode runs on OpenCode's own model.
+                            if (picked) setFallback(index, ENGINE_OWN_MODEL.includes(picked) ? { engine: picked, model: '' } : { engine: picked });
+                          }}
+                        >
+                          <EngineOptions engines={offered} />
+                        </select>
+                      </label>
+                      <label className="field-group">
+                        <span className="field-hint">{fillTemplate(t('botFallbackModel'), { n })}</span>
+                        <input
+                          className="field"
+                          autoComplete="off"
+                          spellCheck={false}
+                          maxLength={100}
+                          placeholder={t(ENGINE_OWN_MODEL.includes(f.engine) ? ENGINE_DEFAULT_MODEL[f.engine] : 'botFallbackModelBlank')}
+                          disabled={ENGINE_OWN_MODEL.includes(f.engine)}
+                          value={f.model}
+                          aria-invalid={fallbackError !== null || undefined}
+                          onChange={(e) => setFallback(index, { model: e.target.value })}
+                        />
+                      </label>
                       <button
                         type="button"
-                        className="btn btn-ghost btn-small"
-                        onClick={() => {
-                          onClose();
-                          onNewChat(bot);
-                        }}
+                        className="btn btn-icon"
+                        aria-label={fillTemplate(t('botFallbackRemove'), { n })}
+                        title={fillTemplate(t('botFallbackRemove'), { n })}
+                        onClick={() => removeFallback(index)}
                       >
-                        <BotTitle template={t('botChatWith')} name={bot.name} />
+                        <LineIcon name="close" size={16} />
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-small bot-hide"
-                      onClick={() => {
-                        // GU-2: a view choice on this PC; the row leaves the rail, so focus goes to New bot.
-                        close(true);
-                        hideBot(bot.id);
-                      }}
-                    >
-                      {t('botHide')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-small bot-share"
-                      aria-busy={busy || undefined}
-                      onClick={() => void copyPack()}
-                    >
-                      {t('botPackCopy')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-small bot-delete"
-                      data-focus="delete"
-                      onClick={() => {
-                        setNote(null);
-                        setConfirming(true);
-                        focusNext.current = 'keep';
-                      }}
-                    >
-                      {t('botDelete')}
-                    </button>
-                  </span>
-                )}
-              </div>
+                    </li>
+                  );
+                })}
+              </ol>
             )}
-          </footer>
-        </form>
-      </div>
-    </div>,
-    document.body,
-  );
-}
+            {fallbackError !== null && (
+              <p id={ids.fallbackError} className="field-error">
+                {fallbackError}
+              </p>
+            )}
+            {draft.fallbacks.length < BOT_FALLBACKS_MAX && (
+              <button type="button" className="btn btn-small editor-add" data-focus="fallback-add" onClick={addFallback}>
+                <LineIcon name="plus" size={16} />
+                {t('botFallbackAdd')}
+              </button>
+            )}
+            {/* P3-B12: with a backup, a bot on a subscription tool may skip its own plan while it is out of room. */}
+            {offersPlanSpread(draft) && (
+              <>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={draft.skipFullPlan}
+                    aria-describedby={ids.planSpreadHint}
+                    onChange={(e) => set('skipFullPlan', e.target.checked)}
+                  />
+                  <span>{t('botSkipFullPlanLabel')}</span>
+                </label>
+                <p id={ids.planSpreadHint} className="field-hint">
+                  {t('botSkipFullPlanHint')}
+                </p>
+              </>
+            )}
+          </fieldset>
 
-function Choice({
-  name,
-  checked,
-  onChange,
-  lang,
-  children,
-}: {
-  name: string;
-  checked: boolean;
-  onChange: () => void;
-  lang?: string | undefined;
-  children: ReactNode;
-}) {
-  return (
-    <label className="chip" {...(lang ? { lang } : {})}>
-      <input type="radio" name={name} checked={checked} onChange={onChange} />
-      <span>{children}</span>
-    </label>
+          {/* The bot's own tool runs on a plan, but a backup is on a key: the cap is for that key. */}
+          {!money && botSpendsMoney(draft) && cap}
+
+          <fieldset className="field-group">
+            <legend className="field-label">{t('botToneLabel')}</legend>
+            <div className="choices">
+              {TONES.map(({ value, label }) => (
+                <Choice key={value} name={`${ids.title}-tone`} checked={draft.tone === value} onChange={() => set('tone', value)}>
+                  {t(label)}
+                </Choice>
+              ))}
+            </div>
+          </fieldset>
+
+          {bot && <MachinePicker bridge={bridge} botId={bot.id} />}
+          {bot && <PcAppsSection bridge={bridge} botId={bot.id} />}
+          {bot && <BotFilesSection bridge={bridge} botId={bot.id} />}
+        </div>
+      </details>
+
+      {bot && (
+        <EditorPart id={ids.groupBot} title={t('botGroupBot')}>
+          <div className="field-group">
+            <div className="editor-actions">
+              {onNewChat && (
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  onClick={() => {
+                    onClose();
+                    onNewChat(bot);
+                  }}
+                >
+                  <span>
+                    <BotTitle template={t('botChatWith')} name={bot.name} />
+                  </span>
+                </button>
+              )}
+              {/* Dec 17 tidy-up: skills are listed in the Skills window only; the editor links there. */}
+              {onOpenSkills && (
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  onClick={() => {
+                    close();
+                    onOpenSkills();
+                  }}
+                >
+                  {t('skillsOpenPopup')}
+                </button>
+              )}
+              <button type="button" className="btn btn-small" aria-busy={busy || undefined} onClick={() => void copyPack()}>
+                {t('botPackCopy')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={() => {
+                  // GU-2: a view choice on this PC; the row leaves the list, so focus goes to New bot.
+                  close(true);
+                  hideBot(bot.id);
+                }}
+              >
+                {t('botHide')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-small btn-bad"
+                data-focus="delete"
+                onClick={() => {
+                  setNote(null);
+                  setConfirming(true);
+                  focusOn('keep');
+                }}
+              >
+                {t('botDelete')}
+              </button>
+            </div>
+            <p className="field-hint">{t('botsHiddenHint')}</p>
+          </div>
+        </EditorPart>
+      )}
+    </EditorSheet>
   );
 }

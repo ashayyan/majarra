@@ -1,7 +1,7 @@
 // P0-B8: fail if the packaged Majarra.exe does not carry the Electron fuses we ship with.
 // Usage (from apps/desktop/main, where @electron/fuses resolves):
 //   node ../../../.github/scripts/check-fuses.cjs release/win-unpacked/Majarra.exe
-// Also checks the asar holds only the bundled main, preload and package.json, and that the
+// Also checks the asar holds only the bundled main, preload, the two workers and package.json, and that the
 // renderer sits in resources/renderer, where main.ts looks for it when packaged.
 const fs = require('fs');
 const path = require('path');
@@ -68,12 +68,22 @@ function fail(message) {
         else files.push(p);
       }
     })(header, '');
-    const allowed = new Set(['package.json', 'dist/main.cjs', 'dist/preload.cjs']);
+    const allowed = new Set(['package.json', 'dist/main.cjs', 'dist/preload.cjs', 'dist/sheet-worker.cjs', 'dist/search-worker.cjs']);
     const extra = files.filter((f) => !allowed.has(f));
     const missing = [...allowed].filter((f) => !files.includes(f));
     if (extra.length) fail('unexpected files in app.asar: ' + extra.join(', '));
     if (missing.length) fail('missing from app.asar: ' + missing.join(', '));
     if (!extra.length && !missing.length) console.log('ok   app.asar holds ' + files.join(', '));
+
+    // The spreadsheets' calculator is a wasm file inside its worker: base64 of the wasm header.
+    let worker = header;
+    for (const part of ['dist', 'sheet-worker.cjs']) worker = worker?.files?.[part];
+    if (worker?.offset !== undefined) {
+      const start = 8 + buf.readUInt32LE(4) + Number(worker.offset);
+      const packed = buf.subarray(start, start + worker.size).includes('AGFzbQEAAAA');
+      if (packed) console.log('ok   dist/sheet-worker.cjs holds the calculator');
+      else fail('dist/sheet-worker.cjs does not hold the calculator (its wasm)');
+    }
   }
 
   if (failed) process.exit(1);

@@ -12,6 +12,7 @@ import { BotStore, RoomStore, ThreadStore, openDatabase, runMigrations } from '.
 import { MIGRATIONS, migrateDown } from '../../src/store/migrations.js';
 import { DELEGATE_TASKS_MAX, DelegateError, Delegator, helperTitle, readBudget, readTasks } from '../../src/team/delegate.js';
 import { DelegateTools, withDelegateTools } from '../../src/team/delegate-tools.js';
+import { ChatFamily } from '../../src/team/family.js';
 
 const text = (t: string) => ({ kind: 'emit', event: { type: 'text_delta', text: t } }) as const;
 const usage = (costUsd: number) => ({ kind: 'emit', event: { type: 'usage', inputTokens: 10, outputTokens: 5, costUsd } }) as const;
@@ -84,6 +85,7 @@ describe('delegate (P8-B5)', () => {
     const parent = threads.create({ title: 'Launch', botId: bot.id }).id;
     const result = await delegator.run({ threadId: parent, tasks: tasks('a', 'b', 'c'), budgetUsd: 1 });
 
+    const family = new ChatFamily(db);
     expect(engine.most).toBe(3);
     expect(result.tasks.map((t) => [t.title, t.status, t.reply, t.costUsd])).toEqual([
       ['Title a', 'done', 'answer a', 0.02],
@@ -98,10 +100,10 @@ describe('delegate (P8-B5)', () => {
       const child = threads.list().find((x) => x.id === t.threadId);
       expect(child?.botId).toBe(bot.id);
       expect(child?.title).toBe(helperTitle(t.title, 'Launch'));
-      expect(delegator.isHelper(t.threadId ?? '')).toBe(true);
+      expect(family.helperDepth(t.threadId ?? '')).toBe(1);
     }
     expect(rows().map((r) => r.status)).toEqual(['done', 'done', 'done']);
-    expect(delegator.isHelper(parent)).toBe(false);
+    expect(family.helperDepth(parent)).toBe(0);
   });
 
   it('never runs more than three at once', async () => {
@@ -297,6 +299,7 @@ describe('helpers without the fixed cap (agents, 2026-12-19)', () => {
         return run;
       },
       cancelThread: (id: string) => orchestrator.cancelThread(id),
+      whileBusy: (id: string) => orchestrator.whileBusy(id),
     };
     const one = new Delegator({ db, threads, orchestrator: splitting, pollMs: 5, maxParallel: 1 });
     const result = await one.run({ threadId: parent, tasks: tasks('a', 'b'), budgetUsd: 0.05 });

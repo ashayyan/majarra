@@ -1,8 +1,8 @@
 /**
- * A small Markdown subset for chat replies: paragraphs, headings, lists, fenced code, tables
- * (GitHub style), inline code, bold and links. It returns data, never HTML, so React escapes
- * everything and raw HTML in a reply shows as text. A fenced block keeps its language, so the
- * message can draw ```majarra-chart, ```majarra-dashboard and ```html as visuals.
+ * A small Markdown subset for chat replies: paragraphs, headings, lists, quotes, fenced code, tables
+ * (GitHub style), formulas, inline code, bold and links. It returns data, never HTML, so React escapes
+ * everything and raw HTML in a reply shows as text. A fenced block keeps its language, so the message
+ * can draw ```majarra-chart, ```majarra-dashboard and ```html as visuals.
  */
 export type CellAlign = 'start' | 'center' | 'end' | null;
 
@@ -10,10 +10,14 @@ export type Block =
   | { kind: 'paragraph'; lines: string[] }
   | { kind: 'heading'; level: 1 | 2 | 3; text: string }
   | { kind: 'list'; ordered: boolean; items: string[] }
+  /** Lines that start with `>`: what someone or something else said. */
+  | { kind: 'quote'; blocks: Block[] }
   /** `open` while the closing fence has not streamed in yet. */
   | { kind: 'code'; lang: string; code: string; open: boolean }
   /** A GitHub-style table: the header row, each column's alignment, and the body rows (same width). */
-  | { kind: 'table'; headers: string[]; align: CellAlign[]; rows: string[][] };
+  | { kind: 'table'; headers: string[]; align: CellAlign[]; rows: string[][] }
+  /** A formula on lines of its own, in TeX. */
+  | { kind: 'math'; tex: string };
 
 export type Inline =
   | { kind: 'text'; text: string }
@@ -21,12 +25,17 @@ export type Inline =
   | { kind: 'strong'; text: string }
   | { kind: 'link'; text: string; href: string }
   /** A link to a file the viewer opens (a path, never a web address); main judges the path. */
-  | { kind: 'file'; text: string; path: string };
+  | { kind: 'file'; text: string; path: string }
+  /** A formula in TeX; `text` is it as written, with its signs. */
+  | { kind: 'math'; text: string; tex: string };
 
 const FENCE = /^```\s*([\w+#.-]*)\s*$/u;
 const HEADING = /^(#{1,6})\s+(.*)$/u;
 const BULLET = /^\s*[-*]\s+(.*)$/u;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/u;
+const QUOTE = /^ {0,3}>/u;
+/** Quotes in quotes, no deeper than this: past it the signs show as they are. */
+const QUOTE_DEPTH_MAX = 4;
 const TABLE_RULE = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/u;
 /** Most rows and columns a table keeps. */
 export const TABLE_ROWS_MAX = 500;
@@ -60,7 +69,27 @@ function tableAt(lines: readonly string[], i: number): boolean {
   return head.includes('|') && TABLE_RULE.test(rule) && rule.includes('-') && tableCells(rule).length === tableCells(head).length;
 }
 
-export function parseMarkdown(src: string): Block[] {
+/** A formula on lines of its own that starts at lines[i], and the line after it; never past an empty line or a fence. */
+function mathAt(lines: readonly string[], i: number): { tex: string; next: number } | null {
+  const first = (lines[i] ?? '').trim();
+  const close = first.startsWith('$$') ? '$$' : first.startsWith('\\[') ? '\\]' : null;
+  if (!close) return null;
+  const body: string[] = [];
+  for (let at = i, line = first.slice(2); ; line = (lines[++at] ?? '').trim()) {
+    if (at > i && (!line || line.startsWith('\\[') || FENCE.test(line))) return null;
+    const end = line.indexOf(close);
+    if (end >= 0) {
+      body.push(line.slice(0, end));
+      const tex = body.join('\n').trim();
+      return tex && end + 2 === line.length ? { tex, next: at + 1 } : null;
+    }
+    body.push(line);
+  }
+}
+
+/** `src` as blocks. `within` is how many quotes it is already in. */
+export function parseMarkdown(src: string, within = 0): Block[] {
+  const quotes = within < QUOTE_DEPTH_MAX;
   const blocks: Block[] = [];
   const lines = src.replace(/\r\n?/gu, '\n').split('\n');
   let i = 0;
@@ -73,11 +102,24 @@ export function parseMarkdown(src: string): Block[] {
       while (i < lines.length && !/^```\s*$/u.test(lines[i] ?? '')) body.push(lines[i++] ?? '');
       const open = i >= lines.length;
       i++;
-      blocks.push({ kind: 'code', lang: fence[1] ?? '', code: body.join('\n'), open });
+      const lang = fence[1] ?? '';
+      blocks.push(lang.toLowerCase() === 'math' && !open ? { kind: 'math', tex: body.join('\n') } : { kind: 'code', lang, code: body.join('\n'), open });
       continue;
     }
     if (!line.trim()) {
       i++;
+      continue;
+    }
+    if (quotes && QUOTE.test(line)) {
+      const inside: string[] = [];
+      while (QUOTE.test(lines[i] ?? '')) inside.push((lines[i++] ?? '').replace(/^ {0,3}> ?/u, ''));
+      blocks.push({ kind: 'quote', blocks: parseMarkdown(inside.join('\n'), within + 1) });
+      continue;
+    }
+    const math = mathAt(lines, i);
+    if (math) {
+      blocks.push({ kind: 'math', tex: math.tex });
+      i = math.next;
       continue;
     }
     if (tableAt(lines, i)) {
@@ -118,6 +160,8 @@ export function parseMarkdown(src: string): Block[] {
       !HEADING.test(lines[i] ?? '') &&
       !BULLET.test(lines[i] ?? '') &&
       !NUMBERED.test(lines[i] ?? '') &&
+      !(quotes && QUOTE.test(lines[i] ?? '')) &&
+      !mathAt(lines, i) &&
       !tableAt(lines, i)
     )
       para.push(lines[i++] ?? '');
@@ -145,7 +189,11 @@ export function safeHref(href: string): string | null {
   return /^https?:\/\//iu.test(href) ? href : null;
 }
 
-const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\(([^)\s]+)\)/gu;
+/** Formulas: `\(…\)`, `\[…\]`, `$$…$$`, and `$…$` only where it is surely one, for prices and shell names use the sign too. */
+const MATH = /\\\((?<round>(?:[^\\\n]|\\[^()\n])+)\\\)|\\\[(?<square>(?:[^\\\n]|\\[^[\]\n])+)\\\]|\$\$(?<two>[^$\n]+)\$\$|(?<![\p{L}\p{N}$\\])\$(?<one>[^$\s](?:[^$\n]*[^$\s])?)\$(?![\p{L}\p{N}_$])/u;
+/** What only TeX has between two dollar signs: one of its signs, or a letter by itself. */
+const SURELY_TEX = /[\\^_{]|^\p{L}$/u;
+const INLINE = new RegExp(`${/`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[([^[\]\n]+)\]\(([^)\s]+)\)/u.source}|${MATH.source}`, 'gu');
 
 export function parseInline(text: string): Inline[] {
   const out: Inline[] = [];
@@ -160,7 +208,11 @@ export function parseInline(text: string): Inline[] {
     pushText(text.slice(at, m.index));
     if (m[1] !== undefined) out.push({ kind: 'code', text: m[1] });
     else if (m[2] !== undefined) out.push({ kind: 'strong', text: m[2] });
-    else {
+    else if (m[3] === undefined) {
+      const { round, square, two, one } = m.groups ?? {};
+      if (one !== undefined && !SURELY_TEX.test(one)) pushText(m[0]);
+      else out.push({ kind: 'math', text: m[0], tex: (round ?? square ?? two ?? one ?? '').trim() });
+    } else {
       const href = safeHref(m[4] ?? '');
       const file = href ? null : filePathHref(m[4] ?? '');
       if (href) out.push({ kind: 'link', text: m[3] ?? '', href });

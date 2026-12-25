@@ -9,12 +9,14 @@ import {
   type AttachRefusal,
 } from '@majarra/shared';
 import { inspectDocument } from '../documents/inspect.js';
+import { PICTURE_BYTES_MAX, PICTURE_MIME } from '../engines/pictures.js';
+import type { EnginePicture } from '../engines/types.js';
 import type { UntrustedContext } from '../orchestrator/orchestrator.js';
 
 /**
- * P12-O3: files the person attached, kept as text in memory until the message that carries them
- * is sent. Only the text is kept, never the path. Word, PowerPoint and PDF files give their words;
- * other files are read as UTF-8 text, and anything that is not text is refused.
+ * P12-O3: files the person attached, kept in memory until the message that carries them is sent:
+ * the text of a file, the bytes of a picture, never the path. Word, Excel, PowerPoint and PDF files
+ * give their words; other files are read as UTF-8 text, and anything that is not text is refused.
  */
 
 /** Files kept at once; the oldest goes first. */
@@ -55,12 +57,12 @@ export function attachmentName(name: string): string {
 /** The words in a file, or why it cannot be read as text. */
 export function readAttachmentText(name: string, bytes: Uint8Array): { ok: true; text: string } | { ok: false; reason: 'too_large' | 'not_text' | 'unreadable' } {
   if (bytes.byteLength > ATTACH_FILE_BYTES_MAX) return { ok: false, reason: 'too_large' };
-  const format = documentFormatOf(name);
+  const ext = extensionOf(name);
+  const format = documentFormatOf(name) ?? (ext === 'xlsx' || ext === 'xlsm' ? ext : null);
   if (format) {
     const read = inspectDocument(bytes, format);
     return read.ok ? { ok: true, text: read.text } : { ok: false, reason: 'unreadable' };
   }
-  const ext = extensionOf(name);
   if (ext !== '' && !TEXT_EXTENSIONS.has(ext)) return { ok: false, reason: 'not_text' };
   if (bytes.includes(0)) return { ok: false, reason: 'not_text' };
   try {
@@ -118,6 +120,8 @@ interface Kept {
   readonly text: string;
   readonly at: number;
   readonly kind: AttachKind;
+  /** The picture for the model, and the words that stand for it when it goes along. */
+  readonly picture?: { readonly image: EnginePicture; readonly text: string };
 }
 
 export class AttachmentStore {
@@ -130,18 +134,22 @@ export class AttachmentStore {
 
   /**
    * Keep one file's text; answers its id and name, or why it was refused. An image is kept as its
-   * name and details only (`size` is its pixels, when main could read them): engines here are not
-   * given images, so the bot is told what it is and that it cannot see it.
+   * details (`size` is its pixels, when main could read them) and as a picture for the model:
+   * `sent`, main's smaller copy, else the file itself. One too big for a model is kept as its
+   * name and details only.
    */
-  add(rawName: string, bytes: Uint8Array, size?: { width: number; height: number }): { file: AttachedFile } | { refused: AttachRefusal } {
+  add(rawName: string, bytes: Uint8Array, size?: { width: number; height: number }, sent: Uint8Array = bytes): { file: AttachedFile } | { refused: AttachRefusal } {
     const name = attachmentName(rawName);
     if (isImageName(name)) {
       if (bytes.byteLength > ATTACH_FILE_BYTES_MAX) return { refused: { name, reason: 'too_large' } };
       const format = imageFormatOf(bytes);
       if (!format) return { refused: { name, reason: 'unreadable' } };
       const pixels = size && size.width > 0 && size.height > 0 ? `, ${size.width}×${size.height} pixels` : '';
-      const text = `[${format}, ${sizeWords(bytes.byteLength)}${pixels}. The person attached this image; only its name and these details reach you here, so ask what it shows if that matters.]`;
-      return this.#keep(name, text, 'image', bytes.byteLength);
+      const details = `${format}, ${sizeWords(bytes.byteLength)}${pixels}.`;
+      const text = `[${details} The person attached this image; only its name and these details reach you here, so ask what it shows if that matters.]`;
+      const sentFormat = imageFormatOf(sent);
+      const fits = sentFormat !== null && sent.byteLength <= PICTURE_BYTES_MAX;
+      return this.#keep(name, text, 'image', bytes.byteLength, fits ? { image: { data: sent, mimeType: PICTURE_MIME[sentFormat], name }, text: `[${details}]` } : undefined);
     }
     const read = readAttachmentText(name, bytes);
     if (!read.ok) return { refused: { name, reason: read.reason } };
@@ -172,6 +180,11 @@ export class AttachmentStore {
     return this.#keep(name, text, kind);
   }
 
+  /** Keep words that came as text, not from a file: a long paste, or another chat. */
+  addText(rawName: string, text: string): { file: AttachedFile } {
+    return this.#keep(attachmentName(rawName), text, 'file', Buffer.byteLength(text));
+  }
+
   /** Keep a page or a repository main read from an address, already as text. */
   addPage(rawName: string, text: string, kind: 'page' | 'repo'): { file: AttachedFile } | { refused: AttachRefusal } {
     // An address keeps its slashes: only control characters go.
@@ -179,7 +192,7 @@ export class AttachmentStore {
     return this.#keep(name || 'page', text, kind);
   }
 
-  #keep(name: string, text: string, kind: AttachKind, size?: number): { file: AttachedFile } {
+  #keep(name: string, text: string, kind: AttachKind, size?: number, picture?: Kept['picture']): { file: AttachedFile } {
     this.#sweep();
     while (this.#kept.size >= ATTACH_KEEP_MAX) {
       const oldest = this.#kept.keys().next().value;
@@ -188,7 +201,7 @@ export class AttachmentStore {
     }
     const id = randomUUID();
     const cut = text.length > ATTACH_TEXT_MAX;
-    this.#kept.set(id, { name, text: cut ? text.slice(0, ATTACH_TEXT_MAX) : text, at: this.#now(), kind });
+    this.#kept.set(id, { name, text: cut ? text.slice(0, ATTACH_TEXT_MAX) : text, at: this.#now(), kind, ...(picture && { picture }) });
     return { file: { id, name, ...(cut && { cut: true as const }), ...(kind !== 'file' && { kind }), ...(size !== undefined && { size }) } };
   }
 
@@ -201,15 +214,14 @@ export class AttachmentStore {
    * The files as one piece of outside text. Every id must still be kept, else it throws. All
    * files share ATTACH_TEXT_MAX; a file cut to fit ends with an ellipsis. They stay kept until
    * forget: a message refused (busy, over budget) can be sent again with the same files.
+   * `withPictures`: `pictures` goes along, so an image it holds is not said to be out of sight.
    */
-  read(ids: readonly string[]): UntrustedContext {
-    this.#sweep();
-    const files = [...new Set(ids)].map((id) => this.#kept.get(id));
-    if (files.length === 0 || files.some((f) => f === undefined)) throw new AttachmentNotFoundError();
-    const share = Math.floor(ATTACH_TEXT_MAX / files.length);
-    const kept = files as Kept[];
+  read(ids: readonly string[], withPictures = false): UntrustedContext {
+    const kept = this.#files(ids);
+    const share = Math.floor(ATTACH_TEXT_MAX / kept.length);
     const parts = kept.map((f) => {
-      const text = f.text.length > share ? `${f.text.slice(0, share)}…` : f.text;
+      const whole = withPictures ? (f.picture?.text ?? f.text) : f.text;
+      const text = whole.length > share ? `${whole.slice(0, share)}…` : whole;
       return `${KIND_WORDS[f.kind].label}: ${f.name}\n${text}`;
     });
     const first = kept[0] as Kept;
@@ -218,6 +230,18 @@ export class AttachmentStore {
         ? `${KIND_WORDS[first.kind].one} the person attached`
         : `${kept.length} ${kept.every((f) => f.kind === 'file') ? 'files' : 'items'} the person attached`;
     return { source, text: parts.join('\n\n') };
+  }
+
+  /** The attached images as pictures for a model, in order. Every id must still be kept, else it throws. */
+  pictures(ids: readonly string[]): EnginePicture[] {
+    return this.#files(ids).flatMap((f) => (f.picture ? [f.picture.image] : []));
+  }
+
+  #files(ids: readonly string[]): Kept[] {
+    this.#sweep();
+    const files = [...new Set(ids)].map((id) => this.#kept.get(id));
+    if (files.length === 0 || files.some((f) => f === undefined)) throw new AttachmentNotFoundError();
+    return files as Kept[];
   }
 
   /** Forget files once the message that carries them is sent. */

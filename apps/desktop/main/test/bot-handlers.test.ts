@@ -1,7 +1,7 @@
 /** P2-B1: bot.* handlers, and thread.create with a bot. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { MAX_BOTS, type Bot, type EngineEvent } from '@majarra/shared';
+import { BOT_AVATARS, MAX_BOTS, type Bot, type EngineEvent } from '@majarra/shared';
 import {
   BotStore,
   FakeEngine,
@@ -38,14 +38,14 @@ describe('bot.* without a bot store', () => {
 describe('bot.* (P2-B1)', () => {
   it('create, list, get, update and delete', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, bots });
-    const created = await handlers['bot.create']({ name: 'الباحث', avatar: 'oasis', rolePrompt: 'Research.' });
-    expect(created).toMatchObject({ name: 'الباحث', avatar: 'oasis', rolePrompt: 'Research.', engine: 'claude' });
+    const created = await handlers['bot.create']({ name: 'Researcher', avatar: 'oasis', rolePrompt: 'Research.' });
+    expect(created).toMatchObject({ name: 'Researcher', avatar: 'oasis', rolePrompt: 'Research.', engine: 'claude' });
     await expect(handlers['bot.list']({})).resolves.toEqual({ bots: [created] });
     await expect(handlers['bot.get']({ botId: created.id })).resolves.toEqual(created);
     await expect(handlers['bot.get']({ botId: UNKNOWN })).resolves.toBeNull();
 
-    const updated = await handlers['bot.update']({ botId: created.id, tone: 'khaleeji' });
-    expect(updated).toMatchObject({ id: created.id, tone: 'khaleeji' });
+    const updated = await handlers['bot.update']({ botId: created.id, tone: 'brief' });
+    expect(updated).toMatchObject({ id: created.id, tone: 'brief' });
 
     // P3-B7: backups travel both ways, in order.
     const backups = [{ engine: 'codex', model: 'gpt-5-mini' }, { engine: 'openai', model: null }] as const;
@@ -87,7 +87,8 @@ describe('bot.* (P2-B1)', () => {
       ok: false,
       error: { code: 'BOT_NAME_TAKEN', message: 'Another bot already has that name' },
     });
-    for (let i = 1; i < MAX_BOTS; i += 1) await dispatch('bot.create', { name: `b${i}`, avatar: 'sky' });
+    // Every planet goes through the router, the ones added after the first five included.
+    for (let i = 1; i < MAX_BOTS; i += 1) expect(await dispatch('bot.create', { name: `b${i}`, avatar: BOT_AVATARS[i] })).toMatchObject({ ok: true });
     expect(await dispatch('bot.create', { name: 'ninth', avatar: 'gold' })).toEqual({
       ok: false,
       error: { code: 'BOT_LIMIT', message: `A team has at most ${MAX_BOTS} bots` },
@@ -136,6 +137,30 @@ function sample(): Bot {
     updatedAt: '2026-12-11T08:00:00.000Z',
   };
 }
+
+describe('words with a key, sent as they are', () => {
+  const KEY = ['gh', 'p_'].join('') + 'aB3dE5fG7h'.repeat(4).slice(0, 36);
+
+  it('a bot keeps them, and its yes is not one of its fields', async () => {
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads, bots }));
+    const rolePrompt = `Push with ${KEY}`;
+    expect(await dispatch('bot.create', { name: 'G', avatar: 'sky', rolePrompt })).toMatchObject({ ok: false, error: { code: 'SECRET_IN_TEXT' } });
+    expect(bots.list()).toEqual([]);
+    expect(await dispatch('bot.create', { name: 'G', avatar: 'sky', rolePrompt, secretOk: true })).toMatchObject({ ok: true, data: { rolePrompt } });
+    const botId = bots.list()[0]?.id;
+    expect(await dispatch('bot.update', { botId, rolePrompt: `Now ${rolePrompt}`, secretOk: true })).toMatchObject({ ok: true, data: { rolePrompt: `Now ${rolePrompt}` } });
+    expect(await dispatch('bot.update', { botId, secretOk: true })).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+  });
+
+  it("a chat's name leaves the key out", async () => {
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads, bots }));
+    const words = `Deploy with ${KEY}, then tell me how it went`;
+    expect(await dispatch('thread.create', { title: words.slice(0, 40), words })).toMatchObject({ ok: false, error: { code: 'SECRET_IN_TEXT' } });
+    expect(threads.list()).toEqual([]);
+    await dispatch('thread.create', { title: words.slice(0, 40), words, secretOk: true });
+    expect(threads.list().map((t) => t.title)).toEqual(['Deploy with [key], then tell me how it went']);
+  });
+});
 
 describe('thread.create with a bot (P2-B1)', () => {
   it('ties the thread to the bot; an unknown bot is NOT_FOUND', async () => {

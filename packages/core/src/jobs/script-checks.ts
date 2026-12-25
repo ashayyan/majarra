@@ -35,9 +35,18 @@ export type ScriptCheckName = keyof typeof SCRIPT_CHECKS;
 
 type SpawnFn = (command: string, options: SpawnOptions) => ChildProcess;
 
+/** Another computer the scripts are read and run on (evidence-place.ts). It has a POSIX shell. */
+export interface ScriptComputer {
+  /** Null when there is no package.json. */
+  readPackage(): Promise<string | null>;
+  run(command: string, timeoutMs: number, signal?: AbortSignal): Promise<{ readonly code: number | null; readonly output: string; readonly stopped: 'time' | 'cancel' | null }>;
+}
+
 export interface ScriptChecksOptions {
   /** The workspace whose package.json is read and where the script runs. */
   readonly cwd: string;
+  /** Read and run there instead of on this PC; `cwd` then only names the place. */
+  readonly computer?: ScriptComputer;
   /** Default 10 minutes. */
   readonly timeoutMs?: number;
   /** The app's environment; only the allowlisted keys reach the script. Default process.env. */
@@ -260,13 +269,9 @@ interface Scripts {
   readonly post?: string;
 }
 
-async function readScripts(cwd: string, script: string): Promise<Scripts | { readonly missing: string }> {
-  let raw: string;
-  try {
-    raw = await readFile(path.join(cwd, 'package.json'), 'utf8');
-  } catch {
-    return { missing: 'the workspace has no package.json' };
-  }
+async function readScripts({ cwd, computer }: ScriptChecksOptions, script: string): Promise<Scripts | { readonly missing: string }> {
+  const raw = await (computer ? computer.readPackage() : readFile(path.join(cwd, 'package.json'), 'utf8').catch(() => null));
+  if (raw === null) return { missing: 'the workspace has no package.json' };
   let json: unknown;
   try {
     json = JSON.parse(raw);
@@ -338,10 +343,10 @@ export async function runScriptCheck(
   signal?: AbortSignal,
   context?: CheckContext,
 ): Promise<EvidenceResult> {
-  const found = await readScripts(options.cwd, script);
+  const found = await readScripts(options, script);
   if ('missing' in found) return { ok: false, detail: found.missing };
   const label = `the "${script}" script (${shown(found.main)})`;
-  const platform = options.platform ?? process.platform;
+  const platform = options.computer ? 'linux' : (options.platform ?? process.platform);
   if (scriptCannotFail(found.main, platform)) return { ok: false, detail: `${label} cannot fail, so it proves nothing` };
   // Every part that will run is read the same way: a hook that ends in a cleanup after ";" would
   // let the cleanup's success stand for a failed check.
@@ -353,7 +358,7 @@ export async function runScriptCheck(
   }
   const key = approvalKey(options.cwd, script, found);
   if (!context?.approved(key)) {
-    return { ok: false, detail: `${label} has not been allowed to run`, approval: { key, check: script, runs: scriptsShown(script, found) } };
+    return { ok: false, detail: `${label} has not been allowed to run`, approval: { key, check: script, runs: scriptsShown(script, found), command: parts(script, found).map(([, text]) => text).join(' && ') } };
   }
   if (signal?.aborted) return { ok: false, detail: `${label} was stopped` };
 
@@ -365,6 +370,13 @@ export async function runScriptCheck(
     if (!result.ok) return result;
   }
   return { ok: true, detail: `${label} passed` };
+}
+
+function ended(label: string, code: number | null, why: string, output: string): EvidenceResult {
+  if (code === 0) return { ok: true, detail: `${label} passed` };
+  const tail = lastLine(output);
+  const how = code === null ? `was killed (${why})` : `failed (exit ${code})`;
+  return { ok: false, detail: tail ? `${label} ${how}: ${tail}` : `${label} ${how}` };
 }
 
 async function runOne(
@@ -379,6 +391,12 @@ async function runOne(
   if (signal?.aborted) return { ok: false, detail: `${label} was stopped` };
   const left = deadline - Date.now();
   if (left <= 0) return { ok: false, detail: `${label} did not finish in ${minutes} min and was stopped` };
+  if (options.computer) {
+    const said = await options.computer.run(text, left, signal);
+    if (said.stopped === 'time') return { ok: false, detail: `${label} did not finish in ${minutes} min and was stopped` };
+    if (said.stopped === 'cancel') return { ok: false, detail: `${label} was stopped` };
+    return ended(label, said.code, 'the connected computer did not answer', said.output);
+  }
   const platform = options.platform ?? process.platform;
   const spawnFn: SpawnFn = options.spawn ?? ((command, opts) => nodeSpawn(command, opts));
   let child: ChildProcess;
@@ -434,10 +452,7 @@ async function runOne(
     child.once('error', (error) => finish({ ok: false, detail: `${label} could not start: ${error.message}` }));
     child.once('close', (code, sig) => {
       if (stoppedFor) return finish(stoppedResult());
-      if (code === 0) return finish({ ok: true, detail: `${label} passed` });
-      const tail = lastLine(output);
-      const how = code === null ? `was killed (${sig ?? 'signal'})` : `failed (exit ${code})`;
-      finish({ ok: false, detail: tail ? `${label} ${how}: ${tail}` : `${label} ${how}` });
+      finish(ended(label, code, sig ?? 'signal', output));
     });
   });
 }

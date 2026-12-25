@@ -28,9 +28,14 @@ import {
   type IpcIssue,
   type IpcRequest,
   type IpcResponseData,
+  SECRET_IN_TEXT,
   type TeamErrorCode,
   type MachineErrorCode,
+  type GodErrorCode,
+  type ChatErrorCode,
+  type PastedSecretKind,
 } from '@majarra/shared';
+import { guardRequest, SecretInTextError } from './paste-gate.js';
 
 export type IpcHandlers = {
   [C in IpcChannel]: (payload: IpcRequest<C>) => Promise<IpcResponseData<C>>;
@@ -64,6 +69,9 @@ export type IpcResponseErrorCode =
   | TeamErrorCode
   | VoiceErrorCode
   | MachineErrorCode
+  | GodErrorCode
+  | ChatErrorCode
+  | typeof SECRET_IN_TEXT
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -78,6 +86,8 @@ export type IpcResponse =
         budget?: BotBudgetFigures;
         /** ROOM_CAP_REACHED (and ROUTINE_CAP_REACHED, P5-B1) only (P2-B7): which scope, its cap and today's spend. */
         cap?: SpendingCapFigures;
+        /** SECRET_IN_TEXT only: what kinds of secret the words hold, never the words. */
+        secrets?: PastedSecretKind[];
       };
     };
 
@@ -402,6 +412,35 @@ const MACHINE_RULE_MESSAGES: Record<MachineErrorCode, string> = {
   MACHINE_KEY_FILE: 'There is no file at that key path',
 };
 
+/** Thrown by godMode.enable when the session cannot be turned on as asked. Carries a code only. */
+export class GodRuleError extends Error {
+  constructor(readonly code: GodErrorCode) {
+    super(code);
+    this.name = 'GodRuleError';
+  }
+}
+
+const GOD_RULE_MESSAGES: Record<GodErrorCode, string> = {
+  NOT_THAT_PLACE: 'That computer is not on the list any more',
+  NO_PROGRAMS_THERE: 'Majarra cannot run programs on that computer',
+  ENGINE_NEEDS_YOU: 'No engine of this chat may work that long without you',
+};
+
+/** Thrown by the chat, plan and side question handlers for a rule of the chat. Carries a code only. */
+export class ChatRuleError extends Error {
+  constructor(readonly code: ChatErrorCode) {
+    super(code);
+    this.name = 'ChatRuleError';
+  }
+}
+
+const CHAT_RULE_MESSAGES: Record<ChatErrorCode, string> = {
+  CHAT_NOT_ALLOWED: 'This chat belongs to a room, a team or a helper',
+  ENGINE_NOT_CONNECTED: 'That engine is not connected',
+  PLAN_CONFLICT: 'There is a newer plan',
+  PLAN_MODE_ON: 'Plan mode is on in this chat',
+};
+
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
   constructor(channel: string) {
@@ -413,6 +452,8 @@ export class NotImplementedError extends Error {
 export interface DispatcherOptions {
   /** Main-side error sink. Receives the raw error; the renderer never does. */
   onError?: (channel: IpcChannel, error: unknown) => void;
+  /** The person's words were held back for a key in them, before the channel's handler ran. */
+  onHeld?: (channel: IpcChannel) => void;
 }
 
 /**
@@ -431,6 +472,7 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
 
     const handler = handlers[parsed.channel] as (p: unknown) => Promise<unknown>;
     try {
+      guardRequest(parsed.channel, parsed.payload);
       return { ok: true, data: await handler(parsed.payload) };
     } catch (error) {
       if (error instanceof NotImplementedError) {
@@ -509,6 +551,16 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof VoiceRuleError) {
         return { ok: false, error: { code: error.code, message: VOICE_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof GodRuleError) {
+        return { ok: false, error: { code: error.code, message: GOD_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof ChatRuleError) {
+        return { ok: false, error: { code: error.code, message: CHAT_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof SecretInTextError) {
+        options.onHeld?.(parsed.channel);
+        return { ok: false, error: { code: SECRET_IN_TEXT, message: 'The message holds something shaped like a secret', secrets: [...error.secrets] } };
       }
       if (error instanceof SecretUnavailableError) {
         return {

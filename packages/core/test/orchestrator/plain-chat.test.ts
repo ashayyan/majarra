@@ -154,5 +154,6 @@ describe('plain-chat instructions', () => {
     expect(engine.runs[2]?.instructions?.endsWith(VISUALS_NOTE)).toBe(true);
     expect(VISUALS_NOTE).toContain('majarra-chart');
     expect(VISUALS_NOTE).toContain('majarra-dashboard');
+    expect(VISUALS_NOTE).toContain('```mermaid flowchart');
   });
 });

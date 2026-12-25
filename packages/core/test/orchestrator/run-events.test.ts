@@ -27,7 +27,7 @@ beforeEach(() => {
   threads = new ThreadStore(db, { now: clock });
   log = new RunEventLog(db, { now: clock });
   pushed = [];
-  threadId = threads.create({ title: 'سجل' }).id;
+  threadId = threads.create({ title: 'Log' }).id;
 });
 afterEach(() => db.close());
 
@@ -66,7 +66,12 @@ describe('run event log: replay equals live state', () => {
     await expect(orch.send({ threadId, text: 'tool_call' }).done).resolves.toBe('done');
     const started = orch.send({ threadId, text: 'approval' });
     await waitFor(() => pushed.some((p) => p.event.type === 'approval_request'));
-    expectReplayEqualsLive(threadId);
+    // While it waits, the log holds what a restart would read. Which run is on the step now is not stored: it is all the live chat adds.
+    const { messages } = log.replay(threadId);
+    expect(messages).toEqual(new ThreadStore(db).get(threadId)?.messages);
+    const live = { runId: started.runId, toolCallId: 'tc-shell' };
+    expect(threads.get(threadId)?.messages).toEqual(messages.map((m) => (m.tools?.some((t) => t.name === 'shell') ? { ...m, tools: m.tools.map((t) => (t.name === 'shell' ? { ...t, live } : t)) } : m)));
+    expect(log.replay(threadId).runs).toEqual(runRows(threadId));
     await orch.decide(approvalOf(started.runId), 'approve');
     await expect(started.done).resolves.toBe('done');
     expectReplayEqualsLive(threadId);
@@ -202,9 +207,9 @@ describe('run event log: fork from event N', () => {
   });
 
   it('keeps the chat bot and the outside-content mark', async () => {
-    const bot = new BotStore(db).create({ name: 'كاتب', avatar: 'sky' });
-    const id = threads.create({ title: 'بوت', botId: bot.id }).id;
-    threads.send({ threadId: id, text: 'اقرأ', untrusted: true });
+    const bot = new BotStore(db).create({ name: 'Writer', avatar: 'sky' });
+    const id = threads.create({ title: 'Bot', botId: bot.id }).id;
+    threads.send({ threadId: id, text: 'read', untrusted: true });
     const fork = log.forkAt({ threadId: id, seq: 1 });
     expect(fork.botId).toBe(bot.id);
     expect((db.prepare('SELECT untrusted_at FROM thread WHERE id = ?').get(fork.id) as { untrusted_at: string | null }).untrusted_at).not.toBeNull();
@@ -219,7 +224,7 @@ describe('run event log: fork from event N', () => {
     const lead = new BotStore(db).create({ name: 'Lead', avatar: 'sky' }).id;
     const room = new RoomStore(db).create({ name: 'R', memberIds: [lead], leadBotId: lead });
     const inRoom = threads.create({ title: 'r', roomId: room.id });
-    threads.send({ threadId: inRoom.id, text: 'مرحبا' });
+    threads.send({ threadId: inRoom.id, text: 'hello' });
     expect(() => log.forkAt({ threadId: inRoom.id, seq: 1 })).toThrow(ThreadForkError);
   });
 

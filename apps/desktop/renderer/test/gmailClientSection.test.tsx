@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
 import { GmailClientSection } from '../src/connections/GmailClientSection';
 import { getGmailClient, normalizeClientId, pasteGmailSecret, readGmailClientView } from '../src/connections/gmailClientApi';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge } from '../src/mockBridge';
+import en from '../src/i18n/en.json';
 
 // P6-B5: Gmail with the person's own Google client.
 // Built at run time so no secret-shaped text sits in the source.
@@ -14,13 +14,11 @@ const SECRET = ['GOCSPX', 'NotARealSecretAtAll0123456'].join('-');
 const VIEW = { clientId: '', secretSaved: false, status: 'none' as const, calendar: 'none' as const, drive: 'none' as const };
 const READY = { ...VIEW, clientId: CLIENT_ID, secretSaved: true };
 
-function renderGmail(bridge: MajarraBridge, locale: Locale = 'en', onChanged?: () => void) {
+function renderGmail(bridge: MajarraBridge, onChanged?: () => void) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <GmailClientSection bridge={bridge} {...(onChanged && { onChanged })} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -48,7 +46,7 @@ describe('P6-B5 gmail client section', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ gmailClient: VIEW, gmailClipboard: 'not a secret' });
     const changed = vi.fn();
-    renderGmail(bridge, 'en', changed);
+    renderGmail(bridge, changed);
     await screen.findByText('Client secret: not added');
     // Steps name only Google Cloud's console, as plain text: no links.
     expect(screen.getByText(/console\.cloud\.google\.com/)).toBeInTheDocument();
@@ -76,7 +74,7 @@ describe('P6-B5 gmail client section', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ gmailClient: { ...VIEW, clientId: CLIENT_ID }, gmailClipboard: SECRET });
     const changed = vi.fn();
-    renderGmail(bridge, 'en', changed);
+    renderGmail(bridge, changed);
     await user.click(await screen.findByRole('button', { name: 'Paste client secret' }));
     expect(await screen.findByText('Client secret: saved')).toBeInTheDocument();
     expect(screen.queryByText(/GOCSPX-Not/)).toBeNull();
@@ -92,12 +90,12 @@ describe('P6-B5 gmail client section', () => {
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
-  it('shows a refused sign-in in words, in Arabic too', async () => {
+  it('shows a refused sign-in in words', async () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ gmailClient: READY, gmailConnectError: 'CONNECT_DENIED' });
-    renderGmail(bridge, 'ar');
-    await user.click(await screen.findByRole('button', { name: 'اتصل بجيميل' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('رُفض تسجيل الدخول');
+    renderGmail(bridge);
+    await user.click(await screen.findByRole('button', { name: en.gmailConnect }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The sign-in was refused');
     expect(bridge.gmailClientView().status).toBe('none');
   });
 
@@ -113,9 +111,7 @@ describe('P6-B5 gmail client section', () => {
 
   it('has no password field: the secret is never typed here', async () => {
     const { container } = render(
-      <I18nProvider locale="en">
-        <GmailClientSection bridge={createMockBridge({ gmailClient: VIEW })} />
-      </I18nProvider>,
+      <GmailClientSection bridge={createMockBridge({ gmailClient: VIEW })} />,
     );
     await screen.findByText('Client secret: not added');
     expect(container.querySelector('input[type="password"]')).toBeNull();
@@ -128,7 +124,7 @@ describe('P6-B3 Google Calendar and Google Drive in the same section', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ gmailClient: READY });
     const changed = vi.fn();
-    renderGmail(bridge, 'en', changed);
+    renderGmail(bridge, changed);
     const apps = await screen.findByRole('list', { name: 'Google apps' });
     expect(apps.querySelectorAll('li')).toHaveLength(3);
     // One heading for the whole of Google: Calendar and Drive add rows, not sections.
@@ -154,10 +150,10 @@ describe('P6-B3 Google Calendar and Google Drive in the same section', () => {
     expect(bridge.gmailClientView()).toEqual(READY);
   });
 
-  it('needs the client before any app can connect, and speaks Arabic', async () => {
-    renderGmail(createMockBridge({ gmailClient: VIEW }), 'ar');
-    expect(await screen.findByRole('button', { name: 'اتصل بتقويم Google' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'اتصل بـ Google Drive' })).toBeDisabled();
-    expect(screen.getByText('تقويم Google غير متصل.')).toBeInTheDocument();
+  it('needs the client before any app can connect', async () => {
+    renderGmail(createMockBridge({ gmailClient: VIEW }));
+    expect(await screen.findByRole('button', { name: en.googleCalendarConnect })).toBeDisabled();
+    expect(screen.getByRole('button', { name: en.googleDriveConnect })).toBeDisabled();
+    expect(screen.getByText(en.googleCalendarStatusNone)).toBeInTheDocument();
   });
 });

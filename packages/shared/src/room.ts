@@ -8,6 +8,7 @@ import { ROOM_CAP_MAX_USD } from './budget.js';
  */
 
 export const ROOM_NAME_MAX = 60;
+export const ROOM_PICKS = ['lead', 'best'] as const;
 /** Every live bot may sit in one room. */
 export const MAX_ROOM_MEMBERS = MAX_BOTS;
 
@@ -73,6 +74,7 @@ const patchFields = {
   memberIds: memberIds.optional(),
   leadBotId: botId.optional(),
   capDaily: capDaily.optional(),
+  pick: z.enum(ROOM_PICKS).optional(),
 };
 
 /**
@@ -110,6 +112,8 @@ export const roomSchema = z.strictObject({
   leadBotId: z.string().min(1).max(128).nullable(),
   /** The daily spending cap in USD (P2-B7); null: none. */
   capDaily,
+  /** best: with nobody named, the member whose job fits the words; lead: the room's owner. */
+  pick: z.enum(ROOM_PICKS),
   createdAt: z.string().max(64),
   updatedAt: z.string().max(64),
 });

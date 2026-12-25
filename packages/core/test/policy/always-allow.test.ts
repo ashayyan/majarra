@@ -196,6 +196,36 @@ describe('PolicyEngine Always allow (P12-L2)', () => {
     await expect(broken.decideAlways(r.approvalId)).resolves.toEqual({ outcome: 'approved', saved: false });
   });
 
+  /** Put together here: written out it would look like a real one. */
+  const KEY = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+  it.each([
+    ['Bash', { command: `deploy ${KEY}` }],
+    ['Bash', { command: `${KEY} --yes` }],
+    ['Bash', { command: `npm ${KEY} -- --run` }],
+    ['WebFetch', { url: `https://${KEY}.example.com/` }],
+  ])('makes no rule of a step that names itself with a key: %s %#', async (tool, input) => {
+    const rules = new MemoryAllowRules();
+    const policy = make({ allowRules: rules });
+    policy.beginRun(RUN, policyFor());
+    const r = await ask(policy, RUN, tool, input);
+    // Main masks this step on its card, so the sentences under it must not say the key either.
+    expect(policy.alwaysOffer(r.approvalId)).toBeNull();
+    await expect(policy.decideAlways(r.approvalId)).resolves.toEqual({ outcome: 'approved', saved: false });
+    expect(rules.list()).toEqual([]);
+  });
+
+  it('makes no rule of what this computer keeps as a secret, whatever it looks like', async () => {
+    const rules = new MemoryAllowRules();
+    const mask = (text: string) => text.replaceAll('hunter2', '[redacted]');
+    const policy = make({ allowRules: rules, redactor: { text: mask, value: (v) => JSON.parse(mask(JSON.stringify(v))) as unknown } });
+    policy.beginRun(RUN, policyFor());
+    const secret = await ask(policy, RUN, 'Bash', { command: 'login hunter2' });
+    expect(policy.alwaysOffer(secret.approvalId)).toBeNull();
+    // A secret further on does not stand in the rule.
+    const later = await ask(policy, RUN, 'Bash', { command: 'npm test --pass hunter2' });
+    expect(policy.alwaysOffer(later.approvalId)).toEqual({ kind: 'command', tool: 'Bash', value: 'npm test' });
+  });
+
   it('saves nothing without a store and refuses an unknown approval', async () => {
     const policy = make();
     policy.beginRun(RUN, policyFor());

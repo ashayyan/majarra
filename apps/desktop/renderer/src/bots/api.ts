@@ -57,8 +57,8 @@ export const deleteBot = (bridge: MajarraBridge, botId: string) =>
   );
 
 /** P12-B10: a draft from the person's words, for the editor to fill in. Creates nothing. */
-export const draftBotFromWords = (bridge: MajarraBridge, description: string) =>
-  call(bridge, 'bot.draft', { description }, readBotSuggestion);
+export const draftBotFromWords = (bridge: MajarraBridge, description: string, secretOk = false) =>
+  call(bridge, 'bot.draft', { description, ...(secretOk && { secretOk: true as const }) }, readBotSuggestion);
 
 /** P12-B13: the chosen bots as pack text, to copy or save. Main refuses a bot whose text holds a secret. */
 export const exportBotPack = (bridge: MajarraBridge, botIds: string[], title: string) =>

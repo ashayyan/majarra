@@ -1,57 +1,112 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import type { MajarraBridge } from '../bridge';
+import type { ChatHit } from '../chat/essentialsApi';
+import { Snippet } from '../chat/Snippet';
 import { useT, type MessageKey } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
+import { LineIcon, type LineIconName } from '../icons/LineIcon';
 import { PALETTE_KEYS, type Shortcut } from '../keymap/keymap';
-import { SaduBand, Suhail } from '../sprites';
+import { Planet } from '../planets/Planet';
+import type { PlanetColor } from '../planets/looks';
 import { filterCommands } from './fuzzy';
 import { BotTitle } from '../bots/BotTitle';
+import { shortWhen } from '../shell/shortWhen';
+import { useMinute } from '../shell/useMinute';
+import { useChatSearch } from './useChatSearch';
 
-export type PaletteGroup = 'create' | 'go' | 'actions' | 'bots' | 'rooms' | 'routines' | 'threads';
+export type PaletteGroup = 'create' | 'go' | 'actions' | 'settings' | 'bots' | 'rooms' | 'routines' | 'threads' | 'found';
 export type PaletteIcon =
   | 'new'
   | 'composer'
-  | 'theme'
-  | 'language'
+  | 'settings'
   | 'stop'
   | 'thread'
   | 'memory'
   | 'usage'
   | 'logbook'
   | 'connections'
-  | 'planet'
-  | 'constellation'
+  | 'sky'
+  | 'bot'
+  | 'edit'
+  | 'room'
+  | 'routine'
+  | 'document'
+  | 'board'
+  | 'library'
+  | 'meeting'
+  | 'skill'
+  | 'trophy'
+  | 'keys'
+  | 'branch'
   | 'welcome'
-  | 'comet';
+  | 'god';
 
 export interface PaletteCommand {
   id: string;
   group: PaletteGroup;
   icon: PaletteIcon;
-  /** The row's text in the UI language. Thread titles are user data and keep their own direction. */
+  /** The row's text. Thread titles are user data and keep their own direction. */
   label: string;
-  /** Other names that also find this row, such as the label in the other language. */
+  /** Other words that also find this row. */
   alt: readonly string[];
   shortcut?: Shortcut | null;
-  /** The kill switch wears ember. */
+  /** One of many: listed once something is typed, not before. */
+  whenAsked?: boolean;
+  /** The kill switch wears the stop colour. */
   tone?: 'ember';
-  /** P2-F2: a bot's row. The label is template + name; the name shows isolated, the icon in its planet colour. */
-  bot?: { name: string; template: string; avatar: string };
+  /** P2-F2: a bot's row. The label is template + name; the name shows isolated. `planet` puts the bot itself beside the row. */
+  bot?: { name: string; template: string; planet?: PlanetColor };
+  /** What was said where the person's words were found, in a row of the chats themselves. */
+  hit?: ChatHit;
   run: () => void;
 }
+
+/** The line icon beside each kind of row. */
+const ICONS: Readonly<Record<PaletteIcon, LineIconName>> = {
+  new: 'plus',
+  composer: 'edit',
+  settings: 'settings',
+  stop: 'stop',
+  thread: 'chat',
+  memory: 'memory',
+  usage: 'usage',
+  logbook: 'logbook',
+  connections: 'apps',
+  sky: 'orbit',
+  bot: 'planet',
+  edit: 'edit',
+  room: 'room',
+  routine: 'routine',
+  document: 'document',
+  board: 'board',
+  library: 'library',
+  meeting: 'calendar',
+  skill: 'spark',
+  trophy: 'trophy',
+  keys: 'key',
+  branch: 'branch',
+  welcome: 'help',
+  god: 'shield',
+};
 
 const GROUPS: readonly { group: PaletteGroup; title: MessageKey }[] = [
   { group: 'create', title: 'paletteCreate' },
   { group: 'go', title: 'paletteGo' },
   { group: 'actions', title: 'paletteActions' },
+  { group: 'settings', title: 'settingsTitle' },
   { group: 'bots', title: 'botsNav' },
   { group: 'rooms', title: 'roomsNav' },
   { group: 'routines', title: 'routinesNav' },
   { group: 'threads', title: 'threadsNav' },
 ];
 
+const FOUND: (typeof GROUPS)[number] = { group: 'found', title: 'chatFound' };
+
 interface CommandPaletteProps {
   commands: readonly PaletteCommand[];
+  /** Finds the person's words in their chats too, under the commands. `open` shows the chat at the message. */
+  chats?: { bridge: MajarraBridge; open: (hit: ChatHit) => void } | undefined;
   /** Asks the owner to unmount the palette. Focus is already back on the opener by then. */
   onClose: () => void;
 }
@@ -62,7 +117,7 @@ interface CommandPaletteProps {
  * (aria-activedescendant), Enter runs it, Esc closes. Mount it only while open: it remembers what
  * had focus when it mounted and gives focus back on close, before the chosen command runs.
  */
-export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
+export function CommandPalette({ commands, chats, onClose }: CommandPaletteProps) {
   const t = useT();
   const titleId = useId();
   const listId = useId();
@@ -77,7 +132,10 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
     inputRef.current?.focus();
   }, []);
 
-  const shown = useMemo(() => filterCommands(commands, query), [commands, query]);
+  // What was said in the chats comes last.
+  const search = useChatSearch(chats?.bridge ?? null, query);
+  const inChats = search.state === 'ready' && search.hits.length > 0;
+  const shown = useMemo(() => filterCommands(commands, query, inChats), [commands, query, inChats]);
   // With a query, the group holding the best match comes first, so Enter runs the best match.
   const order = useMemo(() => {
     if (query.trim() === '') return GROUPS;
@@ -88,7 +146,13 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
     return [...GROUPS].sort((a, b) => first(a.group) - first(b.group));
   }, [shown, query]);
   // Rows in screen order: grouped, best match first within a group.
-  const rows = useMemo(() => order.flatMap(({ group }) => shown.filter((c) => c.group === group)), [order, shown]);
+  const named = useMemo(() => order.flatMap(({ group }) => shown.filter((c) => c.group === group)), [order, shown]);
+  // A chat whose name alone matches is in the rows above already.
+  const found: PaletteCommand[] = search.hits
+    .filter((hit) => hit.messageId !== null || !named.some((c) => c.id === `thread-${hit.threadId}`))
+    .map((hit) => ({ id: `${hit.threadId}-${hit.messageId ?? 'title'}`, group: 'found', icon: 'thread', label: hit.title, alt: [], hit, run: () => chats?.open(hit) }));
+  const rows = [...named, ...found];
+  const now = useMinute();
   const current = rows.length > 0 ? Math.min(active, rows.length - 1) : -1;
   const optionId = (i: number) => `${listId}-opt-${i}`;
 
@@ -125,7 +189,7 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
 
   let index = 0;
   const groups: ReactNode[] = [];
-  for (const { group, title } of order) {
+  for (const { group, title } of [...order, FOUND]) {
     const members = rows.filter((c) => c.group === group);
     if (members.length === 0) continue;
     groups.push(
@@ -142,6 +206,8 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
                 key={command.id}
                 id={optionId(i)}
                 command={command}
+                query={query}
+                now={now}
                 selected={i === current}
                 onPoint={() => setActive(i)}
                 onPick={() => close(command.run)}
@@ -162,7 +228,7 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
             {t('paletteTitle')}
           </h2>
           <div className="palette-search">
-            <Suhail scale={2} className="palette-star" />
+            <LineIcon name="search" className="palette-search-mark" />
             <input
               ref={inputRef}
               className="palette-input"
@@ -171,7 +237,7 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
               dir="auto"
               autoComplete="off"
               spellCheck={false}
-              aria-labelledby={titleId}
+              aria-label={t('paletteTitle')}
               aria-describedby={statusId}
               aria-expanded="true"
               aria-controls={listId}
@@ -185,11 +251,13 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
               }}
             />
           </div>
-          <SaduBand className="palette-sadu" scale={1} />
           <ul id={listId} role="listbox" aria-labelledby={titleId} className="palette-list">
             {groups}
           </ul>
-          {rows.length === 0 && (
+          {(search.state === 'looking' || search.state === 'failed') && found.length === 0 && (
+            <p className="palette-empty">{t(search.state === 'failed' ? 'chatFoundFailed' : 'chatFoundLooking')}</p>
+          )}
+          {rows.length === 0 && (search.state === 'idle' || search.state === 'ready') && (
             <p className="palette-empty">{fillTemplate(t('paletteEmpty'), { query: query.trim() })}</p>
           )}
           <p id={statusId} role="status" className="sr-only">
@@ -210,12 +278,15 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
 interface OptionProps {
   id: string;
   command: PaletteCommand;
+  query: string;
+  now: number;
   selected: boolean;
   onPoint: () => void;
   onPick: () => void;
 }
 
-function Option({ id, command, selected, onPoint, onPick }: OptionProps) {
+function Option({ id, command, query, now, selected, onPoint, onPick }: OptionProps) {
+  const t = useT();
   const ref = useRef<HTMLLIElement>(null);
   useLayoutEffect(() => {
     if (selected) ref.current?.scrollIntoView?.({ block: 'nearest' });
@@ -234,9 +305,13 @@ function Option({ id, command, selected, onPoint, onPick }: OptionProps) {
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPick}
     >
-      <span className="palette-icon" data-icon={command.icon} data-planet={command.bot?.avatar} aria-hidden="true" />
-      <span className="palette-label">
-        {command.bot ? (
+      <span className="palette-icon" data-icon={command.icon} aria-hidden="true">
+        {command.bot?.planet ? <Planet color={command.bot.planet} size={20} reducedMotion /> : <LineIcon name={ICONS[command.icon]} />}
+      </span>
+      <span className="palette-label" data-hit={command.hit && ''}>
+        {command.hit ? (
+          <FoundWords hit={command.hit} query={query} />
+        ) : command.bot ? (
           <BotTitle template={command.bot.template} name={command.bot.name} />
         ) : command.group === 'threads' ? (
           <bdi>{command.label}</bdi>
@@ -245,14 +320,36 @@ function Option({ id, command, selected, onPoint, onPick }: OptionProps) {
         )}
       </span>
       {command.shortcut && <Keys keys={command.shortcut.keys} />}
+      {command.hit && (
+        <span className="palette-when">
+          {command.hit.archived && <span className="tag">{t('chatFoundArchived')}</span>}
+          <time dateTime={command.hit.at}>{shortWhen(command.hit.at, now)}</time>
+        </span>
+      )}
     </li>
   );
 }
 
-/** Key caps: Latin in both languages, in Pixelify Sans, always left to right. */
+/** A chat where the words were found: its name, and what was said there. */
+function FoundWords({ hit, query }: { hit: ChatHit; query: string }) {
+  const t = useT();
+  return (
+    <>
+      <bdi className="palette-found-chat">{hit.title}</bdi>
+      {hit.messageId !== null && (
+        <span className="palette-found-words" dir="auto">
+          {hit.role === 'user' && `${t('chatFoundYou')}: `}
+          <Snippet text={hit.snippet} words={query} />
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Key caps, one for each key to press. */
 export function Keys({ keys }: { keys: readonly string[] }) {
   return (
-    <span className="keys" dir="ltr" lang="en">
+    <span className="keys">
       {keys.map((key) => (
         <kbd key={key}>{key}</kbd>
       ))}

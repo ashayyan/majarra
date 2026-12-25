@@ -1,4 +1,5 @@
 import type { DocumentFormat } from '@majarra/shared';
+import { openWorkbook } from '../sheets/workbook.js';
 import { pdfWords } from './pdf-text.js';
 import { readZip } from './zip.js';
 
@@ -11,6 +12,8 @@ export type DocumentCheck = { ok: true; text: string } | { ok: false; detail: st
 
 /** Most opened bytes read from one file's parts. */
 export const INSPECT_OPEN_MAX = 100 * 1024 * 1024;
+/** Most characters taken from the cells of a spreadsheet. */
+const SHEET_TEXT_MAX = 2_000_000;
 
 const unescape = (s: string): string =>
   s
@@ -56,8 +59,16 @@ function pdf(bytes: Uint8Array): DocumentCheck {
   return { ok: true, text: pdfWords(buf, INSPECT_OPEN_MAX) };
 }
 
-export function inspectDocument(bytes: Uint8Array, format: DocumentFormat): DocumentCheck {
+/** The cells of an Excel file as they show, a line for each row. */
+function workbook(bytes: Uint8Array, format: 'xlsx' | 'xlsm'): DocumentCheck {
+  const opened = openWorkbook(bytes, `book.${format}`);
+  if (opened.ok) return { ok: true, text: opened.book.text(SHEET_TEXT_MAX) };
+  return { ok: false, detail: opened.problem === 'locked_file' ? 'it has a password' : opened.problem === 'too_large' ? 'it is too large to read' : 'it is not a readable Excel file' };
+}
+
+export function inspectDocument(bytes: Uint8Array, format: DocumentFormat | 'xlsx' | 'xlsm'): DocumentCheck {
   try {
+    if (format === 'xlsx' || format === 'xlsm') return workbook(bytes, format);
     return format === 'pdf' ? pdf(bytes) : office(bytes, format);
   } catch {
     return { ok: false, detail: 'the file could not be read' };

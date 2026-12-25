@@ -1,48 +1,6 @@
 import type { MessageKey } from '../i18n';
 import type { RewardKind, SeasonChallengeId, SeasonRewardId, TrophyId, TrophySet, TrophyStateView, TrophyView } from '../bridge';
 
-/** The constellations' art grid, in art pixels. Drawn at a whole scale (BRAND.md §4). */
-export const SKY_W = 96;
-export const SKY_H = 44;
-
-type Spot = readonly [number, number];
-
-/**
- * Where each star sits in its constellation, in the order the line joins them. The platinum is
- * always last: the star the line leads to, which lights the whole figure.
- */
-export const LAYOUT: Readonly<Record<TrophySet, ReadonlyArray<readonly [TrophyId, Spot]>>> = {
-  // A caravan's track across the dunes, rising to the guiding star.
-  caravan: [
-    ['caravan_first_job', [10, 34]],
-    ['caravan_under_budget_10', [30, 27]],
-    ['caravan_model_team', [50, 32]],
-    ['caravan_two_accounts', [68, 20]],
-    ['caravan_platinum', [86, 9]],
-  ],
-  // The Pleiades: a tight cluster that marked the seasons, its brightest star apart.
-  pleiades: [
-    ['pleiades_first_on_time', [22, 30]],
-    ['pleiades_on_time_25', [38, 15]],
-    ['pleiades_clean_month', [55, 28]],
-    ['pleiades_platinum', [78, 14]],
-  ],
-  // A loom's zigzag: the shuttle going back and forth.
-  loom: [
-    ['loom_first_skill', [12, 12]],
-    ['loom_record_replay', [34, 32]],
-    ['loom_skills_used_50', [58, 12]],
-    ['loom_platinum', [82, 31]],
-  ],
-  // The well: a rope going down, and its water catching the light.
-  well: [
-    ['well_cache_100k', [16, 8]],
-    ['well_cache_1m', [32, 20]],
-    ['well_cache_10m', [48, 32]],
-    ['well_platinum', [76, 24]],
-  ],
-};
-
 export const SET_NAME: Readonly<Record<TrophySet, MessageKey>> = {
   caravan: 'trophySetCaravan',
   pleiades: 'trophySetPleiades',
@@ -106,7 +64,6 @@ export const TIER_NAME: Readonly<Record<TrophyView['tier'], MessageKey>> = {
 
 export const CHALLENGE_NAME: Readonly<Record<SeasonChallengeId, MessageKey>> = {
   job_done: 'challengeJobDone',
-  job_arabic: 'challengeJobArabic',
   jobs_done_5: 'challengeJobsDone5',
   job_under_budget: 'challengeJobUnderBudget',
   job_steps_20: 'challengeJobSteps20',
@@ -152,9 +109,20 @@ export const REWARD_KIND_NAME: Readonly<Record<RewardKind, MessageKey>> = {
 const SEASON_NAMES: readonly MessageKey[] = ['seasonNameSuhail', 'seasonNameThurayya', 'seasonNameJawza', 'seasonNameNasr'];
 export const seasonName = (n: number): MessageKey => SEASON_NAMES[(Math.max(1, n) - 1) % SEASON_NAMES.length] as MessageKey;
 
-/** Trophies lit but not yet seen: each gets its one star-burst. */
+/** Trophies earned but not yet seen: each is shown as new once. */
 export const unseenLit = (state: TrophyStateView | null): TrophyView[] => (state ? state.trophies.filter((t) => t.earnedAt !== null && !t.seen) : []);
 
-/** Whether the platinum of a set is lit: then the whole constellation lights. */
-export const setLit = (state: TrophyStateView, set: TrophySet): boolean =>
-  state.trophies.some((t) => t.set === set && t.tier === 'platinum' && t.earnedAt !== null);
+/** The moons of a planet: every trophy of the set but the last. */
+export const moonsOf = (trophies: readonly TrophyView[], set: TrophySet): TrophyView[] =>
+  trophies.filter((t) => t.set === set && t.tier !== 'platinum');
+
+/** The trophy that is the planet itself: earned once it has all its moons. */
+export const planetOf = (trophies: readonly TrophyView[], set: TrophySet): TrophyView | undefined =>
+  trophies.find((t) => t.set === set && t.tier === 'platinum');
+
+const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+/** A day as "14 December". */
+export function formatDay(day: string): string {
+  const at = Date.parse(day.length === 10 ? `${day}T00:00:00Z` : day);
+  return Number.isFinite(at) ? DAY.format(at) : day;
+}

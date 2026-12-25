@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { freePlanet } from '../src/bots/BotEditor';
-import { createPayload, draftFor, draftProblems, latinDigits, modelChoicesFor, parseBudget, patchFor, withEngine } from '../src/bots/draft';
+import { BOT_AVATARS } from '../src/bridge';
+import { createPayload, draftFor, draftProblems, modelChoicesFor, parseBudget, patchFor, withEngine } from '../src/bots/draft';
 import { FULL_SKY_BOTS, SAMPLE_BOTS } from '../src/mockBridge';
 
 const must = <T,>(v: T | undefined): T => {
@@ -17,11 +18,11 @@ describe('P2-F2 bot draft', () => {
   });
 
   it('turns a draft into bot.create with the stored shapes (null model, budget and tone)', () => {
-    const d = { ...draftFor(null), name: '  المترجم  ', rolePrompt: 'ترجم' };
+    const d = { ...draftFor(null), name: '  Translator  ', rolePrompt: 'Translate' };
     expect(createPayload(d)).toEqual({
-      name: 'المترجم',
+      name: 'Translator',
       avatar: 'sky',
-      rolePrompt: 'ترجم',
+      rolePrompt: 'Translate',
       description: '',
       engine: 'claude',
       model: null,
@@ -35,7 +36,7 @@ describe('P2-F2 bot draft', () => {
     // P3-B12: the option goes only with a backup.
     expect(createPayload({ ...d, skipFullPlan: true }).skipFullPlan).toBe(false);
     expect(createPayload({ ...d, skipFullPlan: true, fallbacks: [{ engine: 'codex', model: '' }] }).skipFullPlan).toBe(true);
-    expect(createPayload({ ...d, model: 'other', modelOther: ' claude-opus-4-1 ', noCap: false, budget: '٢٫٥', tone: 'brief' }))
+    expect(createPayload({ ...d, model: 'other', modelOther: ' claude-opus-4-1 ', noCap: false, budget: '2.5', tone: 'brief' }))
       .toMatchObject({ model: 'claude-opus-4-1', budgetDaily: 2.5, tone: 'brief' });
   });
 
@@ -63,8 +64,7 @@ describe('P2-F2 bot draft', () => {
     expect(draftProblems({ ...d, name: 'x', noCap: false, budget: '' }).budget).toBe('budgetInvalid');
   });
 
-  it('reads budgets in Latin or Arabic-Indic digits, 0 to 1000, two decimals at most', () => {
-    expect(latinDigits('١٢٣')).toBe('123');
+  it('reads budgets in Latin digits, 0 to 1000, two decimals at most', () => {
     expect(parseBudget('0')).toBe(0);
     expect(parseBudget('1000')).toBe(1000);
     expect(parseBudget('2,5')).toBe(2.5);
@@ -75,7 +75,7 @@ describe('P2-F2 bot draft', () => {
 
   it('edits send only what changed, and nothing when nothing did', () => {
     const d = draftFor(RESEARCHER);
-    expect(d).toMatchObject({ name: 'الباحث', avatar: 'oasis', noCap: false, budget: '2', tone: 'khaleeji', model: 'default' });
+    expect(d).toMatchObject({ name: 'Researcher', avatar: 'oasis', noCap: false, budget: '2', tone: 'brief', model: 'default' });
     expect(patchFor(RESEARCHER, d)).toBeNull();
     expect(patchFor(RESEARCHER, { ...d, noCap: true, approvalLevel: 'just_do_it' })).toEqual({
       budgetDaily: null,
@@ -118,6 +118,8 @@ describe('P2-F2 bot draft', () => {
   it('gives a new bot the first planet colour no bot wears yet', () => {
     expect(freePlanet([])).toBe('sky');
     expect(freePlanet(SAMPLE_BOTS)).toBe('gold');
-    expect(freePlanet(FULL_SKY_BOTS)).toMatch(/^(sky|oasis|rose|gold|ember)$/);
+    // Eight bots, eight planets: only a full sky has none left.
+    expect(freePlanet(FULL_SKY_BOTS.slice(0, 7))).toBe('sulphur');
+    expect(BOT_AVATARS).toContain(freePlanet(FULL_SKY_BOTS));
   });
 });

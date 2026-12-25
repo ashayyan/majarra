@@ -185,6 +185,32 @@ describe('WorktreeManager.diff', () => {
     expect((await manager.diff(t, 'run-unknown')).problem).toBe('none');
   });
 
+  it('a role and its helper work in the copy of the chat they work for, and each turn has its own diff', async () => {
+    const t = newThread();
+    await manager.create(t, repo);
+    const dir = manager.cwdFor(t) as string;
+    const [role, helper] = [newThread('role'), newThread('helper')];
+    db.prepare("INSERT INTO model_team_run (id, thread_id, status, started_at) VALUES ('x', ?, 'running', 'a')").run(t);
+    db.prepare("INSERT INTO model_team_role_run (team_run_id, position, role_json, thread_id, estimate_json, status, state) VALUES ('x', 0, '{}', ?, '{}', 'running', 'working')").run(role);
+    db.prepare("INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, title, status, created_at, updated_at) VALUES ('d', ?, ?, 'Part', 'running', 'a', 'a')").run(role, helper);
+    expect([manager.cwdFor(role), manager.cwdFor(helper), manager.cwdFor(newThread('other'))]).toEqual([dir, dir, undefined]);
+
+    const [whole, part] = [newRun(t), newRun(role)];
+    await manager.turnStarted(t, whole);
+    writeFileSync(path.join(dir, 'before.txt'), '1\n');
+    await manager.turnStarted(role, part);
+    writeFileSync(path.join(dir, 'part.txt'), '2\n');
+    await manager.turnEnded(role, part);
+    await manager.turnEnded(t, whole);
+    expect(await manager.diff(role, part)).toMatchObject({ problem: null, files: [{ path: 'part.txt' }] });
+    expect((await manager.diff(t, whole)).files.map((f) => f.path)).toEqual(['before.txt', 'part.txt']);
+    expect((await manager.view(t))?.turns.map((x) => x.runId)).toEqual([whole]);
+    // The copy is the chat's: nothing of it can be thrown away from a role's chat.
+    expect(await manager.view(role)).toBeNull();
+    await manager.discard(role);
+    expect(existsSync(dir)).toBe(true);
+  });
+
   it('records nothing for a chat with no copy, and says none for its diff', async () => {
     const t = newThread();
     const r = newRun(t);
@@ -295,6 +321,26 @@ describe('WorktreeManager.discard', () => {
     rmSync(manager.cwdFor(t) as string, { recursive: true, force: true });
     expect((await manager.discard(t)).removed).toBe(true);
     expect(git(repo, 'worktree', 'list', '--porcelain')).not.toContain('copies');
+  });
+
+  it('finishes a copy git already let go of when its folder could not be deleted', async () => {
+    const t = newThread();
+    const branch = (await manager.create(t, repo)).worktree?.branch as string;
+    const dir = manager.cwdFor(t) as string;
+    // What `git worktree remove` leaves when a program holds a file open on Windows.
+    rmSync(path.join(repo, '.git', 'worktrees'), { recursive: true });
+    expect(await manager.discard(t)).toEqual({ removed: true, problem: null });
+    expect(existsSync(dir)).toBe(false);
+    expect(git(repo, 'branch', '--list', branch)).toBe('');
+  });
+
+  it('leaves a copy alone that git still holds', async () => {
+    const t = newThread();
+    await manager.create(t, repo);
+    const dir = manager.cwdFor(t) as string;
+    git(repo, 'worktree', 'lock', dir);
+    expect(await manager.discard(t)).toEqual({ removed: false, problem: 'failed' });
+    expect(existsSync(path.join(dir, 'a.txt'))).toBe(true);
   });
 });
 

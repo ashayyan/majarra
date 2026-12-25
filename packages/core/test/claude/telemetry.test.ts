@@ -130,7 +130,7 @@ describe('ClaudeAdapter with telemetry', () => {
     const rec = recordingSink(receiver);
     const engine = replayAdapter({
       telemetry: rec.sink,
-      env: { MAJARRA_REPLAY_ENV_LOG: envLog, MAJARRA_REPLAY_ARGV_LOG: argvLog },
+      env: { MAJARRA_REPLAY_ENV_LOG: envLog, CLAUDE_REPLAY_ARGV_LOG: argvLog },
     });
     await collect(engine, 'echo', { runId: 'run-1', threadId: 'a' });
     await collect(engine, 'echo', { runId: 'run-2', threadId: 'b' });

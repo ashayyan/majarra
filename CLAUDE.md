@@ -1,15 +1,14 @@
-# Majarra (مجرة)
+# Majarra
 
-Windows desktop app (Electron) for running a team of AI bots, Arabic first and right to left.
+Windows desktop app (Electron) for running a team of AI bots, in English, dark theme only.
 pnpm workspace: `packages/shared` (zod IPC schemas), `packages/core` (engines, store, routines),
 `packages/uia`, `apps/desktop/main` (Electron main), `apps/desktop/renderer` (React), `e2e` (Playwright on Electron).
 
 Plan and status: `docs/PLAN.md`, `docs/ROADMAP.md`, `docs/TASKS.md`, decisions in `docs/adr/`.
 
 **Start with `handover.md` (2026-12-24).** It holds the goal, what is done, what is left, and the owner's latest
-decisions: use the superpowers skills, install the best skills from skills.sh for each kind of work, English only
-(Arabic and RTL are being removed, so the Arabic rules below are retired once that is done), dark theme only, and a
-full redesign.
+decisions: use the superpowers skills, install the best skills from skills.sh for each kind of work, English only,
+dark theme only, and a full redesign. The redesign and feature plans are in `docs/superpowers/`.
 
 ## Checks before a commit
 
@@ -21,15 +20,13 @@ full redesign.
   `e2e/bridge-contract.ts`, and the ipc-router and preload tests.
 - Main is the only judge of schedules, paths and secrets; the renderer asks over IPC and never mirrors that logic.
 
-## Arabic copy
+## Copy
 
-Every Arabic string a person can see follows `docs/ARABIC.md` (built on `.claude/skills/ux-araby`):
-
-- فصحى مبسطة, no dialect; masculine address; the app speaks as نحن, failures as تعذّر + masdar.
-- One term per concept from the terminology table (بوت، كوكب، غرفة، كوكبة، سماؤك، الحد اليومي، مهمة مجدولة…).
-- Counts are count-neutral or use the five plural keys; digits are Western (0-9).
-- Every UI string goes in both `ar.json` and `en.json`. Tests read the Arabic copy from `ar.json`
-  rather than repeating it, so a wording change does not break them.
+- English only, left to right. Dark theme only.
+- Plain words, sentence case, one term per concept (bot, planet, room, routine, daily cap).
+- Every UI string lives in `apps/desktop/renderer/src/i18n/en.json`. Tests read the copy from there rather
+  than repeating it, so a wording change does not break them.
+- The Arabic patterns in the safety checks and figure reading stay: they read other people's pages and apps.
 
 ## Windows visual baselines
 

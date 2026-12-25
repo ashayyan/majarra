@@ -29,6 +29,8 @@ export interface VirtualLog {
   pinned: boolean;
   /** Go to the end and follow new text again. */
   toEnd: () => void;
+  /** Puts a row in the upper part of the log, wherever it is, and stops following new text. */
+  toRow: (key: string) => void;
 }
 
 /**
@@ -168,7 +170,18 @@ export function useVirtualLog({ keys, keep, onNearStart }: Options): VirtualLog 
     stuckAt.current = el.scrollTop;
   }, []);
 
-  return { attach, plan, measure, onScroll, pinned, toEnd };
+  // The anchor mounts the row, and the commit after it moves the log until the row stands where it should.
+  const toRow = useCallback((key: string) => {
+    const el = logEl.current;
+    if (!el) return;
+    pinnedRef.current = false;
+    setPinned(false);
+    anchor.current = { key, at: Math.round(el.clientHeight / 5), top: el.scrollTop };
+    setAnchorKey(key);
+    setView((v) => ({ ...v, top: el.scrollTop }));
+  }, []);
+
+  return { attach, plan, measure, onScroll, pinned, toEnd, toRow };
 }
 
 function rowOf(log: HTMLElement, key: string): HTMLElement | null {

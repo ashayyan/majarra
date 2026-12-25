@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { Locale } from '@majarra/shared';
 import type { Logger } from './log.js';
-import { startupStrings } from './startup-strings.js';
+import { LOOK } from './look.js';
+import { STARTUP_STRINGS } from './startup-strings.js';
 import { contentTypeFor, resolveAssetPath } from './protocol.js';
 import { APP_ORIGIN, CONTENT_SECURITY_POLICY } from './security.js';
 
@@ -14,25 +14,17 @@ export const LOAD_ERROR_PATH = '/__majarra/load-error.html';
 export const LOAD_ERROR_URL = `${APP_ORIGIN}${LOAD_ERROR_PATH}`;
 
 const STYLE =
-  'html,body{margin:0;height:100%;background:#0b0b1a;color:#f2efe6;font-family:"Segoe UI",Tahoma,sans-serif}' +
+  `html,body{margin:0;height:100%;background:${LOOK.bg};color:${LOOK.ink};font-family:"Segoe UI",Tahoma,sans-serif}` +
   'main{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;height:100%;padding:24px;box-sizing:border-box;text-align:center}' +
-  'h1{font-size:24px;margin:0}p{font-size:16px;line-height:1.6;margin:0;max-width:32em}';
+  `h1{font-size:22px;font-weight:620;margin:0}p{font-size:15.5px;line-height:24px;margin:0;max-width:32em;color:${LOOK.ink2}}`;
 
-/** Shown instead of a blank window when the renderer cannot load, in the UI language. No script, no remote assets. */
-export function loadErrorHtml(locale: Locale): string {
-  const words = startupStrings(locale);
-  const dir = locale === 'ar' ? 'rtl' : 'ltr';
-  return (
-    `<!doctype html><html lang="${locale}" dir="${dir}"><head><meta charset="utf-8"><title>${words.title}</title>` +
-    `<style>${STYLE}</style></head><body><main role="alert">` +
-    `<h1>${words.loadErrorTitle}</h1>` +
-    `<p>${words.loadErrorBody}</p>` +
-    '</main></body></html>'
-  );
-}
-
-/** The Arabic page, as before P1.5-F3's follow-up; the default when no language is known. */
-export const LOAD_ERROR_HTML = loadErrorHtml('ar');
+/** Shown instead of a blank window when the renderer cannot load. No script, no remote assets. */
+export const LOAD_ERROR_HTML =
+  `<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>${STARTUP_STRINGS.title}</title>` +
+  `<style>${STYLE}</style></head><body><main role="alert">` +
+  `<h1>${STARTUP_STRINGS.loadErrorTitle}</h1>` +
+  `<p>${STARTUP_STRINGS.loadErrorBody}</p>` +
+  '</main></body></html>';
 
 const STYLE_HASH = createHash('sha256').update(STYLE, 'utf8').digest('base64');
 
@@ -53,8 +45,8 @@ export function isLoadErrorUrl(url: string): boolean {
   }
 }
 
-export function loadErrorResponse(locale: Locale = 'ar'): Response {
-  return new Response(loadErrorHtml(locale), {
+export function loadErrorResponse(): Response {
+  return new Response(LOAD_ERROR_HTML, {
     status: 200,
     headers: {
       'content-type': 'text/html; charset=utf-8',
@@ -131,8 +123,6 @@ export interface RendererResponseDeps {
   readonly log: Logger;
   /** Reads a renderer file. Injected for tests; defaults to fs.readFile. */
   readonly read?: (file: string) => Promise<Uint8Array>;
-  /** The UI language for the error page (P1.5-F3 follow-up). Default: Arabic. */
-  readonly locale?: () => Locale;
 }
 
 function errorCode(err: unknown): string {
@@ -140,23 +130,14 @@ function errorCode(err: unknown): string {
   return typeof code === 'string' ? code : 'UNKNOWN';
 }
 
-function pageLocale(deps: RendererResponseDeps): Locale {
-  try {
-    return deps.locale?.() ?? 'ar';
-  } catch {
-    return 'ar';
-  }
-}
-
 /**
  * Response for an app:// request. If the entry document (index.html) exists
- * but cannot be read, serve the error page (in the UI language): a 404 body would load as a
+ * but cannot be read, serve the error page: a 404 body would load as a
  * normal page, did-fail-load would never fire, and the user would see
  * "Not found". Other assets keep a plain 404.
  */
 export async function rendererResponse(rootDir: string, url: string, deps: RendererResponseDeps): Promise<Response> {
-  const errorPage = () => loadErrorResponse(pageLocale(deps));
-  if (isLoadErrorUrl(url)) return errorPage();
+  if (isLoadErrorUrl(url)) return loadErrorResponse();
   const file = resolveAssetPath(rootDir, url);
   if (!file) return new Response('Not found', { status: 404 });
   const read = deps.read ?? ((f: string) => readFile(f));
@@ -176,7 +157,7 @@ export async function rendererResponse(rootDir: string, url: string, deps: Rende
       } catch {
         // Logging must not stop the error page.
       }
-      return errorPage();
+      return loadErrorResponse();
     }
     return new Response('Not found', { status: 404 });
   }

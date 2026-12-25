@@ -5,6 +5,7 @@ import type { BotFileService } from './bot-files.js';
 import type { TerminalService } from './terminals.js';
 import {
   ACP_BOT_ENGINES,
+  isMajarrasOwnSecret,
   ApprovalNotFoundError,
   draftBot,
   draftSkillFromInstructions,
@@ -28,7 +29,9 @@ import {
   type ClaudeImportReading,
   SecretStoreError,
   ThreadBusyError,
+  ThreadChoiceError,
   ThreadForkError,
+  PlanError,
   QueueError,
   ThreadNotFoundError,
   type MemoryFact,
@@ -72,6 +75,7 @@ import {
   type MeetingStore,
   TrophyError,
   type TrophyStore,
+  type EnginePicture,
   type UntrustedContext,
   draftSkillFromRecording,
   VoiceError,
@@ -120,12 +124,11 @@ import {
   type Bot,
   type ModelTeam,
   type TeamEstimate,
-  type TeamRole,
+  type TeamDraft,
   type TeamRun,
   type Room,
   type Routine,
   type Schedule,
-  type ScheduleEcho,
   type EngineDetectResult,
   type MemoryFactView,
   type PendingApproval,
@@ -144,7 +147,6 @@ import {
   type BrowserActProblem,
   type BrowserState,
   type PcState,
-  type GodModeState,
   type AskBarItem,
   type AskBarState,
   type PhoneSettings,
@@ -158,6 +160,7 @@ import {
   type BackgroundSettings,
   type BackgroundSettingsView,
   type HelperLimits,
+  type ThreadSummary,
 } from '@majarra/shared';
 import {
   BotRuleError,
@@ -165,6 +168,7 @@ import {
   CapReachedError,
   BusyError,
   CatalogueRuleError,
+  ChatRuleError,
   ConnectionRuleError,
   GmailClientRuleError,
   JobRuleError,
@@ -178,8 +182,20 @@ import {
   VoiceRuleError,
   type IpcHandlers,
 } from './ipc-router.js';
-import type { LocaleSettings } from './locale.js';
 import { machineHandlers, type MachinesForIpc } from './machines.js';
+import { boardHandlers } from './board-handlers.js';
+import type { BoardsForIpc } from './boards.js';
+import { chatHandlers } from './chat-handlers.js';
+import { godModeHandlers, type GodModeForIpc } from './god-handlers.js';
+import { modelHandlers, type ModelToolsForIpc } from './model-handlers.js';
+import type { ChatEssentials } from './chat-essentials.js';
+import { createStopAll, stopParts, type StopAll } from './kill-switch.js';
+import { orchestraHandlers } from './orchestra-handlers.js';
+import type { OrchestraForIpc } from './orchestra.js';
+import { sheetHandlers } from './sheet-handlers.js';
+import type { SheetService } from './sheets.js';
+import type { LibraryService } from './library.js';
+import type { PersonWords } from './research.js';
 import { auditCopyJson, auditCopyName, type AuditSaver } from './audit-export.js';
 import type { OnboardingSettings } from './onboarding.js';
 import type { AutoReviewSettings, YesRulesSettings } from './yes-rules.js';
@@ -200,6 +216,7 @@ import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
 import type { DevinAccountForIpc } from './devin-account.js';
 import { AccountNotFound, type AccountsForIpc } from './accounts.js';
+import { chatName, forStore } from './paste-gate.js';
 
 export {
   BotRuleError,
@@ -268,8 +285,6 @@ export interface HandlerContext {
    * lookups only. Without it, engine.installed answers no engines.
    */
   installedEngines?: () => readonly string[];
-  /** The saved UI language (D21). Without it, settings.* answer NOT_IMPLEMENTED. */
-  locale?: LocaleSettings;
   /** First-run onboarding state (P5-F2). Without it, settings.*Onboarding answer NOT_IMPLEMENTED. */
   onboarding?: OnboardingSettings;
   /** Which actions need a yes (P12-L1). Without it, settings.*YesRules answer NOT_IMPLEMENTED. */
@@ -309,22 +324,24 @@ export interface HandlerContext {
   /** Sign-ins the bots' browser keeps (P12-M1). Without it, botSessions.* answer NOT_IMPLEMENTED. */
   botSessions?: BotSessions;
   /**
-   * Pipelines (P12-H4): starts the steps' chats and runs them in the background. Throws
-   * NotFoundError for a bot that is gone. Without it, pipeline.start answers NOT_IMPLEMENTED.
-   */
-  pipelines?: { start: (input: { title: string; goal: string; botIds: readonly string[] }) => { threadIds: string[] } };
-  /**
-   * Model teams: saved teams of roles, estimates from the person's own runs, runs as a pipeline,
-   * packs. Core's ModelTeams fits it, run wrapped to start in the background. Without it, team.*
-   * answer NOT_IMPLEMENTED.
+   * Model teams: saved teams of roles, estimates from the person's own runs, packs. Core's
+   * ModelTeams fits it. Without it, team.* answer NOT_IMPLEMENTED.
    */
   teams?: TeamService;
+  /** A chat's team at work (orchestra.ts). Without it thread.setTeam, team.run, .check, .live, .continue and .keep answer NOT_IMPLEMENTED. */
+  orchestra?: OrchestraForIpc;
+  /** Chat essentials (chat-essentials.ts). Without it its channels answer NOT_IMPLEMENTED. */
+  chat?: ChatEssentials;
+  /** Whether an engine is connected on this PC, asked when the person picks one for a chat. Without it every engine is. */
+  engineReady?: (engine: string) => Promise<boolean>;
+  /** Everything the kill switch stops (kill-switch.ts). Without it run.stopAll stops the parts given here. */
+  stopAll?: StopAll;
   /**
    * Documents a bot delivered (P12-O3b), reviewed and edited before keeping; core DocumentTools fits
    * it. Edits change the file only and never reach the bot. Throws DocumentNotFoundError for an id it
    * no longer knows. Without it, documents.* answer NOT_IMPLEMENTED.
    */
-  documents?: Pick<DocumentTools, 'delivered' | 'words' | 'keep' | 'discard'>;
+  documents?: Pick<DocumentTools, 'words' | 'keep' | 'discard'>;
   /**
    * Files a bot remembers (P12-M1b): main's dialog picks them, only names cross IPC, and the files
    * are read again as outside text with the first message of each new chat with that bot. Throws
@@ -388,9 +405,23 @@ export interface HandlerContext {
     url?: (url: string) => Promise<AttachPickResponse>;
     /** Composer audit: what the person dropped or pasted on the box, as bytes. Without it attach.drop is NOT_IMPLEMENTED. */
     drop?: (entries: readonly AttachDropEntry[]) => Promise<AttachPickResponse>;
-    read: (ids: readonly string[]) => UntrustedContext;
+    /** `withPictures`: `pictures` goes along with the message, so its images are not said to be out of sight. */
+    read: (ids: readonly string[], withPictures?: boolean) => UntrustedContext;
+    /** The attached images, for a model that sees them. They are nowhere once `forget` is called. */
+    pictures: (ids: readonly string[]) => readonly EnginePicture[];
     forget: (ids: readonly string[]) => void;
   };
+  /** Boards (2026-12-24). Without them, board.* and viz.save answer NOT_IMPLEMENTED. */
+  boards?: BoardsForIpc;
+  /** Spreadsheets, and the library with its folders (2026-12-24). Without them their channels answer NOT_IMPLEMENTED. */
+  sheets?: SheetService;
+  library?: LibraryService;
+  /** What models can do beyond words (2026-12-24). Without it their channels answer NOT_IMPLEMENTED. */
+  modelTools?: ModelToolsForIpc;
+  /** Added to a message sent with research on. Without it such a message is refused. */
+  researchNote?: string;
+  /** What the person typed in each chat, for the links web research may open. */
+  personWords?: Pick<PersonWords, 'note'>;
   /**
    * P12-G1: what is coming that Majarra offers to take (core Foresight). Without it the offers
    * list is empty: offers need a connected calendar or mail, and they never act.
@@ -520,47 +551,43 @@ function redactSecretError(error: unknown): Error {
   return new Error(`Secret store failed: ${error instanceof SecretStoreError ? error.code : 'UNEXPECTED'}`);
 }
 
-/** What main's team.* handlers need; core ModelTeams fits it (run returns once the first step starts). */
+/** What main's team.* handlers need; core ModelTeams fits it. */
 export interface TeamService {
   list(): ModelTeam[];
-  save(input: { id?: string | undefined; name: string; botId: string; roles: readonly TeamRole[] }): ModelTeam;
+  save(input: TeamDraft): ModelTeam;
   delete(id: string): boolean;
-  estimate(roles: readonly TeamRole[]): TeamEstimate;
-  run(teamId: string, goal: string): { runId: string; threadIds: readonly string[] };
+  estimate(roles: TeamDraft['roles']): TeamEstimate;
   runs(teamId: string): TeamRun[];
   exportPack(teamId: string): string;
   importPack(text: string, botId: string): ModelTeam;
 }
 
-type TeamChannel = 'team.list' | 'team.save' | 'team.delete' | 'team.estimate' | 'team.run' | 'team.runs' | 'team.exportPack' | 'team.importPack';
+type TeamChannel = 'team.list' | 'team.save' | 'team.delete' | 'team.estimate' | 'team.runs' | 'team.exportPack' | 'team.importPack';
 
 /** A gone team or bot reads as NOT_FOUND; the other refusals carry their code only. */
+function teamError(error: unknown): unknown {
+  if (!(error instanceof ModelTeamError)) return error;
+  return error.code === 'NOT_FOUND' || error.code === 'BOT_GONE' ? new NotFoundError() : new TeamRuleError(error.code);
+}
+
 function teamCall<T>(call: () => T): T {
   try {
     return call();
   } catch (error) {
-    if (error instanceof ModelTeamError) {
-      if (error.code === 'NOT_FOUND' || error.code === 'BOT_GONE') throw new NotFoundError();
-      throw new TeamRuleError(error.code);
-    }
-    throw error;
+    throw teamError(error);
   }
 }
 
 export function teamHandlers(teams: TeamService | undefined, notYet: (channel: string) => () => Promise<never>): Pick<IpcHandlers, TeamChannel> {
   if (!teams) {
-    const channels: TeamChannel[] = ['team.list', 'team.save', 'team.delete', 'team.estimate', 'team.run', 'team.runs', 'team.exportPack', 'team.importPack'];
+    const channels: TeamChannel[] = ['team.list', 'team.save', 'team.delete', 'team.estimate', 'team.runs', 'team.exportPack', 'team.importPack'];
     return Object.fromEntries(channels.map((c) => [c, notYet(c)])) as unknown as Pick<IpcHandlers, TeamChannel>;
   }
   return {
     'team.list': async () => ({ teams: teams.list() }),
-    'team.save': async (input) => teamCall(() => teams.save(input)),
+    'team.save': async (input) => teamCall(() => teams.save(forStore(input))),
     'team.delete': async ({ id }) => ({ deleted: teams.delete(id) }),
     'team.estimate': async ({ roles }) => teams.estimate(roles),
-    'team.run': async ({ teamId, goal }) => {
-      const started = teamCall(() => teams.run(teamId, goal));
-      return { runId: started.runId, threadIds: [...started.threadIds] };
-    },
     'team.runs': async ({ teamId }) => ({ runs: teams.runs(teamId) }),
     'team.exportPack': async ({ teamId }) => ({ text: teamCall(() => teams.exportPack(teamId)) }),
     'team.importPack': async ({ text, botId }) => teamCall(() => teams.importPack(text, botId)),
@@ -593,7 +620,8 @@ function secretHandlers(
       return { deleted };
     },
     // Labels only, and only ones that match the pattern, so nothing else can pose as a label.
-    'secret.list': async () => ({ labels: secretCall(() => secrets.list()).filter((l) => isSecretLabel(l)) }),
+    // Majarra's own keys are not ones the person saved here: each is seen and removed in its own part of Settings.
+    'secret.list': async () => ({ labels: secretCall(() => secrets.list()).filter((l) => isSecretLabel(l) && !isMajarrasOwnSecret(l)) }),
     'secret.has': async ({ label }) => ({ exists: secretCall(() => secrets.has(label)) }),
   };
 }
@@ -862,7 +890,7 @@ function memoryHandlers(
       return { facts: memory.list(ref).flatMap((f) => safeMemoryFact(f)), pinned: { used: usage.used, max: usage.max } };
     },
     // P8-B1: what the person types is always read while it fits under the cap; then it is archived.
-    'memory.add': async (input) => ({ fact: one(memoryCall(() => memory.add({ ...input, pinned: 'if_room' }))) }),
+    'memory.add': async (input) => ({ fact: one(memoryCall(() => memory.add({ ...forStore(input), pinned: 'if_room' }))) }),
     'memory.update': async ({ id, text }) => ({ fact: one(memoryCall(() => memory.supersede(id, text))) }),
     'memory.pin': async ({ id, pinned }) => {
       try {
@@ -1009,11 +1037,12 @@ function botHandlers(
       return bot ? oneBot(bot) : null;
     },
     'bot.create': async (input) => {
-      const bot = oneBot(botCall(() => bots.create(input)));
+      const bot = oneBot(botCall(() => bots.create(forStore(input))));
       audit?.record({ kind: 'bot_change', botId: bot.id, summary: `created: ${bot.name}` });
       return bot;
     },
-    'bot.update': async ({ botId, ...patch }) => {
+    'bot.update': async ({ botId, ...asked }) => {
+      const patch = forStore(asked);
       const bot = botCall(() => bots.update(botId, patch));
       orchestrator?.forgetBot(botId);
       audit?.record({ kind: 'bot_change', botId, summary: `updated: ${bot.name} (${Object.keys(patch).sort().join(', ')})` });
@@ -1131,6 +1160,7 @@ function safeRoom(r: Room): Room[] {
     memberIds: [...r.memberIds],
     leadBotId: r.leadBotId,
     capDaily: r.capDaily,
+    pick: r.pick,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   });
@@ -1284,7 +1314,7 @@ function oneRoutine(r: Routine): Routine {
 }
 
 /** Store and scheduler refusals become IPC codes; ROUTINE_INVALID cannot pass the IPC schema, so it stays INTERNAL. */
-function routineCall<T>(fn: () => T): T {
+export function routineCall<T>(fn: () => T): T {
   try {
     return fn();
   } catch (error) {
@@ -1299,11 +1329,24 @@ function routineCall<T>(fn: () => T): T {
   }
 }
 
+/** What changing a chat's own engine, model or team can refuse. */
+function choiceError(error: unknown): unknown {
+  if (!(error instanceof ThreadChoiceError)) return error;
+  return error.code === 'CHAT_NOT_ALLOWED' ? new ChatRuleError(error.code) : new TeamRuleError('ENGINE_NOT_ALLOWED');
+}
+
+/** What a chat's team can refuse: the team itself, the chat, a bot that is gone, or the send. */
+function orchestraError(error: unknown): unknown {
+  if (error instanceof ModelTeamError) return teamError(error);
+  if (error instanceof BotStoreError && error.code === 'BOT_NOT_FOUND') return new NotFoundError();
+  return error instanceof ThreadChoiceError ? choiceError(error) : sendError(error);
+}
+
 /**
  * What thread.send's refusals become over IPC, shared with routine.runNow: busy, a bot at its
  * budget, a room or routine at its cap (only schema-checked figures cross), an empty room.
  */
-function sendError(error: unknown): unknown {
+export function sendError(error: unknown): unknown {
   if (error instanceof ThreadNotFoundError) return new NotFoundError();
   if (error instanceof ThreadBusyError) return new BusyError();
   if (error instanceof BotBudgetReachedError) {
@@ -1315,6 +1358,7 @@ function sendError(error: unknown): unknown {
     if (figures.success) return new CapReachedError(figures.data);
   }
   if (error instanceof RoomEmptyError) return new RoomRuleError('ROOM_EMPTY');
+  if (error instanceof PlanError) return new ChatRuleError(error.code);
   return error;
 }
 
@@ -1339,9 +1383,9 @@ function routineHandlers(
 > {
   const clock = ctx.scheduleClock ?? { now: () => new Date(), timeZone: systemTimeZone };
   /** The schedule, its echo and its next times from now, by the scheduler's own rules. */
-  const reading = (schedule: Schedule, echo: ScheduleEcho, now: number, timezone: string) => ({
+  const reading = (schedule: Schedule, echo: string, now: number, timezone: string) => ({
     schedule,
-    echo: { ar: echo.ar, en: echo.en },
+    echo,
     nextRuns: upcomingRuns(schedule, { now, timezone }, SCHEDULE_PREVIEW_RUNS).map((at) => new Date(at).toISOString()),
   });
   const parseSchedule: IpcHandlers['routine.parseSchedule'] = async ({ text, timezone, workWeek }) => {
@@ -1395,12 +1439,13 @@ function routineHandlers(
       return routine ? oneRoutine(routine) : null;
     },
     'routine.create': async (input) => {
-      const routine = oneRoutine(routineCall(() => routines.create(input)));
+      const routine = oneRoutine(routineCall(() => routines.create(forStore(input))));
       audit?.record({ kind: 'routine_change', ...target(routine), summary: `created: ${routine.name}` });
       rearm();
       return routine;
     },
-    'routine.update': async ({ routineId, ...patch }) => {
+    'routine.update': async ({ routineId, ...asked }) => {
+      const patch = forStore(asked);
       const routine = oneRoutine(routineCall(() => routines.update(routineId, patch)));
       audit?.record({
         kind: 'routine_change',
@@ -1452,6 +1497,8 @@ export function toJobView(job: Job): JobView | null {
       ...(i.waitSince !== null && i.status === 'open' && { waiting: true as const }),
       ...(i.parent !== null && { parent: i.parent }),
       ...(i.by !== null && { by: i.by }),
+      ...(i.after !== undefined && { after: [...i.after] }),
+      ...(i.parked !== undefined && { parked: { kind: i.parked.kind, text: i.parked.text.slice(0, 300) } }),
     })),
     spentUsd: job.spentUsd,
     spentEstimated: job.spentEstimated,
@@ -1480,6 +1527,7 @@ function oneJob(job: Job): JobView {
 /** Goal mode (P11-F1): start a job on a thread, read the thread's newest, answer it, stop it. */
 function jobHandlers(
   jobs: JobsForIpc | undefined,
+  inPlanMode: (threadId: string) => boolean,
   notYet: (channel: string) => () => Promise<never>,
 ): Pick<IpcHandlers, 'job.start' | 'job.get' | 'job.answer' | 'job.cancel'> {
   if (!jobs) {
@@ -1491,9 +1539,10 @@ function jobHandlers(
     };
   }
   return {
-    'job.start': async ({ threadId, goal, budgetUsd, persist }) => {
+    'job.start': async ({ threadId, goal, budgetUsd, persist, tries }) => {
       try {
-        return oneJob(jobs.start({ threadId, goal, budgetUsd: budgetUsd ?? null, ...(persist === true && { persist }) }));
+        if (inPlanMode(threadId)) throw new ChatRuleError('PLAN_MODE_ON');
+        return oneJob(jobs.start({ threadId, goal, budgetUsd: budgetUsd ?? null, ...(persist === true && { persist }), ...(tries !== undefined && { tries }) }));
       } catch (error) {
         if (error instanceof JobBusyError) throw new JobRuleError('JOB_OPEN');
         if (error instanceof ThreadNotFoundError) throw new NotFoundError();
@@ -1504,10 +1553,11 @@ function jobHandlers(
       const job = jobs.latestFor(threadId);
       return job ? toJobView(job) : null;
     },
-    'job.answer': async ({ jobId, text, budgetUsd, approve }) => ({
+    'job.answer': async ({ jobId, text, budgetUsd, approve, position }) => ({
       answered: jobs.answer(jobId, text, {
         ...(budgetUsd !== undefined && { budgetUsd }),
         ...(approve !== undefined && { approve }),
+        ...(position !== undefined && { position }),
       }),
     }),
     'job.cancel': async ({ jobId }) => ({ cancelled: jobs.cancel(jobId) }),
@@ -2214,7 +2264,7 @@ function forgettingBrowser(del: IpcHandlers['bot.delete'], browser: BrowserForIp
 /** The composer's main side: a chat's apps, the file viewer, a bot's sandboxed HTML visual. */
 export interface ComposerForIpc {
   chatTools: ChatToolsForIpc;
-  fileView: Pick<FileViewService, 'openAttachment' | 'openNamed' | 'pick' | 'save'>;
+  fileView: Pick<FileViewService, 'openAttachment' | 'openNamed' | 'openKept' | 'pick' | 'save'>;
   /** Keep a bot's HTML visual; answers its frame address. */
   frame: (html: string) => string;
 }
@@ -2240,6 +2290,7 @@ function composerHandlers(
     'fileView.open': async (request) => {
       if ('attachmentId' in request) return composer.fileView.openAttachment(request.attachmentId);
       if ('pick' in request) return composer.fileView.pick();
+      if ('libraryId' in request || 'root' in request) return composer.fileView.openKept(request);
       return composer.fileView.openNamed(request.threadId, request.path);
     },
     'fileView.save': async ({ token, text }) => composer.fileView.save(token, text),
@@ -2334,30 +2385,6 @@ function pcHandlers(
   };
 }
 
-/**
- * God mode for the window (2026-12-17): core's GodMode behind it. Only the person turns it on,
- * from the warning screen with the typed phrase (the request schema checks it too); nothing here
- * is on the MCP bridge. Turning on and off is written to the logbook by GodMode itself.
- */
-export interface GodModeForIpc {
-  state(): GodModeState;
-  /** Throws NotFoundError for a chat or bot that is not there. */
-  enable(input: IpcRequest<'godMode.enable'>): GodModeState;
-  stop(id?: string): GodModeState;
-}
-
-function godModeHandlers(
-  god: GodModeForIpc | undefined,
-  notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'godMode.get' | 'godMode.enable' | 'godMode.stop'> {
-  if (!god) return { 'godMode.get': notYet('godMode.get'), 'godMode.enable': notYet('godMode.enable'), 'godMode.stop': notYet('godMode.stop') };
-  return {
-    'godMode.get': async () => god.state(),
-    'godMode.enable': async (input) => god.enable(input),
-    'godMode.stop': async ({ id }) => god.stop(id),
-  };
-}
-
 const statusView = (s: CatalogueStatusForIpc) => ({ count: s.count, syncedAt: s.syncedAt, fullAt: s.fullAt });
 
 function catalogueHandlers(
@@ -2400,8 +2427,8 @@ function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
 
 /** Only the card fields cross to the renderer (P1-B9); an entry of the wrong shape is dropped. */
 function safePendingApprovals(raw: readonly PendingApproval[]): PendingApproval[] {
-  return raw.flatMap(({ approvalId, runId, toolCallId, tool, summary, risk }) => {
-    const parsed = pendingApprovalSchema.safeParse({ approvalId, runId, toolCallId, tool, summary, risk });
+  return raw.flatMap(({ approvalId, runId, toolCallId, tool, summary, risk, threadId, roleLabel }) => {
+    const parsed = pendingApprovalSchema.safeParse({ approvalId, runId, toolCallId, tool, summary, risk, threadId, roleLabel });
     return parsed.success ? [parsed.data] : [];
   });
 }
@@ -2443,13 +2470,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     return parsed.success ? parsed.data : { engines: [] };
   };
 
-  const localeSettings = ctx.locale;
-  const getLocale: IpcHandlers['settings.getLocale'] = localeSettings
-    ? async () => ({ locale: localeSettings.get() })
-    : notYet('settings.getLocale');
-  const setLocale: IpcHandlers['settings.setLocale'] = localeSettings
-    ? async ({ locale }) => ({ locale: localeSettings.set(locale) })
-    : notYet('settings.setLocale');
   const yesRulesSettings = ctx.yesRules;
   const getYesRules: IpcHandlers['settings.getYesRules'] = yesRulesSettings
     ? async () => yesRulesSettings.get()
@@ -2649,7 +2669,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       throw error;
     }
   };
-  const listDocuments: IpcHandlers['documents.list'] = docs ? async () => ({ documents: docs.delivered() }) : notYet('documents.list');
   const getDocument: IpcHandlers['documents.get'] = docs ? async ({ id }) => known(() => docs.words(id)) : notYet('documents.get');
   const keepDocument: IpcHandlers['documents.keep'] = docs ? async ({ id, words }) => known(() => docs.keep(id, words)) : notYet('documents.keep');
   const discardDocument: IpcHandlers['documents.discard'] = docs
@@ -2692,10 +2711,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     : notYet('recording.stop');
   const removeBotFile: IpcHandlers['botFiles.remove'] = files ? async ({ botId, id }) => botKnown(() => files.remove(botId, id)) : notYet('botFiles.remove');
-  const pipelinesCtx = ctx.pipelines;
-  const startPipeline: IpcHandlers['pipeline.start'] = pipelinesCtx
-    ? async ({ title, goal, botIds }) => pipelinesCtx.start({ title, goal, botIds })
-    : notYet('pipeline.start');
+  const orchestra = orchestraHandlers(notYet, { orchestra: ctx.orchestra, ipcError: orchestraError });
   const skillsCtx = ctx.skills;
   // A bot that is gone reads as one with no skills of its own; saving for it is refused.
   const liveBot = (botId: string | null): string | null => (botId !== null && skillsCtx?.botExists(botId) === true ? botId : null);
@@ -2876,35 +2892,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     : notYet('skills.importApply');
 
-  // Kill switch and Esc (P1-B7): with no orchestrator nothing runs, so there is nothing to stop.
-  // run.stopAll never throws to the renderer: a stop that failed still answers.
+  // Kill switch and Esc (P1-B7): never throws to the renderer; a stop that failed still answers.
   const orch = ctx.orchestrator;
-  const stopAll: IpcHandlers['run.stopAll'] = async () => {
-    try {
-      ctx.jobs?.cancelAll();
-    } catch {
-      // The runs below still stop.
-    }
-    try {
-      // P11-B10: the kill switch also ends every bot's control of the PC.
-      ctx.pc?.stop();
-    } catch {
-      // The runs below still stop.
-    }
-    // P7-B6: every terminal and what it started, answered within one second.
-    const endedTerminals = ctx.terminals?.killAll().catch(() => 0);
-    if (!orch) {
-      await endedTerminals;
-      return { stopped: 0 };
-    }
-    try {
-      return await orch.stopAll();
-    } catch {
-      return { stopped: 0 };
-    } finally {
-      await endedTerminals;
-    }
-  };
+  const stopEverything = ctx.stopAll ?? createStopAll(stopParts({ orchestrator: orch, jobs: ctx.jobs, pc: ctx.pc, terminals: ctx.terminals }), () => undefined);
+  const stopAll: IpcHandlers['run.stopAll'] = async () => stopEverything();
   const cancelRun: IpcHandlers['run.cancel'] = async ({ threadId }) => ({
     cancelled: orch ? orch.cancelThread(threadId) : false,
   });
@@ -2956,7 +2947,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
   const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);
   const routine = routineHandlers(ctx, notYet);
-  const job = jobHandlers(ctx.jobs, notYet);
+  const job = jobHandlers(ctx.jobs, (threadId) => ctx.orchestrator?.planOf(threadId).on === true, notYet);
   const helperLimits = helpersHandlers(ctx.helpers, notYet);
   const connection = connectionHandlers(ctx.connections, ctx.audit, notYet);
   const catalogue = catalogueHandlers(ctx.catalogue, notYet);
@@ -2977,7 +2968,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const composerIpc = composerHandlers(ctx.composer, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
   const machinesIpc = machineHandlers(ctx.machines, ctx.audit, notYet);
-  const godModeIpc = godModeHandlers(ctx.godMode, notYet);
+  const godModeIpc = godModeHandlers(ctx.godMode, ctx.allowRules, notYet);
   const askBar = askBarHandlers(ctx.askBar, notYet, ctx.attachments);
   const attachmentsOf = ctx.attachments;
   const attachPick: IpcHandlers['attach.pick'] = attachmentsOf ? async (request) => attachmentsOf.pick(request.folder ? { folder: true } : {}) : notYet('attach.pick');
@@ -3038,8 +3029,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'app.ping': ping,
       'engine.detect': detect,
       'engine.installed': installed,
-      'settings.getLocale': getLocale,
-      'settings.setLocale': setLocale,
       'settings.getYesRules': getYesRules,
       'settings.setYesRules': setYesRules,
       'settings.getAutoReview': getAutoReview,
@@ -3075,9 +3064,12 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'botSessions.list': listBotSessions,
       'botSessions.signOut': signOutBotSession,
       'botSessions.signOutAll': signOutAllBotSessions,
-      'pipeline.start': startPipeline,
       ...teamHandlers(ctx.teams, notYet),
-      'documents.list': listDocuments,
+      ...orchestra,
+      ...boardHandlers(notYet, ctx.boards),
+      ...sheetHandlers(notYet, ctx),
+      ...chatHandlers(notYet, { chat: ctx.chat, sendError }),
+      ...modelHandlers(notYet, ctx.modelTools),
       'documents.get': getDocument,
       'documents.keep': keepDocument,
       'documents.discard': discardDocument,
@@ -3130,6 +3122,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'thread.queue.add': async ({ threadId, text }) => {
           try {
             const { queued, runId } = queueOf.queueMessage(threadId, text);
+            ctx.personWords?.note(threadId, text);
             return { queued, runId, problem: null };
           } catch (error) {
             if (error instanceof QueueError && error.code === 'QUEUE_FULL') return { queued: queueOf.queuedMessages(threadId), runId: null, problem: 'full' as const };
@@ -3154,6 +3147,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         // P7-B1 steering: a note the live run reads at its next step; never an approval's answer.
         'thread.queue.steer': async ({ threadId, text }) => {
           try {
+            ctx.personWords?.note(threadId, text);
             return await queueOf.steer(threadId, text);
           } catch (error) {
             if (error instanceof QueueError && error.code === 'THREAD_NOT_FOUND') throw new NotFoundError();
@@ -3209,9 +3203,9 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     : notYet('engine.prewarm');
   const listPending: IpcHandlers['approval.listPending'] = orchestrator
-    ? async ({ threadId }) => {
+    ? async ({ threadId, family }) => {
         try {
-          return { approvals: safePendingApprovals(orchestrator.pendingApprovals(threadId)) };
+          return { approvals: safePendingApprovals(orchestrator.pendingApprovals(threadId, { family: family === true })) };
         } catch (error) {
           if (error instanceof ThreadNotFoundError) throw new NotFoundError();
           throw error;
@@ -3260,8 +3254,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'app.ping': ping,
     'engine.detect': detect,
     'engine.installed': installed,
-    'settings.getLocale': getLocale,
-    'settings.setLocale': setLocale,
     'settings.getYesRules': getYesRules,
     'settings.setYesRules': setYesRules,
     'settings.getAutoReview': getAutoReview,
@@ -3293,9 +3285,12 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'botSessions.list': listBotSessions,
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,
-    'pipeline.start': startPipeline,
     ...teamHandlers(ctx.teams, notYet),
-    'documents.list': listDocuments,
+    ...orchestra,
+    ...boardHandlers(notYet, ctx.boards),
+    ...sheetHandlers(notYet, ctx),
+    ...chatHandlers(notYet, { chat: ctx.chat, sendError }),
+    ...modelHandlers(notYet, ctx.modelTools),
     'documents.get': getDocument,
     'documents.keep': keepDocument,
     'documents.discard': discardDocument,
@@ -3305,20 +3300,26 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'botFiles.remove': removeBotFile,
     'recording.start': startRecording,
     'recording.stop': stopRecording,
-    'thread.list': async () => threads.list(),
-    'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
+    'thread.list': async ({ archived }) => threads.list({ archived: archived === true }),
+    'thread.create': async ({ title, words, botId, roomId, mode, model }) => roomCall(() => threads.create({ title: chatName(title, words), botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
-    'thread.get': async ({ threadId, limit, before }) =>
-      threads.get(threadId, limit === undefined ? undefined : { limit, before }),
-    'tool.get': async ({ toolRunId }) => threads.toolDetail(toolRunId),
-    // P8-F2 `/model`: only a plain chat; a bot's chat keeps its bot's model, a room its members'.
-    'thread.setModel': async ({ threadId, model }) => {
-      let summary: ReturnType<ThreadStore['setModel']>;
+    'thread.get': async ({ threadId, limit, before, around }) => {
       try {
-        summary = threads.setModel(threadId, model);
+        return threads.get(threadId, limit === undefined ? undefined : { limit, before, around });
       } catch (error) {
-        if (error instanceof RoomStoreError) throw new NotFoundError();
+        if (error instanceof ThreadNotFoundError) throw new NotFoundError();
         throw error;
+      }
+    },
+    'tool.get': async ({ toolRunId }) => threads.toolDetail(toolRunId),
+    // `/model` and the model picker: any chat but a room's, a role's or a helper's.
+    'thread.setModel': async ({ threadId, model, engine, effort }) => {
+      if (engine != null && ctx.engineReady && !(await ctx.engineReady(engine))) throw new ChatRuleError('ENGINE_NOT_CONNECTED');
+      let summary: ThreadSummary | null;
+      try {
+        summary = threads.setChoice(threadId, { model, ...(engine !== undefined && { engine }), ...(effort !== undefined && { effort }) });
+      } catch (error) {
+        throw choiceError(error);
       }
       if (!summary) throw new NotFoundError();
       // P3-Q1: drop the kept run config, so the next turn runs (and is counted) on the new model.
@@ -3339,13 +3340,16 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       orchestrator?.forgetThread(threadId);
       return summary;
     },
-    'thread.send': async ({ threadId, text, attachments }) => {
+    'thread.send': async ({ threadId, text, attachments, research }) => {
+      if (research && (!orchestrator || ctx.researchNote === undefined)) throw new NotImplementedError('thread.send');
       // P12-O3: attached files go as outside text, so the chat is untrusted from this message on.
       let context: UntrustedContext | undefined;
+      let pictures: readonly EnginePicture[] = [];
       if (attachments) {
         if (!ctx.attachments || !orchestrator) throw new NotImplementedError('thread.send');
         try {
-          context = ctx.attachments.read(attachments);
+          context = ctx.attachments.read(attachments, true);
+          pictures = ctx.attachments.pictures(attachments);
         } catch (error) {
           if (error instanceof AttachmentNotFoundError) throw new NotFoundError();
           throw error;
@@ -3356,7 +3360,15 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       try {
         // The reply streams on run.event; the response stays the stored user message.
         if (!orchestrator) return threads.send({ threadId, text });
-        const { message } = orchestrator.send({ threadId, text, ...(context && { context }) });
+        ctx.personWords?.note(threadId, text);
+        const { message } = orchestrator.send({
+          threadId,
+          text,
+          presence: 'here',
+          ...(context && { context }),
+          ...(pictures.length > 0 && { pictures }),
+          ...(research && { note: ctx.researchNote }),
+        });
         // Sent: the files are forgotten. A refused message keeps them for the next try.
         if (attachments) ctx.attachments?.forget(attachments);
         return message;
@@ -3366,11 +3378,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     },
     // P7-B1 "edit from here": a new chat with the messages before the person's message, then the
-    // new words sent there. A message that can't be forked (a reply, a room, a gone bot) is NOT_FOUND.
+    // new words sent there. Without words: a copy up to and with that message, a reply too, and
+    // nothing is sent. A message that can't be forked (a room, a gone bot) is NOT_FOUND.
     'thread.fork': async ({ threadId, messageId, text }) => {
       if (!orchestrator) throw new NotImplementedError('thread.fork');
       try {
-        const { thread, message } = orchestrator.fork({ threadId, messageId, text });
+        const { thread, message } = text === undefined ? orchestrator.fork({ threadId, messageId }) : orchestrator.fork({ threadId, messageId, text });
+        if (text !== undefined) ctx.personWords?.note(thread.id, text);
         return { thread, message };
       } catch (error) {
         if (error instanceof ThreadForkError) throw new NotFoundError();

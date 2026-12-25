@@ -7,6 +7,7 @@ import { AcpEngine, type AcpSessionStore, type AcpStoredSession } from '../../sr
 import { acpFingerprint } from '../../src/engines/acp/acp-mapper.js';
 import type { AcpLogEntry } from '../../src/engines/acp/json-rpc.js';
 import { CANCEL_DEADLINE_MS, type EngineTimingMark } from '../../src/engines/types.js';
+import type { EngineLauncher } from '../../src/machines/machine-engines.js';
 import { collect, expectWellFormed } from '../contract/engine-contract.js';
 import { closeFakeAcpEngines, fakeAcpEngine, readAgentLog } from './fake-acp.js';
 
@@ -197,6 +198,18 @@ describe('AcpEngine: sessions', () => {
     expect(sentTo('session/load')[0]?.['params']).toMatchObject({ sessionId: one.sessionId });
   });
 
+  it('works in the folder of the turn, with a session for each folder, except on another machine', async () => {
+    const env = { FAKE_ACP_LOG: log };
+    const engine = fakeAcpEngine({ env, cwd: dir });
+    const copy = join(dir, 'copy');
+    for (const cwd of [undefined, dir, copy]) await collect(engine, 'plain', { threadId: 'W', ...(cwd !== undefined && { request: { cwd } }) });
+    expect(await engine.prewarm?.({ threadId: 'W', cwd: copy })).toBe(true);
+    expect(sentTo('session/new').map((m) => (m['params'] as { cwd: string }).cwd)).toEqual([dir, copy]);
+    const launcher: EngineLauncher = { machineId: 'm', launch: (command, args) => ({ command, args }), cwd: () => '/there' };
+    await collect(fakeAcpEngine({ env, launcher }), 'plain', { threadId: 'M', request: { cwd: copy } });
+    expect(sentTo('session/new').at(-1)?.['params']).toMatchObject({ cwd: '/there' });
+  });
+
   it('falls back to session/new with recovery when session/load fails', async () => {
     const store = new Map<string, AcpStoredSession>([['R', { sessionId: 'sess-gone', fingerprint: acpFingerprint(undefined) }]]);
     const sessionStore = storeOf(store);
@@ -282,6 +295,24 @@ describe('AcpEngine: streaming', () => {
     const events = await collect(fakeAcpEngine(), 'thought');
     expectWellFormed(events);
     expect(text(events)).toBe('Visible answer.');
+  });
+
+  it('a step that asks with more than it first said is judged by what it asks for', async () => {
+    const results: [string, string][] = [];
+    const engine = fakeAcpEngine();
+    const events: EngineEvent[] = [];
+    for await (const e of engine.start({ runId: 'gr', threadId: 'gr', prompt: 'grown_permission', onToolResult: (id, s) => results.push([id, s]) }, new AbortController().signal)) {
+      events.push(e);
+      if (e.type === 'approval_request') await engine.send('gr', { type: 'approval_decision', approvalId: e.approvalId, decision: 'approve' });
+    }
+    expectWellFormed(events);
+    const calls = events.filter((e) => e.type === 'tool_call');
+    expect(calls.map((c) => c.input)).toEqual([{ path: '/work/a.txt' }, { path: '/work/a.txt', locations: ['/work/other.txt'] }]);
+    const asked = events.find((e) => e.type === 'approval_request');
+    expect(calls[0]?.toolCallId).toBe('call-grown');
+    expect(asked?.toolCallId).toBe(calls[1]?.toolCallId);
+    expect(asked?.toolCallId).not.toBe('call-grown');
+    expect(results).toEqual(calls.map((c) => [c.toolCallId, 'done']));
   });
 
   it('maps tool_call to one tool_call event and reports its completion through onToolResult', async () => {

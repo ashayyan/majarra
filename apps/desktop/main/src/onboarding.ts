@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { onboardingStateSchema, type OnboardingState } from '@majarra/shared';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 export interface OnboardingSettings {
   get(): OnboardingState;
@@ -12,7 +12,7 @@ const FRESH: OnboardingState = Object.freeze({ done: false, step: 'meet' });
 const SETTINGS_KEY = 'onboarding';
 
 /**
- * First-run onboarding state (P5-F2) in `dataDir/settings.json`, next to the UI language. Read
+ * First-run onboarding state (P5-F2) in `dataDir/settings.json`. Read
  * once when opened. No saved state (a new profile, or one whose file is missing or broken) starts
  * at step 1, not done; once finished or skipped it stays done until the palette reopens it.
  */

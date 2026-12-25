@@ -16,8 +16,8 @@ describe('createThreadUpdatedSender', () => {
   it('sends a valid update on thread.updated to every live window', () => {
     const a = target();
     const gone = target(true);
-    createThreadUpdatedSender(() => [a, gone])({ threadId: THREAD_ID, title: 'خطة الإطلاق' });
-    expect(a.send.mock.calls).toEqual([[THREAD_UPDATED_CHANNEL, { threadId: THREAD_ID, title: 'خطة الإطلاق' }]]);
+    createThreadUpdatedSender(() => [a, gone])({ threadId: THREAD_ID, title: 'Launch plan' });
+    expect(a.send.mock.calls).toEqual([[THREAD_UPDATED_CHANNEL, { threadId: THREAD_ID, title: 'Launch plan' }]]);
     expect(gone.send).not.toHaveBeenCalled();
   });
 

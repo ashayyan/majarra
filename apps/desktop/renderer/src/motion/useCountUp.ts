@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useReducedMotion } from '../sprites';
+import { useReducedMotion } from './reducedMotion';
 
 /** How long a number takes to roll to its new value. */
 export const COUNT_UP_MS = 450;

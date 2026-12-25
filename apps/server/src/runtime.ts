@@ -23,9 +23,10 @@ import {
   createApiBotEngine,
   createRedactor,
   isProviderKey,
-  openDatabase,
+  openMigrated,
   providerPreset,
-  runMigrations,
+  withoutPastedSecrets,
+  type Paused,
   type SecretCipher,
 } from '@majarra/core';
 import {
@@ -58,6 +59,8 @@ const SERVER_CLAUDE_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep'];
 
 export interface ServerRuntime {
   readonly db: DatabaseSync;
+  /** What was paused because the data was put back from a copy; null on an ordinary start. */
+  readonly paused: Paused | null;
   status(version: string): OwnServerStatus;
   putKey(engine: OwnServerEngine, key: string): Promise<'ok' | 'KEY_SHAPE' | 'NO_KEY_NEEDED'>;
   deleteKey(engine: OwnServerEngine): boolean;
@@ -93,6 +96,8 @@ export interface ServerRuntimeOptions {
    * (tests); with it they start the CLI the person installed and signed in to on this server.
    */
   readonly cliWorkDir?: string;
+  /** Free bytes in a folder, for the copy kept before an update; tests pass their own. */
+  readonly free?: (dir: string) => number;
   /** Tests pass their own CLI engines. */
   readonly cliEngines?: Readonly<Record<string, EngineAdapter>>;
 }
@@ -126,14 +131,9 @@ interface RunRow {
   ended_at: string | null;
 }
 
+/** Opens the server's data, after keeping a copy of it when it has to be updated (see core's `openMigrated`). */
 export async function openServerRuntime(options: ServerRuntimeOptions): Promise<ServerRuntime> {
-  const db = openDatabase(options.dbFile);
-  try {
-    runMigrations(db);
-  } catch (error) {
-    db.close();
-    throw error;
-  }
+  const { db, paused } = openMigrated(options.dbFile, options.free ? { free: options.free } : {});
   const now = options.now ?? (() => new Date());
   const secrets = new SecretStore({ db, cipher: options.cipher, now });
   await secrets.open();
@@ -220,6 +220,7 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
 
   return {
     db,
+    paused,
     bots: () => bots.list().map((b) => ({ id: b.id, name: b.name, engine: b.engine })),
     // Only chats with a bot: a routine's chats are listed too, so the phone sees what ran.
     chats: () => threads.list().filter((t) => t.botId !== undefined && t.roomId === undefined).slice(0, PHONE_CHATS_MAX).map(toSummary),
@@ -240,9 +241,7 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
     startChat: (botId, text) => {
       const bot = bots.get(botId);
       if (bot === null) return null;
-      const thread = threads.create({ title: text.trim().slice(0, 60), botId: bot.id });
-      const run = orchestrator.send({ threadId: thread.id, text });
-      return { chatId: thread.id, runId: run.runId };
+      return threads.createFor({ title: withoutPastedSecrets(text).trim().slice(0, 60), botId: bot.id }, (chatId) => ({ chatId, runId: orchestrator.send({ threadId: chatId, text }).runId }));
     },
     sendChat: (chatId, text) => {
       const thread = threads.get(chatId, { limit: 1 });

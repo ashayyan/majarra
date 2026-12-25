@@ -3,8 +3,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { CommandPalette, type PaletteCommand } from '../src/palette/CommandPalette';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { SHORTCUTS, threadShortcut } from '../src/keymap/keymap';
+import en from '../src/i18n/en.json';
 
 function makeCommands(run = vi.fn()): PaletteCommand[] {
   return [
@@ -13,7 +13,7 @@ function makeCommands(run = vi.fn()): PaletteCommand[] {
       group: 'actions',
       icon: 'new',
       label: 'New chat',
-      alt: ['محادثة جديدة'],
+      alt: ['Start a chat'],
       shortcut: SHORTCUTS.newChat,
       run: () => run('new'),
     },
@@ -23,7 +23,7 @@ function makeCommands(run = vi.fn()): PaletteCommand[] {
       icon: 'stop',
       tone: 'ember',
       label: 'Stop all bots',
-      alt: ['أوقف كل البوتات'],
+      alt: ['Stop all bots'],
       shortcut: SHORTCUTS.stopAll,
       run: () => run('stop'),
     },
@@ -31,7 +31,7 @@ function makeCommands(run = vi.fn()): PaletteCommand[] {
       id: 't1',
       group: 'threads',
       icon: 'thread',
-      label: 'مراجعة تصميم Suhail',
+      label: 'Review the Suhail design',
       alt: [],
       shortcut: threadShortcut(0),
       run: () => run('t1'),
@@ -49,21 +49,21 @@ function makeCommands(run = vi.fn()): PaletteCommand[] {
 }
 
 /** An opener button and the palette, the way the shell mounts it: only while open. */
-function Harness({ commands, locale = 'en' }: { commands: PaletteCommand[]; locale?: Locale }) {
+function Harness({ commands }: { commands: PaletteCommand[]; }) {
   const [open, setOpen] = useState(false);
   return (
-    <I18nProvider locale={locale}>
+    <>
       <button type="button" onClick={() => setOpen(true)}>
         opener
       </button>
       {open && <CommandPalette commands={commands} onClose={() => setOpen(false)} />}
-    </I18nProvider>
+    </>
   );
 }
 
-async function openPalette(commands = makeCommands(), locale: Locale = 'en') {
+async function openPalette(commands = makeCommands()) {
   const user = userEvent.setup();
-  render(<Harness commands={commands} locale={locale} />);
+  render(<Harness commands={commands} />);
   const opener = screen.getByRole('button', { name: 'opener' });
   await user.click(opener);
   return { user, opener };
@@ -91,15 +91,17 @@ describe('command palette: dialog and combobox roles', () => {
     expect(combo()).toHaveAttribute('aria-controls', listbox.id);
     expect(combo()).toHaveAttribute('aria-autocomplete', 'list');
     expect(combo()).toHaveAccessibleName('Commands');
+    // On the field itself: a name taken from hidden text alone counts as none for some checkers.
+    expect(combo()).toHaveAttribute('aria-label', 'Commands');
     expect(activeOption()).toHaveTextContent('New chat');
     expect(activeOption()).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('groups actions and conversations, each group named', async () => {
+  it('groups actions and chats, each group named', async () => {
     await openPalette();
     const listbox = screen.getByRole('listbox');
     const actions = within(listbox).getByRole('group', { name: 'Actions' });
-    const threads = within(listbox).getByRole('group', { name: 'Conversations' });
+    const threads = within(listbox).getByRole('group', { name: en.threadsNav });
     expect(within(actions).getAllByRole('option')).toHaveLength(2);
     expect(within(threads).getAllByRole('option')).toHaveLength(2);
   });
@@ -110,7 +112,6 @@ describe('command palette: dialog and combobox roles', () => {
     expect(stop).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+Period');
     const caps = Array.from(stop.querySelectorAll('kbd')).map((k) => k.textContent);
     expect(caps).toEqual(['Ctrl', 'Shift', '.']);
-    expect(stop.querySelector('.keys')).toHaveAttribute('dir', 'ltr');
     expect(screen.getByRole('option', { name: /Fix CI/ })).toHaveAttribute('aria-keyshortcuts', 'Control+2');
   });
 
@@ -121,14 +122,8 @@ describe('command palette: dialog and combobox roles', () => {
 
   it('lets thread titles keep their own direction', async () => {
     await openPalette();
-    const t1 = screen.getByRole('option', { name: /مراجعة تصميم/ });
-    expect(t1.querySelector('bdi')).toHaveTextContent('مراجعة تصميم Suhail');
-  });
-
-  it('speaks Arabic in the Arabic UI', async () => {
-    await openPalette(makeCommands(), 'ar');
-    expect(screen.getByRole('dialog', { name: 'الأوامر' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'المحادثات' })).toBeInTheDocument();
+    const t1 = screen.getByRole('option', { name: /Review the Suhail/ });
+    expect(t1.querySelector('bdi')).toHaveTextContent('Review the Suhail design');
   });
 });
 
@@ -162,12 +157,6 @@ describe('command palette: keyboard flow', () => {
     expect(activeOption()).toHaveTextContent('Fix CI on Windows runner');
     await user.keyboard('{Enter}');
     expect(run).toHaveBeenCalledWith('t2');
-  });
-
-  it('filters Arabic labels in the English UI by their Arabic name', async () => {
-    const { user } = await openPalette();
-    await user.type(combo(), 'اوقف');
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('Stop all bots')]);
   });
 
   it('hides a group with no matches and says when nothing matches, with the count announced', async () => {

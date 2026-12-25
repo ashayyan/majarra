@@ -1,7 +1,7 @@
-import { readFile, stat } from 'node:fs/promises';
-import path from 'node:path';
-import { DOCUMENT_BYTES_MAX, documentFormatOf, type Evidence } from '@majarra/shared';
+import { DOCUMENT_BYTES_MAX, documentFormatOf, type DocumentFormat, type Evidence } from '@majarra/shared';
+import { sizeWords } from '../attachments/attachment-store.js';
 import { documentHolds, inspectDocument } from '../documents/inspect.js';
+import { placeHere, type EvidencePlace } from './evidence-place.js';
 import { fetchPublicPage, foldText, pageText, SiteCheckError, type SitePage } from './site-check.js';
 
 /** What a check found. `detail` is short English for the next prompt and the job view. */
@@ -27,6 +27,8 @@ export interface CheckApproval {
   readonly check: string;
   /** What would run, shown to the person as is. */
   readonly runs: string;
+  /** The same as one command, for God mode's judge. */
+  readonly command: string;
 }
 
 /** What the runner tells a check: which approval keys the person said yes to for this job. */
@@ -72,7 +74,27 @@ export interface EvidenceCheckerOptions {
   readonly mailTimeoutMs?: number;
   /** P12-D1: queue checks; without it a queue step cannot be checked. */
   readonly queues?: QueueWatch;
+  /**
+   * Where the chat of the step works (createEvidencePlaces). Without it, or for a check that names
+   * no chat, the files are read in `workspaceDirs`.
+   */
+  readonly placeFor?: (threadId: string) => EvidencePlace;
 }
+
+/** A document as evidence: what a bot can write for a person to open. */
+const evidenceFormat = (file: string): DocumentFormat | 'xlsx' | 'xlsm' | null => {
+  const sheet = /\.(xlsx|xlsm)$/i.exec(file)?.[1]?.toLowerCase();
+  return sheet === 'xlsx' || sheet === 'xlsm' ? sheet : documentFormatOf(file);
+};
+
+/** "a docx file", "an Excel file": what the document of a step has to be. */
+export function documentWords(file: string): string {
+  const format = evidenceFormat(file);
+  return format === 'xlsx' || format === 'xlsm' ? 'an Excel file' : `a ${format ?? 'document'} file`;
+}
+
+/** A page of the computer itself: another computer's own can only be opened there. */
+const OWN_HOST = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])$/i;
 
 const DETAIL_MAX = 200;
 const short = (s: string): string => (s.length <= DETAIL_MAX ? s : `${s.slice(0, DETAIL_MAX - 1)}…`);
@@ -105,15 +127,16 @@ export class EvidenceChecker {
     return [...(this.#options.queues?.names() ?? [])].sort();
   }
 
-  async check(evidence: Evidence, options: { readonly signal?: AbortSignal; readonly context?: CheckContext } = {}): Promise<EvidenceResult> {
+  async check(evidence: Evidence, options: { readonly signal?: AbortSignal; readonly context?: CheckContext; readonly threadId?: string } = {}): Promise<EvidenceResult> {
     try {
-      if (evidence.kind === 'file') return await this.#file(evidence.path);
-      if (evidence.kind === 'url') return await this.#url(evidence.url);
+      const place = (options.threadId === undefined ? undefined : this.#options.placeFor?.(options.threadId)) ?? placeHere(this.#options.workspaceDirs);
+      if (evidence.kind === 'file') return await this.#file(place, evidence.path, options.signal);
+      if (evidence.kind === 'url') return await this.#url(place, evidence.url, options.signal);
       if (evidence.kind === 'site') return await this.#site(evidence.url, evidence.contains, options.signal);
       if (evidence.kind === 'mail') return await this.#mail(evidence, options.context?.since, options.signal);
       if (evidence.kind === 'queue') return this.#queue(evidence.queue, options.context?.since);
-      if (evidence.kind === 'document') return await this.#document(evidence.path, evidence.contains);
-      const named = this.#options.checks?.[evidence.name];
+      if (evidence.kind === 'document') return await this.#document(place, evidence.path, evidence.contains, options.signal);
+      const named = place.checks[evidence.name] ?? this.#options.checks?.[evidence.name];
       if (!named) return { ok: false, detail: `no check named "${evidence.name}" is set up` };
       const result = await named(options.signal, options.context);
       return { ok: result.ok, detail: short(result.detail), ...(result.approval && { approval: result.approval }) };
@@ -122,43 +145,27 @@ export class EvidenceChecker {
     }
   }
 
-  /** A path in the workspace, or the words for why not. */
-  #inWorkspace(file: string): { full: string } | { detail: string } {
-    const [base] = this.#options.workspaceDirs;
-    if (base === undefined) return { detail: 'no workspace folder to look in' };
-    const full = path.resolve(base, file);
-    const inside = this.#options.workspaceDirs.some((dir) => {
-      const rel = path.relative(path.resolve(dir), full);
-      return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-    });
-    return inside ? { full } : { detail: `${file} is outside the workspace` };
-  }
-
-  /** P12-O1: a Word, PowerPoint or PDF file that opens as one, holding `contains` when given. */
-  async #document(file: string, contains: string | undefined): Promise<EvidenceResult> {
-    const where = this.#inWorkspace(file);
-    if ('detail' in where) return { ok: false, detail: where.detail };
-    const format = documentFormatOf(file);
-    if (format === null) return { ok: false, detail: `${file} is not a .docx, .pptx or .pdf file` };
-    const info = await stat(where.full).catch(() => null);
-    if (!info) return { ok: false, detail: `${file} does not exist` };
-    if (!info.isFile() || info.size === 0) return { ok: false, detail: `${file} is empty or not a file` };
-    if (info.size > DOCUMENT_BYTES_MAX) return { ok: false, detail: `${file} is too large to check` };
-    const check = inspectDocument(await readFile(where.full), format);
+  /** P12-O1: a Word, PowerPoint, PDF or Excel file that opens as one, holding `contains` when given. */
+  async #document(place: EvidencePlace, file: string, contains: string | undefined, signal: AbortSignal | undefined): Promise<EvidenceResult> {
+    const format = evidenceFormat(file);
+    if (format === null) return { ok: false, detail: `${file} is not a .docx, .pptx, .pdf, .xlsx or .xlsm file` };
+    const found = await place.size(file, signal);
+    if ('detail' in found) return { ok: false, detail: found.detail };
+    if (found.bytes === 0) return { ok: false, detail: `${file} is empty` };
+    if (found.bytes > DOCUMENT_BYTES_MAX) return { ok: false, detail: `${file} is too large to check` };
+    const bytes = await place.read(file, signal);
+    if (bytes === null) return { ok: false, detail: `${file} could not be read` };
+    const check = inspectDocument(bytes, format);
     if (!check.ok) return { ok: false, detail: short(`${file} does not open: ${check.detail}`) };
     if (contains !== undefined && !documentHolds(check.text, contains)) return { ok: false, detail: short(`${file} opens but does not say "${contains}"`) };
-    return { ok: true, detail: short(`${file} opens as a ${format} file${contains !== undefined ? ` and says "${contains}"` : ''}`) };
+    return { ok: true, detail: short(`${file} opens as ${documentWords(file)}${contains !== undefined ? ` and says "${contains}"` : ''}`) };
   }
 
-  async #file(file: string): Promise<EvidenceResult> {
-    const where = this.#inWorkspace(file);
-    if ('detail' in where) return { ok: false, detail: where.detail };
-    const full = where.full;
-    const info = await stat(full).catch(() => null);
-    if (!info) return { ok: false, detail: `${file} does not exist` };
-    if (!info.isFile()) return { ok: false, detail: `${file} is not a file` };
-    if (info.size === 0) return { ok: false, detail: `${file} is empty` };
-    return { ok: true, detail: `${file} exists (${info.size} bytes)` };
+  async #file(place: EvidencePlace, file: string, signal: AbortSignal | undefined): Promise<EvidenceResult> {
+    const found = await place.size(file, signal);
+    if ('detail' in found) return { ok: false, detail: found.detail };
+    if (found.bytes === 0) return { ok: false, detail: `${file} is empty` };
+    return { ok: true, detail: `${file} exists (${found.bytes === 1 ? '1 byte' : found.bytes < 1024 ? `${found.bytes} bytes` : sizeWords(found.bytes)})` };
   }
 
   async #mail(
@@ -207,16 +214,19 @@ export class EvidenceChecker {
     return { ok: true, detail: short(`${url} answered 200${contains !== undefined ? ` and shows "${contains}"` : ''}`) };
   }
 
-  async #url(url: string): Promise<EvidenceResult> {
+  async #url(place: EvidencePlace, url: string, signal: AbortSignal | undefined): Promise<EvidenceResult> {
+    const answered = (status: number): EvidenceResult => ({ ok: status >= 200 && status < 400, detail: `${url} answered ${status}` });
+    if (place.ownPage && OWN_HOST.test(new URL(url).hostname)) {
+      const status = await place.ownPage(url, signal);
+      return status === null ? { ok: false, detail: `${url} did not load` } : answered(status);
+    }
     const fetcher = this.#options.fetch;
     if (!fetcher) return { ok: false, detail: 'pages cannot be checked here' };
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.#options.urlTimeoutMs ?? 10_000);
     try {
       const res = await fetcher(url, { method: 'GET', signal: controller.signal, redirect: 'follow' });
-      return res.status >= 200 && res.status < 400
-        ? { ok: true, detail: `${url} answered ${res.status}` }
-        : { ok: false, detail: `${url} answered ${res.status}` };
+      return answered(res.status);
     } catch {
       return { ok: false, detail: `${url} did not load` };
     } finally {

@@ -7,7 +7,8 @@ import {
   type EngineEventBody,
   type EngineInput,
 } from '@majarra/shared';
-import { EngineInputError, type EngineAdapter, type EngineRunRequest, type EngineTimingMark, type HistoryTurn } from './types.js';
+import { LiveThreads, threadsOf } from './live-threads.js';
+import { EngineInputError, type EngineAdapter, type EngineContextReading, type EngineRunRequest, type EngineTimingMark, type HistoryTurn } from './types.js';
 
 type ApprovalBody = Extract<EngineEventBody, { type: 'approval_request' }>;
 
@@ -18,6 +19,10 @@ export type FakeStep =
   | { readonly kind: 'tool_result'; readonly toolCallId: string; readonly status: 'done' | 'error' }
   /** A process milestone (P1.5-B5); reported through `onTiming`, never as an event. */
   | { readonly kind: 'timing'; readonly mark: EngineTimingMark }
+  /** How full the context is; reported through `onContext`, never as an event. */
+  | { readonly kind: 'context'; readonly reading: EngineContextReading }
+  /** A piece of a running command's output; reported through `onToolOutput`, never as an event. */
+  | { readonly kind: 'output'; readonly toolCallId: string; readonly chunk: string }
   /** P3-Q1: one text_delta saying what this thread's session remembers (fakeRecallText). */
   | { readonly kind: 'recall' }
   /**
@@ -50,14 +55,14 @@ const done = emit({ type: 'result', status: 'completed' });
  * and the first of the person's. A session that lost the thread (or never got it) says fewer.
  */
 export function fakeRecallText(seen: readonly HistoryTurn[]): string {
-  if (seen.length === 0) return 'سياقي: لا رسائل سابقة.';
+  if (seen.length === 0) return 'My context: no earlier messages.';
   const first = seen.find((t) => t.role === 'user')?.text ?? '';
-  return `سياقي: ${seen.length} رسائل سابقة، أولها «${first}».`;
+  return `My context: ${seen.length} earlier messages, the first is "${first}".`;
 }
 
 /** P7-B1: what a steerable FakeEngine says when it reads a note at a step boundary. */
 export function fakeSteerText(note: string): string {
-  return `\n(قرأت ملاحظتك: «${note}»)\n`;
+  return `\n(I read your note: "${note}")\n`;
 }
 
 /**
@@ -65,13 +70,13 @@ export function fakeSteerText(note: string): string {
  * line break). Built once: six sections, each a heading, a paragraph, a list and a code block.
  */
 const STREAM_PIECES: readonly string[] = (() => {
-  const words = 'هذه جملة من رد طويل يكتبه البوت على مهل حتى نقيس سلاسة الشاشة أثناء البث'.split(' ');
+  const words = 'this is one line of a long reply the bot writes slowly so we can measure how smooth the screen stays'.split(' ');
   const pieces: string[] = [];
   for (let section = 1; section <= 6; section += 1) {
-    pieces.push(`\n## القسم ${section}\n\n`);
+    pieces.push(`\n## Section ${section}\n\n`);
     for (let i = 0; i < 40; i += 1) pieces.push(`${words[i % words.length]} `);
     pieces.push('\n');
-    for (let item = 1; item <= 5; item += 1) pieces.push(`\n- بند ${item} `, 'فيه شرح قصير', '.');
+    for (let item = 1; item <= 5; item += 1) pieces.push(`\n- Item ${item} `, 'with a short note', '.');
     pieces.push('\n\n```ts\n');
     for (let line = 1; line <= 8; line += 1) pieces.push(`const value${line} = ${line} * 2;`, '\n');
     pieces.push('```\n');
@@ -84,22 +89,22 @@ export const COSTED_TURN_USD = 0.02;
 
 export const FAKE_SCRIPTS = {
   plain: [
-    emit({ type: 'text_delta', text: 'أهلًا! ' }),
+    emit({ type: 'text_delta', text: 'Hello! ' }),
     delay(5),
-    emit({ type: 'text_delta', text: 'أنا محرك تجريبي، وهذا ردّ قصير.' }),
+    emit({ type: 'text_delta', text: 'I am a test engine, and this is a short reply.' }),
     emit({ type: 'usage', inputTokens: 12, outputTokens: 9 }),
     done,
   ],
   tool_call: [
-    emit({ type: 'text_delta', text: 'سأطّلع على المجلد.' }),
+    emit({ type: 'text_delta', text: 'I will look at the folder.' }),
     emit({ type: 'tool_call', toolCallId: 'tc-list', name: 'list_files', input: { path: 'C:\\Users\\Public' } }),
     delay(5),
-    emit({ type: 'text_delta', text: 'وجدت ٣ ملفات.' }),
+    emit({ type: 'text_delta', text: 'I found 3 files.' }),
     emit({ type: 'usage', inputTokens: 40, outputTokens: 15, cacheReadTokens: 30 }),
     done,
   ],
   approval: [
-    emit({ type: 'text_delta', text: 'أحتاج إلى تشغيل أمر.' }),
+    emit({ type: 'text_delta', text: 'I need to run a command.' }),
     emit({ type: 'tool_call', toolCallId: 'tc-shell', name: 'shell', input: { command: 'dir' } }),
     {
       kind: 'approval',
@@ -113,15 +118,15 @@ export const FAKE_SCRIPTS = {
       },
       approved: [
         toolResult('tc-shell'),
-        emit({ type: 'text_delta', text: 'تم تنفيذ الأمر.' }),
+        emit({ type: 'text_delta', text: 'The command ran.' }),
         emit({ type: 'usage', inputTokens: 30, outputTokens: 10 }),
         done,
       ],
-      denied: [emit({ type: 'text_delta', text: 'لم يُنفَّذ الأمر.' }), done],
+      denied: [emit({ type: 'text_delta', text: 'The command did not run.' }), done],
     },
   ],
   error: [
-    emit({ type: 'text_delta', text: 'لحظة…' }),
+    emit({ type: 'text_delta', text: 'One moment…' }),
     emit({ type: 'error', code: 'RATE_LIMITED', message: 'Fake rate limit', retryable: true }),
   ],
   /**
@@ -133,9 +138,9 @@ export const FAKE_SCRIPTS = {
     delay(20),
     timing('init'),
     delay(20),
-    emit({ type: 'text_delta', text: 'أول كلمة، ' }),
+    emit({ type: 'text_delta', text: 'First word, ' }),
     delay(20),
-    emit({ type: 'text_delta', text: 'ثم الباقي.' }),
+    emit({ type: 'text_delta', text: 'then the rest.' }),
     emit({ type: 'usage', inputTokens: 5, outputTokens: 6, cacheReadTokens: 30, cacheWriteTokens: 5 }),
     delay(5),
     done,
@@ -146,9 +151,9 @@ export const FAKE_SCRIPTS = {
    * COSTED_TURN_USD.
    */
   costed: [
-    emit({ type: 'text_delta', text: 'تمّت المهمة، ' }),
+    emit({ type: 'text_delta', text: 'The task is done, ' }),
     delay(5),
-    emit({ type: 'text_delta', text: 'وهذه كلفتها.' }),
+    emit({ type: 'text_delta', text: 'and this is its cost.' }),
     emit({ type: 'usage', inputTokens: 20, outputTokens: 10, costUsd: COSTED_TURN_USD }),
     done,
   ],
@@ -163,16 +168,16 @@ export const FAKE_SCRIPTS = {
    * reads the notes at the boundary after the tool and goes on.
    */
   steer: [
-    emit({ type: 'text_delta', text: 'أبدأ العمل.' }),
+    emit({ type: 'text_delta', text: 'I am starting.' }),
     emit({ type: 'tool_call', toolCallId: 'tc-steer', name: 'list_files', input: { path: 'reports' } }),
     delay(1_000),
     toolResult('tc-steer'),
     { kind: 'boundary' },
-    emit({ type: 'text_delta', text: 'أكملت العمل.' }),
+    emit({ type: 'text_delta', text: 'I finished the work.' }),
     emit({ type: 'usage', inputTokens: 20, outputTokens: 8 }),
     done,
   ],
-  slow: [...Array.from({ length: 20 }, () => [delay(50), emit({ type: 'text_delta', text: 'كلمة ' })]).flat(), done],
+  slow: [...Array.from({ length: 20 }, () => [delay(50), emit({ type: 'text_delta', text: 'word ' })]).flat(), done],
   /**
    * P7-Q1: a long reply as a fast model sends it, about 100 small pieces a second for 4.5 s, with
    * headings, lists and a code block, so the UI performance budget can watch frames and typing
@@ -185,15 +190,15 @@ export const FAKE_SCRIPTS = {
   ],
   /** P8-F2: a checklist kept with TodoWrite, as Claude Code sends it; the chat shows the latest list as one card. */
   todo: [
-    emit({ type: 'text_delta', text: 'سأرتّب العمل في قائمة.' }),
+    emit({ type: 'text_delta', text: 'I will put the work in a list.' }),
     emit({
       type: 'tool_call',
       toolCallId: 'tc-todo-1',
       name: 'TodoWrite',
       input: {
         todos: [
-          { content: 'قراءة الملاحظات', status: 'in_progress', activeForm: 'أقرأ الملاحظات' },
-          { content: 'كتابة الملخص', status: 'pending', activeForm: 'أكتب الملخص' },
+          { content: 'Read the notes', status: 'in_progress', activeForm: 'Reading the notes' },
+          { content: 'Write the summary', status: 'pending', activeForm: 'Writing the summary' },
           { content: 'Send the summary', status: 'pending', activeForm: 'Sending the summary' },
         ],
       },
@@ -206,14 +211,14 @@ export const FAKE_SCRIPTS = {
       name: 'TodoWrite',
       input: {
         todos: [
-          { content: 'قراءة الملاحظات', status: 'completed', activeForm: 'أقرأ الملاحظات' },
-          { content: 'كتابة الملخص', status: 'in_progress', activeForm: 'أكتب الملخص' },
+          { content: 'Read the notes', status: 'completed', activeForm: 'Reading the notes' },
+          { content: 'Write the summary', status: 'in_progress', activeForm: 'Writing the summary' },
           { content: 'Send the summary', status: 'pending', activeForm: 'Sending the summary' },
         ],
       },
     }),
     toolResult('tc-todo-2'),
-    emit({ type: 'text_delta', text: 'أنهيت القراءة وأكتب الملخص الآن.' }),
+    emit({ type: 'text_delta', text: 'I read the notes and am writing the summary now.' }),
     emit({ type: 'usage', inputTokens: 30, outputTokens: 12 }),
     done,
   ],
@@ -222,7 +227,7 @@ export const FAKE_SCRIPTS = {
    * it: the tool is refused with a note that the person answers next, and the turn ends.
    */
   clarify: [
-    emit({ type: 'text_delta', text: 'قبل أن أبدأ، سؤال واحد.' }),
+    emit({ type: 'text_delta', text: 'One question before I start.' }),
     emit({
       type: 'tool_call',
       toolCallId: 'tc-ask',
@@ -230,12 +235,12 @@ export const FAKE_SCRIPTS = {
       input: {
         questions: [
           {
-            question: 'أي صيغة تفضّل للتقرير؟',
-            header: 'الصيغة',
+            question: 'Which format do you want for the report?',
+            header: 'Format',
             multiSelect: false,
             options: [
-              { label: 'ملخص قصير', description: 'صفحة واحدة' },
-              { label: 'تقرير مفصّل', description: 'مع الجداول' },
+              { label: 'Short summary', description: 'One page' },
+              { label: 'Detailed report', description: 'With the tables' },
             ],
           },
         ],
@@ -292,7 +297,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
  *
  * Session memory (P3-Q1): like a real engine, each thread's session remembers the turns it saw:
  * the request's history when the session starts, then each prompt and reply. It starts over from
- * the history when the model or instructions change or the request is `fresh`; the `recall`
+ * the history when the model, instructions or access change or the request is `fresh`; the `recall`
  * step says what it remembers, so a session that missed turns shows it.
  */
 export class FakeEngine implements EngineAdapter {
@@ -302,7 +307,7 @@ export class FakeEngine implements EngineAdapter {
   readonly #steerable: boolean;
   readonly #runs = new Map<string, RunState>();
   /** Threads with a turn running: like a warm engine, one turn per thread at a time (ADR 0001). */
-  readonly #busyThreads = new Set<string>();
+  readonly #busyThreads = new LiveThreads();
   /** Threads that already started a turn: their "process" is warm, so spawn/init are not reported. */
   readonly #warmThreads = new Set<string>();
   /** What each thread's session remembers, and the model and instructions it started with. */
@@ -343,6 +348,14 @@ export class FakeEngine implements EngineAdapter {
     return Promise.resolve();
   }
 
+  async forgetThread(threadId: string): Promise<void> {
+    await this.#busyThreads.ended(threadId);
+    for (const id of threadsOf(threadId, this.#sessions.keys())) {
+      this.#sessions.delete(id);
+      this.#warmThreads.delete(id);
+    }
+  }
+
   async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
     const { runId } = request;
     if (this.#runs.has(runId)) throw new EngineInputError('DUPLICATE_RUN', 'A run with that id is live');
@@ -354,7 +367,7 @@ export class FakeEngine implements EngineAdapter {
     this.#busyThreads.add(request.threadId);
     const warm = this.#warmThreads.has(request.threadId);
     this.#warmThreads.add(request.threadId);
-    const fingerprint = JSON.stringify([request.model ?? null, request.instructions ?? null]);
+    const fingerprint = JSON.stringify([request.model ?? null, request.instructions ?? null, request.access ?? null]);
     const kept = this.#sessions.get(request.threadId);
     const seen: readonly HistoryTurn[] =
       kept !== undefined && kept.fingerprint === fingerprint && request.fresh !== true ? kept.seen : [...(request.history ?? [])];
@@ -384,6 +397,14 @@ export class FakeEngine implements EngineAdapter {
         }
         if (step.kind === 'tool_result') {
           request.onToolResult?.(step.toolCallId, step.status);
+          continue;
+        }
+        if (step.kind === 'context') {
+          request.onContext?.(step.reading);
+          continue;
+        }
+        if (step.kind === 'output') {
+          request.onToolOutput?.(step.toolCallId, step.chunk);
           continue;
         }
         if (step.kind === 'timing') {

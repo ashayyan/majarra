@@ -1,4 +1,5 @@
-/* Base styles and shared components (docs/STYLE.md §6). Logical properties only. Shell layout: shell.css. */
+/* The page itself: reset, type, focus, scroll bars, reduced motion and the view change.
+   Shared controls are in ui.css, the window's layout in shell.css. Logical sides only. */
 *,
 *::before,
 *::after {
@@ -11,300 +12,193 @@ body {
   min-block-size: 100%;
 }
 
-/* Every scroll area (rail, thread, empty state) gets a thin night-sky bar instead of the grey
-   Windows one. Inherited, so one rule covers them all. */
-html {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
+/* Every scroll area gets a thin bar without the arrows Windows adds. High contrast keeps the system's bar. */
+@media (forced-colors: none) {
+  ::-webkit-scrollbar {
+    inline-size: 12px;
+    block-size: 12px;
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* The clear edge keeps the part to grab wider than the part to see. */
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--press) content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--control);
+  }
 }
 
 body {
-  background-color: var(--night);
-  color: var(--canopus);
-  font: 400 14px/1.45 var(--f-body);
   overflow-x: hidden;
+  color: var(--ink);
+  font: 400 var(--t-ui)/20px var(--font);
+  font-synthesis: none;
+  background-color: var(--side);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-.card {
-  background: var(--surface);
-  border: var(--border-card) solid var(--line);
-  border-radius: var(--radius-m);
-  padding: var(--s-4);
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+}
+
+code,
+pre {
+  font-family: var(--mono);
+}
+
+::selection {
+  background: color-mix(in oklab, var(--hue) 35%, transparent);
+}
+
+/* One focus ring for the whole app. */
+:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Headings take focus by script so a screen reader starts there; they are not controls, so no ring. */
+:is(h1, h2, h3, h4)[tabindex='-1']:is(:focus, :focus-visible) {
+  outline: none;
+}
+
+/* Read aloud, never drawn. */
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Words ---------- */
+
+.title {
+  margin: 0;
+  font: 620 var(--t-head)/28px var(--font);
+  font-stretch: var(--wide);
+  text-wrap: balance;
 }
 
 .section-title {
   margin: 0 0 var(--s-2);
-  font: 600 15px/1.45 var(--f-display);
-  color: var(--sand);
-}
-
-.title {
-  margin: 0;
-  font: 600 20px/1.4 var(--f-display);
+  color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
 }
 
 .sand {
-  color: var(--sand);
   margin: 0;
+  color: var(--ink-2);
 }
 
 .muted {
-  color: var(--muted);
   margin: 0;
+  color: var(--mute);
 }
 
 .small {
-  font-size: 14px;
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+/* A part of a screen. It has no box of its own: space and type say where it starts. */
+.card {
+  background: none;
+  border: 0;
 }
 
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  text-align: center;
   gap: var(--s-4);
   padding-block: var(--s-7);
   padding-inline: var(--s-4);
+  color: var(--ink-2);
+  text-align: center;
 }
 
-.kpi {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.kpi-label {
-  font-size: 14px;
-  color: var(--sand);
-}
-
-/* Pixel numbers: Jersey 10, 36px for main KPIs, 24px for secondary, never smaller (BRAND.md §4).
-   Smaller numbers use .num-small. */
-.num-pixel {
-  font-family: var(--f-num);
-  line-height: 1;
-  color: var(--gold);
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-}
-
-.num-pixel--main {
-  font-size: 36px;
-}
-
-.num-pixel--secondary {
-  font-size: 24px;
-}
+/* ---------- Chats in a list ---------- */
 
 .threads {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-1);
   min-inline-size: 0;
 }
 
-.threads-error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-2);
-}
-
 .thread-list {
-  list-style: none;
   margin: 0;
   padding: 0;
+  list-style: none;
 }
 
 .thread-item {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
-  padding-block: var(--s-2);
-  border-block-end: 1px solid var(--line);
+  gap: 2px;
   min-inline-size: 0;
-}
-
-.thread-item:last-child {
-  border-block-end: 0;
-}
-
-/* P8-B5: a helper's chat sits under the chat that asked for it, indented from the start edge. */
-.thread-helpers {
-  padding-inline-start: var(--s-3);
-  border-inline-start: 2px dotted var(--raised);
-}
-
-.thread-item-helper {
-  padding-block: var(--s-1);
 }
 
 .thread-title {
   overflow: hidden;
+  text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: start;
 }
 
-.thread-time {
-  font-variant-numeric: tabular-nums;
+/* ---------- Changing the view: the main surface leaves and the next one rises 8px ---------- */
+
+::view-transition-old(main) {
+  animation: view-out 120ms ease-out both;
 }
 
-.num-small {
-  font-family: var(--f-body);
-  font-variant-numeric: tabular-nums;
+::view-transition-new(main) {
+  animation: view-in var(--dur-enter) var(--ease-out) both;
 }
 
-.btn {
-  min-block-size: var(--control-h);
-  padding-inline: var(--s-3);
-  font: 500 14px/1 var(--f-body);
-  border-radius: var(--radius-s);
-  cursor: pointer;
-}
-
-.btn:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-.btn:hover {
-  filter: brightness(1.08);
-}
-
-.btn-primary {
-  background: var(--gold);
-  color: var(--on-gold);
-  border: 0;
-}
-
-/* Secondary: a quiet fill, no border, so the one gold button leads (STYLE.md §6). */
-.btn-ghost {
-  background: var(--raised);
-  color: var(--canopus);
-  border: 0;
-}
-
-/* UX-11, STYLE.md §6: the four button kinds plus icon buttons. Kinds live here only;
-   component stylesheets place buttons, they do not restyle them. */
-.btn-outline {
-  background: transparent;
-  color: var(--canopus);
-  border: var(--border-card) solid var(--control);
-}
-
-/* Danger: ember words on no fill. Filled ember only inside the confirm step (btn-danger-fill). */
-.btn-danger {
-  background: transparent;
-  color: var(--ember);
-  border: 0;
-}
-
-.btn-danger-fill,
-.btn-ember {
-  background: var(--ember);
-  color: var(--night);
-  border: 0;
-}
-
-.btn-small {
-  padding-inline: var(--s-3);
-  font-size: 14px;
-}
-
-/* Icon only: 32 × 32 with a 16px icon; the label is aria-label and the tooltip (title). */
-.btn-icon {
-  display: inline-grid;
-  place-items: center;
-  inline-size: var(--control-h);
-  min-inline-size: var(--control-h);
-  padding: 0;
-  background: transparent;
-  color: var(--sand);
-  border: 0;
-}
-
-.btn-icon:hover {
-  background: var(--raised);
-  color: var(--canopus);
-}
-
-.btn-icon[aria-pressed='true'] {
-  box-shadow: none;
-  color: var(--canopus);
-}
-
-.line-icon {
-  inline-size: 16px;
-  block-size: 16px;
-  flex: none;
-}
-
-/* UX-11, STYLE.md §6 list row: title, one muted meta line, actions that appear on hover or
-   keyboard focus. Hidden actions use opacity only, so Tab still reaches them and the row never
-   changes size when they show. Touch has no hover, so there they always show. */
-.list-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
-  min-block-size: 40px;
-}
-
-.row-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s-1);
-  margin-inline-start: auto;
-}
-
-.row-actions [data-row-hover] {
-  opacity: 0;
-  transition: opacity 120ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-.list-row:hover .row-actions [data-row-hover],
-.list-row:focus-within .row-actions [data-row-hover],
-.row-actions [data-row-hover]:focus-visible,
-.row-actions [data-row-hover][aria-pressed='true'] {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .row-actions [data-row-hover] {
-    opacity: 1;
+@keyframes view-out {
+  to {
+    opacity: 0;
   }
 }
+
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ---------- Reduced motion: things change state without travelling ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  ::view-transition-old(main),
+  ::view-transition-new(main) {
     animation: none !important;
     transition: none !important;
   }
-}
-
-.btn[aria-disabled='true'] {
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-/* Theme toggle: a gold bar shows it is on, without changing the text contrast. */
-.btn[aria-pressed='true'] {
-  box-shadow: inset 0 -2px 0 0 var(--gold);
-}
-
-/* Arabic reads better a step larger at UI sizes (STYLE.md §2). */
-:lang(ar) body,
-body:lang(ar) {
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-/* Headings take focus by script so a screen reader starts there; they are not controls, so no ring (DESIGN F1). */
-:is(h1, h2, h3)[tabindex='-1']:focus,
-:is(h1, h2, h3)[tabindex='-1']:focus-visible {
-  outline: none;
 }

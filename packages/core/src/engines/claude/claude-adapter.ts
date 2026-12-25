@@ -8,7 +8,6 @@ import {
   type EngineEventBody,
   type EngineInput,
   engineEffort,
-  type TeamEffort,
 } from '@majarra/shared';
 import {
   CANCEL_DEADLINE_MS,
@@ -17,12 +16,15 @@ import {
   type EngineRunRequest,
   type EngineWarmRequest,
 } from '../types.js';
+import { LiveThreads, threadsOf } from '../live-threads.js';
+import { pictureBlock } from '../pictures.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import { hasExited, killTree, waitForExit } from '../process-tree.js';
 import type { TelemetryLease, TelemetrySink } from '../../telemetry/otlp-receiver.js';
 import { buildClaudeArgs } from './claude-args.js';
 import { claudeTelemetryEnv } from './claude-telemetry.js';
 import { detectClaudeCli } from './detect-claude.js';
+import { engineEnv } from '../engine-env.js';
 import { ClaudeStreamMapper, NEVER_ASK_TOOLS, type ClaudePlanReading, type PendingApproval } from './stream-mapper.js';
 import type { EngineLauncher } from '../../machines/machine-engines.js';
 
@@ -34,7 +36,7 @@ export interface SessionClock {
 }
 
 /** The config checked at construction when the real one is per thread. */
-const NO_THREAD_MCP = '{"mcpServers":{}}';
+const NO_MCP = '{"mcpServers":{}}';
 
 export interface ClaudeAdapterOptions {
   /** Path to the `claude` executable. Never a .cmd/.bat shim: those need a shell. */
@@ -60,7 +62,7 @@ export interface ClaudeAdapterOptions {
    * undefined from it means the process's own. A thread whose folder changed gets a new process.
    */
   readonly cwd?: string | ((threadId: string) => string | undefined);
-  /** Extra environment for the child, on top of process.env. */
+  /** Extra environment for the child, on top of engineEnv. */
   readonly env?: Readonly<Record<string, string>>;
   /** Default: the system clock. */
   readonly clock?: SessionClock;
@@ -107,6 +109,8 @@ const STDOUT_DRAIN_MS = 250;
 const INTERRUPT_WAIT_MS = 400;
 /** Part of CANCEL_DEADLINE_MS spent waiting for a killed tree to exit. */
 const KILL_WAIT_MS = CANCEL_DEADLINE_MS - INTERRUPT_WAIT_MS - 150;
+/** What Claude Code may touch on a plan turn: it reads, keeps its list, and may ask the person. */
+const READING_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep', 'TodoWrite', 'AskUserQuestion'];
 const DENY_MESSAGE = 'Denied by the user in Majarra.';
 const CANCEL_DENY_MESSAGE = 'Cancelled by the user in Majarra.';
 /** P8-F2: AskUserQuestion is shown to the person in Majarra; their answer is their next message. */
@@ -171,6 +175,8 @@ interface Session {
   readonly child: ChildProcessWithoutNullStreams;
   /** argv, including injected role text: everything that shapes the prompt prefix. */
   readonly fingerprint: string;
+  /** A side question's process: outside MAX_WARM_SESSIONS, so it never costs a chat its warm process. */
+  readonly side: boolean;
   /**
    * Settles once the CLI printed its first line (it has loaded), or ended. Claude Code prints
    * `system/init` only after the first user message, so this is the earliest honest "ready".
@@ -190,6 +196,8 @@ interface Session {
    * so the next turn's cost is its total minus this; a new process starts at 0.
    */
   costBaselineUsd: number;
+  /** The model's context window, once a result line has named it. */
+  contextWindow: number | null;
   /** This process's OTel token (P0-B6); revoked once the process is gone. */
   readonly lease: TelemetryLease | null;
 }
@@ -253,6 +261,7 @@ export class ClaudeAdapter implements EngineAdapter {
   readonly #clock: SessionClock;
   readonly #runs = new Map<string, { readonly session: Session; readonly turn: Turn }>();
   readonly #sessions = new Map<string, Session>();
+  readonly #busy = new LiveThreads();
   /** Sessions we closed (stdin EOF) whose process has not exited yet; closeAll kills these too. */
   readonly #closing = new Set<Session>();
 
@@ -260,7 +269,7 @@ export class ClaudeAdapter implements EngineAdapter {
     this.#options = options;
     this.#clock = options.clock ?? systemClock;
     // Validate the configuration now rather than on the first turn.
-    this.#argv(undefined, undefined, undefined, false);
+    this.#argv(undefined, {});
   }
 
   detect(): Promise<EngineDetectResult> {
@@ -296,7 +305,7 @@ export class ClaudeAdapter implements EngineAdapter {
     const response =
       msg.decision === 'approve'
         ? { behavior: 'allow', updatedInput: waiting.input }
-        : { behavior: 'deny', message: DENY_MESSAGE };
+        : { behavior: 'deny', message: msg.note === undefined ? DENY_MESSAGE : `${DENY_MESSAGE} ${msg.note}` };
     writeLine(session.child, {
       type: 'control_response',
       response: { subtype: 'success', request_id: waiting.approvalId, response },
@@ -317,6 +326,14 @@ export class ClaudeAdapter implements EngineAdapter {
     await Promise.all(sessions.map((s) => waitForExit(s.child, KILL_WAIT_MS)));
   }
 
+  /** Settles once the chat's processes have exited, so nothing holds its folder open. */
+  async forgetThread(threadId: string): Promise<void> {
+    await this.#busy.ended(threadId);
+    const sessions = threadsOf(threadId, this.#sessions.keys()).flatMap((id) => this.#sessions.get(id) ?? []);
+    for (const session of sessions) this.#close(session);
+    await Promise.all(sessions.map((s) => waitForExit(s.child, EXIT_GRACE_MS + KILL_WAIT_MS)));
+  }
+
   /**
    * Pre-warm (P1.5-B4, ADR 0001 §7): start the thread's process with the config its next turn
    * will use, without writing anything to its stdin. Claude Code (2.1.345, checked by hand)
@@ -330,7 +347,7 @@ export class ClaudeAdapter implements EngineAdapter {
   async prewarm(request: EngineWarmRequest): Promise<boolean> {
     if (isShellShim(this.#options.command)) return false;
     const { threadId } = request;
-    const argv = this.#argv(request.threadId, request.instructions, request.model, request.askEveryTool === true, request.effort);
+    const argv = this.#argv(threadId, request);
     const cwd = this.#cwdOf(threadId);
     const fingerprint = JSON.stringify([argv, cwd ?? null]);
     let session = this.#sessions.get(threadId);
@@ -349,8 +366,8 @@ export class ClaudeAdapter implements EngineAdapter {
       session.lastUsed = this.#clock.now();
       this.#armIdle(session);
     } else {
-      if (!this.#makeRoom()) return false;
-      session = this.#spawn(threadId, argv, fingerprint, cwd);
+      if (request.access !== 'none' && !this.#makeRoom()) return false;
+      session = this.#spawn(threadId, argv, fingerprint, cwd, request.access === 'none');
       this.#armIdle(session);
     }
     let timer: NodeJS.Timeout | undefined;
@@ -366,31 +383,33 @@ export class ClaudeAdapter implements EngineAdapter {
   }
 
   #env(): NodeJS.ProcessEnv {
-    return { ...process.env, ...this.#options.env };
+    return { ...engineEnv('claude'), ...this.#options.env };
   }
 
   /** A turn's own model (a bot's, P2-B1) wins over the adapter default. */
   #argv(
     threadId: string | undefined,
-    instructions: string | undefined,
-    turnModel: string | undefined,
-    askEveryTool: boolean,
-    turnEffort?: TeamEffort,
+    turn: Pick<EngineRunRequest, 'instructions' | 'model' | 'askEveryTool' | 'effort' | 'access'>,
   ): string[] {
-    const { tools, maxBudgetUsd } = this.#options;
-    const effort = engineEffort('claude', turnEffort);
-    const model = turnModel ?? this.#options.model;
+    const { maxBudgetUsd } = this.#options;
+    const { instructions, access } = turn;
+    const own = this.#options.tools;
+    const tools = access === undefined ? own : access === 'read' ? READING_TOOLS.filter((t) => own.includes(t)) : [];
+    const effort = engineEffort('claude', turn.effort);
+    const model = turn.model ?? this.#options.model;
     const given = this.#options.mcpConfig;
-    // With no thread (the check at construction) a per-thread config has nothing to name yet.
-    const mcpConfig = typeof given === 'string' ? given : threadId === undefined ? NO_THREAD_MCP : given(threadId);
-    const hooks = threadId === undefined ? undefined : this.#options.hookSettings?.(threadId);
+    // With no thread (the check at construction) a per-thread config has nothing to name yet, and a
+    // side question gets no tools at all.
+    const mcpConfig =
+      access === 'none' ? NO_MCP : typeof given === 'string' ? given : threadId === undefined ? NO_MCP : given(threadId);
+    const hooks = threadId === undefined || access === 'none' ? undefined : this.#options.hookSettings?.(threadId);
     return buildClaudeArgs({
       mcpConfig,
       ...(hooks !== undefined && { hooks }),
       tools,
       // ask_always (P2-B8): "ask" rules for every tool, so reads in the working folder prompt too.
       // TodoWrite and AskUserQuestion stay out (P8-F2): neither is a step to approve.
-      ...(askEveryTool && { askTools: tools.filter((t) => !NEVER_ASK_TOOLS.has(t)) }),
+      ...(turn.askEveryTool === true && { askTools: tools.filter((t) => !NEVER_ASK_TOOLS.has(t)) }),
       ...(model !== undefined && { model }),
       ...(effort !== null && { effort }),
       ...(maxBudgetUsd !== undefined && { maxBudgetUsd }),
@@ -404,7 +423,7 @@ export class ClaudeAdapter implements EngineAdapter {
     return typeof given === 'function' ? given(threadId) : given;
   }
 
-  #spawn(threadId: string, argv: readonly string[], fingerprint: string, cwd: string | undefined): Session {
+  #spawn(threadId: string, argv: readonly string[], fingerprint: string, cwd: string | undefined, side: boolean): Session {
     const { command, commandPrefixArgs = [], telemetry } = this.#options;
     const lease = telemetry?.lease() ?? null;
     let child: ChildProcessWithoutNullStreams;
@@ -431,6 +450,7 @@ export class ClaudeAdapter implements EngineAdapter {
       threadId,
       child,
       fingerprint,
+      side,
       loaded,
       turn: null,
       turns: 0,
@@ -439,6 +459,7 @@ export class ClaudeAdapter implements EngineAdapter {
       closed: false,
       closing: false,
       costBaselineUsd: 0,
+      contextWindow: null,
       lease,
     };
     // Process events go to whichever turn is running; between turns there is no one to tell.
@@ -523,9 +544,10 @@ export class ClaudeAdapter implements EngineAdapter {
    * one). False when every session is busy, so the new one would go over the cap.
    */
   #makeRoom(): boolean {
-    if (this.#sessions.size < MAX_WARM_SESSIONS) return true;
+    const chats = [...this.#sessions.values()].filter((s) => !s.side);
+    if (chats.length < MAX_WARM_SESSIONS) return true;
     let oldest: Session | null = null;
-    for (const s of this.#sessions.values()) {
+    for (const s of chats) {
       if (s.turn === null && (oldest === null || s.lastUsed < oldest.lastUsed)) oldest = s;
     }
     if (!oldest) return false;
@@ -588,7 +610,7 @@ export class ClaudeAdapter implements EngineAdapter {
       return;
     }
 
-    const argv = this.#argv(request.threadId, request.instructions, request.model, request.askEveryTool === true, request.effort);
+    const argv = this.#argv(threadId, request);
     const cwd = this.#cwdOf(threadId);
     const fingerprint = JSON.stringify([argv, cwd ?? null]);
     // P3-Q1: a fresh turn (another engine answered since) never reuses a process that saw turns.
@@ -600,14 +622,15 @@ export class ClaudeAdapter implements EngineAdapter {
     if (existing) {
       session = existing;
     } else {
-      this.#makeRoom();
-      session = this.#spawn(threadId, argv, fingerprint, cwd);
+      if (request.access !== 'none') this.#makeRoom();
+      session = this.#spawn(threadId, argv, fingerprint, cwd, request.access === 'none');
       request.onTiming?.('spawn');
     }
     // A process that has seen nothing of this thread yet (new, or prewarmed) is rebuilt from our
     // own history. The block is this process's first user message, so it becomes fixed history:
     // it never touches argv or the system prompt, and later turns leave it byte-identical.
-    const content = session.turns === 0 ? firstMessage(request) : request.prompt;
+    const text = session.turns === 0 ? firstMessage(request) : request.prompt;
+    const content = request.pictures?.length ? [...request.pictures.map(pictureBlock), { type: 'text', text }] : text;
     session.turns += 1;
     // OTel datapoints from this process now belong to this run, until its next turn starts.
     session.lease?.setRun(runId);
@@ -615,6 +638,7 @@ export class ClaudeAdapter implements EngineAdapter {
     session.idleTimer = null;
     const turn: Turn = { runId, inbox: new Inbox(), waiting: null, steered: false, cancelling: false };
     session.turn = turn;
+    this.#busy.add(threadId);
     session.lastUsed = this.#clock.now();
     this.#runs.set(runId, { session, turn });
     const { child } = session;
@@ -631,11 +655,12 @@ export class ClaudeAdapter implements EngineAdapter {
       clearTimeout(interruptTimer);
       this.#runs.delete(runId);
       if (session.turn === turn) this.#release(session, keep && !turn.steered);
+      this.#busy.delete(threadId);
     };
 
     writeLine(child, { type: 'user', message: { role: 'user', content } });
 
-    const mapper = new ClaudeStreamMapper({ costBaselineUsd: session.costBaselineUsd });
+    const mapper = new ClaudeStreamMapper({ costBaselineUsd: session.costBaselineUsd, contextWindow: session.contextWindow });
     let cancelling = false;
     // Speed telemetry (P1.5-B5): only the turn that started the process reports its init. A turn
     // on a prewarmed process reports neither spawn nor init: both were paid off the critical path.
@@ -711,6 +736,10 @@ export class ClaudeAdapter implements EngineAdapter {
         }
         const mapped = mapper.map(item.line);
         if (mapped.costTotalUsd !== undefined) session.costBaselineUsd = mapped.costTotalUsd;
+        if (mapped.context !== undefined) {
+          session.contextWindow = mapped.context.windowTokens;
+          request.onContext?.(mapped.context);
+        }
         if (mapped.unsupportedControl !== undefined) {
           writeLine(child, {
             type: 'control_response',

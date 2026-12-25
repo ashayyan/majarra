@@ -168,6 +168,14 @@ async function runTurn(threadId, turnId, text) {
       process.stdout.write('{"id": 999999, "result": {}}\n');
       await agentMessage(threadId, turnId, ['Still fine']);
       return finish();
+    case 'compacts': {
+      addUsage(thread, threadId, turnId, usage(200000, 0, 100, 0));
+      const summed = item(threadId, turnId, 'contextCompaction', { id: `compact_${nextItem++}` });
+      notify('item/started', summed);
+      notify('item/completed', { ...summed, completedAtMs: Date.now() });
+      await agentMessage(threadId, turnId, ['Shorter now.']);
+      return finish();
+    }
     case 'plan': {
       // P8-F2: Codex's plan tool, as turn/plan/updated notifications (v2 TurnPlanStep statuses).
       notify('turn/plan/updated', { threadId, turnId, explanation: 'Two steps', plan: [{ step: 'Read the notes', status: 'inProgress' }, { step: 'Write the summary', status: 'pending' }] });
@@ -179,6 +187,7 @@ async function runTurn(threadId, turnId, text) {
     case 'tool_call': {
       const id = `call_${nextItem++}`;
       notify('item/started', command(threadId, turnId, id, 'ls', 'inProgress'));
+      for (const delta of ['a.', 'txt\n']) notify('item/commandExecution/outputDelta', { threadId, turnId, itemId: id, delta });
       addUsage(thread, threadId, turnId, usage(100, 0, 15, 5));
       notify('item/completed', { ...command(threadId, turnId, id, 'ls', 'completed', 0), completedAtMs: Date.now() });
       await agentMessage(threadId, turnId, ['There is one file.']);

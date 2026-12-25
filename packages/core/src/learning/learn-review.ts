@@ -14,6 +14,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { personWords, replyText } from '@majarra/shared';
 import type { ReviewJobSource } from '../background/background-queue.js';
 import { looksLikeInstruction } from '../memory/memory-import.js';
 import { MEMORY_TEXT_MAX, type MemoryScope, type MemoryStore } from '../memory/memory-store.js';
@@ -312,11 +313,11 @@ export class LearnReview implements ReviewJobSource<LearnReviewPlan> {
       .all(info.runId) as { text: string; created_at: string }[];
     const first = replies[0];
     if (first === undefined) return null;
-    const reply = replies.map((r) => r.text).join('\n').trim();
+    const reply = replies.map((r) => replyText(r.text)).join('\n').trim();
     const asked = this.#db
       .prepare("SELECT text FROM message WHERE thread_id = ? AND role = 'user' AND created_at <= ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
       .get(info.threadId, first.created_at) as { text: string } | undefined;
-    const user = asked?.text.trim() ?? '';
+    const user = personWords(asked?.text ?? '') ?? '';
     if (user === '' || user.length + reply.length < LEARN_MIN_EXCHANGE_CHARS) return null;
     const tools = (this.#db.prepare('SELECT DISTINCT tool FROM tool_run WHERE run_id = ? ORDER BY tool').all(info.runId) as { tool: string }[]).map(
       (r) => r.tool,

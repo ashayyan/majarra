@@ -20,6 +20,12 @@ export {
   ASK_BAR_DRAFT_CHANNEL,
   DEEP_LINK_CHANNEL,
   UPDATES_CHANGED_CHANNEL,
+  BOARD_CHANGED_CHANNEL,
+  FILES_CHANGED_CHANNEL,
+  TEAM_UPDATED_CHANNEL,
+  THREAD_CHANGED_CHANNEL,
+  SIDE_EVENT_CHANNEL,
+  TOOL_OUTPUT_CHANNEL,
   JOB_UPDATED_CHANNEL,
   CLIPBOARD_WRITE_CHANNEL,
   IPC_CHANNEL_NAMES,
@@ -40,6 +46,7 @@ export {
   runEventPayloadSchema,
   type RunEventParseResult,
   type RunEventPayload,
+  type RunPushEvent,
 } from './run-event.js';
 
 export {
@@ -117,7 +124,6 @@ export {
 } from './approval.js';
 
 export {
-  LOCALES,
   ONBOARDING_STEPS,
   botToBotSettingSchema,
   DEFAULT_TOKEN_SAVINGS,
@@ -135,12 +141,9 @@ export {
   notificationSettingsSchema,
   type NotificationSettings,
   type NotifyKind,
-  localeSchema,
   onboardingStateSchema,
   onboardingStepSchema,
   type BotToBotSetting,
-  type Locale,
-  type LocaleResponse,
   type OnboardingState,
   type OnboardingStep,
 } from './settings.js';
@@ -161,16 +164,6 @@ export { recordingRequestSchemas, recordingResponseSchemas } from './recording.j
 export type { RecordingChannel, RecordingStartResponse, RecordingStopResponse } from './recording.js';
 export type { BotFileChannel, BotFileRefusalReason, BotFileView, BotFilesAddResponse, BotFilesListResponse, BotFilesRepickResponse } from './bot-files.js';
 
-export {
-  PIPELINE_GOAL_MAX,
-  PIPELINE_STEPS_MAX,
-  PIPELINE_STEPS_MIN,
-  PIPELINE_TITLE_MAX,
-  pipelineRequestSchemas,
-  pipelineResponseSchemas,
-  type PipelineStartRequest,
-  type PipelineStartResponse,
-} from './pipeline.js';
 export {
   ENGINE_EFFORT,
   TEAMS_MAX,
@@ -210,6 +203,26 @@ export {
   type TeamRoleKind,
   type TeamRoleRun,
   type TeamRun,
+  OLD_TEAM_ROLE_KINDS,
+  OLD_TEAM_ROLES_MIN,
+  OLD_TEAM_ROLES_MAX,
+  oldTeamRoleSchema,
+  readTeamPack,
+  readTeamRoles,
+  TEAM_STYLES,
+  TEAM_PARALLEL_MAX,
+  TEAM_PART_MAX,
+  TEAM_MINUTES_MAX,
+  TEAM_SEND_BACKS_MAX,
+  TEAM_SEND_BACKS_DEFAULT,
+  TEAM_ASKS_MAX,
+  TEAM_ASKS_DEFAULT,
+  teamRoleKind,
+  teamRoleId,
+  teamDraftSchema,
+  type OldTeamRoleKind,
+  type OldTeamRole,
+  type TeamDraft,
 } from './model-team.js';
 
 export {
@@ -309,7 +322,6 @@ export {
   VOICE_DOWNLOAD_ERRORS,
   VOICE_ERROR_CODES,
   VOICE_DOWNLOAD_STATES,
-  VOICE_LANGUAGES,
   VOICE_MAX_SAMPLES,
   VOICE_MAX_SECONDS,
   VOICE_MIN_SAMPLES,
@@ -317,7 +329,6 @@ export {
   VOICE_SAMPLE_RATE,
   VOICE_TEXT_MAX,
   voiceDownloadSchema,
-  voiceLanguageSchema,
   voiceModelIdSchema,
   voiceModelViewSchema,
   voiceRequestSchemas,
@@ -329,7 +340,6 @@ export {
   type VoiceChannel,
   type VoiceDownload,
   type VoiceErrorCode,
-  type VoiceLanguage,
   type VoiceModelId,
   type VoiceModelView,
   type VoiceSetting,
@@ -481,6 +491,7 @@ export {
   toolTarget,
   type ToolDetail,
   type ToolRunStatus,
+  type NeverStop,
   type ToolSummary,
 } from './tool.js';
 
@@ -507,6 +518,7 @@ export {
   type RoomOwner,
   type RoomOwnerChange,
   type RoomPatch,
+  ROOM_PICKS,
 } from './room.js';
 
 export {
@@ -603,6 +615,8 @@ export {
   CHECK_NAME,
   JOB_GOAL_MAX,
   JOB_ITEMS_MAX,
+  JOB_SELLER_MAX,
+  JOB_TRIES_MAX,
   JOB_ITEM_BY,
   JOB_TREE_DEPTH_MAX,
   JOB_ITEM_TITLE_MAX,
@@ -626,6 +640,7 @@ export {
   jobItemViewSchema,
   jobRequestSchemas,
   jobResponseSchemas,
+  jobTriesSchema,
   jobUsageSchema,
   jobViewSchema,
   parseJobUpdatedPayload,
@@ -647,7 +662,10 @@ export {
   type JobStatusName,
   type JobUpdatedParseResult,
   type JobUsageView,
+  type JobTries,
   type JobView,
+  PARKED_KINDS,
+  type ParkedKind,
 } from './job.js';
 export {
   DEFAULT_HELPER_LIMITS,
@@ -1051,7 +1069,6 @@ export type {
   DocumentKeepProblem,
   DocumentsGetResponse,
   DocumentsKeepResponse,
-  DocumentsListResponse,
   DocumentSpec,
   DocumentWords,
   Slide,
@@ -1159,6 +1176,7 @@ export {
 export {
   QUEUE_CHANNELS,
   QUEUE_MAX_PER_THREAD,
+  QUEUE_REFUSALS,
   QUEUE_TEXT_MAX,
   STEER_OUTCOMES,
   queueRequestSchemas,
@@ -1168,6 +1186,7 @@ export {
   type QueueAddResponse,
   type QueueChannel,
   type QueueListResponse,
+  type QueueRefusal,
   type QueueRemoveResponse,
   type QueueSendNextResponse,
   type QueueSteerResponse,
@@ -1314,7 +1333,7 @@ export {
   GOD_MODE_CAP_MAX,
   GOD_MODE_CURRENCIES,
   GOD_MODE_PHRASE_MAX,
-  GOD_MODE_PHRASES,
+  GOD_MODE_PHRASE,
   GOD_MODE_SESSIONS_MAX,
   GOD_MODE_WINDOW_DEFAULT,
   GOD_MODE_WINDOWS,
@@ -1330,6 +1349,20 @@ export {
   type GodModeSessionView,
   type GodModeState,
   type GodModeWindow,
+  GOD_MODE_ATTENDED_MINUTES,
+  godModeTargetSchema,
+  GOD_ENTRY_KINDS,
+  GOD_ANSWERS,
+  GOD_ENDINGS,
+  godEntrySchema,
+  godReportSchema,
+  godHistorySchema,
+  GOD_ERROR_CODES,
+  type GodModeTarget,
+  type GodEntry,
+  type GodReport,
+  type GodErrorCode,
+  type GodModeResponses,
 } from './god-mode.js';
 export {
   SEASON_CHALLENGE_IDS,
@@ -1426,3 +1459,12 @@ export {
   type MachineResponses,
   type SshOs,
 } from './machine.js';
+export * from './paste.js';
+export * from './team-live.js';
+export * from './board.js';
+export * from './sheets.js';
+export * from './library.js';
+export * from './chat-essentials.js';
+export * from './model-tools.js';
+export * from './chat-text.js';
+export * from './job-steps.js';

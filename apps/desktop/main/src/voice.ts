@@ -2,8 +2,8 @@ import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { recognizerConfig, type Transcriber, type TranscriberFactory, type VoiceSettingsStore } from '@majarra/core';
-import { VOICE_SAMPLE_RATE, voiceSettingSchema, type VoiceLanguage, type VoiceSetting } from '@majarra/shared';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { VOICE_SAMPLE_RATE, voiceSettingSchema, type VoiceSetting } from '@majarra/shared';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 /**
  * P12-B3: voice input, main's side. The setting in settings.json, the speech engine
@@ -13,14 +13,14 @@ import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale
 const SETTINGS_KEY = 'voice';
 
 /** Off until the person turns it on; the first model offered is Whisper turbo. */
-export function openVoiceSettings(dataDir: string, language: () => VoiceLanguage): VoiceSettingsStore {
+export function openVoiceSettings(dataDir: string): VoiceSettingsStore {
   const file = path.join(dataDir, SETTINGS_FILE_NAME);
   const parsed = voiceSettingSchema.safeParse(readSettingsFile(file)?.[SETTINGS_KEY]);
   let current: VoiceSetting | null = parsed.success ? parsed.data : null;
   return {
-    get: () => current ?? { on: false, model: 'whisper-turbo', language: language() },
+    get: () => current ?? { on: false, model: 'whisper-turbo' },
     set(setting) {
-      current = { on: setting.on, model: setting.model, language: setting.language };
+      current = { on: setting.on, model: setting.model };
       writeSettingsKey(dataDir, file, SETTINGS_KEY, current);
       return current;
     },
@@ -70,9 +70,9 @@ export function voiceThreads(cores = availableParallelism()): number {
 }
 
 export function sherpaTranscriber(sherpa: SherpaModule): TranscriberFactory {
-  return async (model, paths, language) => {
+  return async (model, paths) => {
     let recognizer: SherpaRecognizer | null = await sherpa.OfflineRecognizer.createAsync(
-      recognizerConfig(model, paths, language, voiceThreads()),
+      recognizerConfig(model, paths, voiceThreads()),
     );
     const transcriber: Transcriber = {
       async transcribe(samples) {

@@ -9,7 +9,7 @@ import { isE2eBuild, launchApp, type LaunchedApp } from '../launch-app.js';
 
 const CHORD = 'Control+Alt+Space';
 const KILL_SWITCH = 'CommandOrControl+Shift+.';
-const PLAIN_REPLY = 'أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.';
+const PLAIN_REPLY = 'Hello! I am a test engine, and this is a short reply.';
 
 // Strings the person sees, from apps/desktop/renderer/src/i18n/en.json.
 const EN = {
@@ -66,14 +66,20 @@ async function openBar(app: ElectronApplication): Promise<Page> {
   return bar;
 }
 
+interface AppWindow {
+  isDestroyed(): boolean;
+  isVisible(): boolean;
+  readonly webContents: { getURL(): string };
+}
+
 async function barVisible(app: ElectronApplication): Promise<boolean> {
   return app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.webContents.getURL().includes('#ask-bar') && w.isVisible()),
+    BrowserWindow.getAllWindows().some((w: AppWindow) => !w.isDestroyed() && w.webContents.getURL().includes('#ask-bar') && w.isVisible()),
   );
 }
 
 test('the hotkey opens the bar with what the pointer is on, and the bar answers', async () => {
-  launched = await launchApp({ fakeScript: 'plain', locale: 'en', fakePoint: { pointer: fixture() }, settings: ASK_BAR_SETTINGS });
+  launched = await launchApp({ fakeScript: 'plain', fakePoint: { pointer: fixture() }, settings: ASK_BAR_SETTINGS });
   const bar = await openBar(launched.app);
 
   const chip = bar.getByRole('group', { name: EN.chip });
@@ -103,7 +109,6 @@ test('the hotkey opens the bar with what the pointer is on, and the bar answers'
 test('a password field gives an empty chip', async () => {
   launched = await launchApp({
     fakeScript: 'plain',
-    locale: 'en',
     fakePoint: { pointer: fixture({ password: true, value: 'hunter2', selection: '' }), focus: fixture() },
     settings: ASK_BAR_SETTINGS,
   });
@@ -115,7 +120,6 @@ test('a password field gives an empty chip', async () => {
 test('a password manager gives an empty chip, even when it was allowed', async () => {
   launched = await launchApp({
     fakeScript: 'plain',
-    locale: 'en',
     fakePoint: { pointer: fixture({ app: { exe: 'C:\\Program Files\\KeePass\\KeePass.exe', title: 'Database - KeePass' } }) },
     settings: ASK_BAR_SETTINGS,
   });
@@ -125,7 +129,7 @@ test('a password manager gives an empty chip, even when it was allowed', async (
 });
 
 test('the kill switch closes the bar', async () => {
-  launched = await launchApp({ fakeScript: 'plain', locale: 'en', fakePoint: { pointer: fixture() }, settings: ASK_BAR_SETTINGS });
+  launched = await launchApp({ fakeScript: 'plain', fakePoint: { pointer: fixture() }, settings: ASK_BAR_SETTINGS });
   await openBar(launched.app);
   await expect.poll(() => barVisible(launched?.app as ElectronApplication)).toBe(true);
   expect(await press(launched.app, KILL_SWITCH)).toBe(true);

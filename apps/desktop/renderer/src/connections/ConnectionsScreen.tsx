@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CONNECTION_NAME_MAX, OWN_SECTION_URLS, type ConnectionView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { PixelIcon } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { EmptyNote, LoadError } from '../states/Blocks';
 import { GroupTabs } from '../states/GroupTabs';
 import { Skeleton } from '../states/Skeleton';
-import { SuhailNote } from '../states/SuhailNote';
+import { useLandFocus } from '../states/useLandFocus';
+import { ViewHead } from '../states/ViewHead';
 import { CONNECTION_URL_MAX, connect, connectErrorKey, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
+import { AppSearch } from './AppSearch';
 import { CatalogueSection } from './CatalogueSection';
+import { ConnectedApps } from './ConnectedApps';
 import { GallerySection } from './gallery/GallerySection';
 import type { OwnApp } from './gallery/galleryApps';
 import { LocalServersSection } from './LocalServersSection';
@@ -22,6 +26,11 @@ interface ConnectionsScreenProps {
 }
 
 const errorWords = connectErrorKey;
+
+const NO_CONNECTIONS: readonly ConnectionView[] = [];
+
+/** Over two hundred rows: typing an address below the gallery must not draw it again. */
+const Gallery = memo(GallerySection);
 
 export const CONNECTION_GROUPS = ['apps', 'own', 'local', 'catalogue'] as const;
 export type ConnectionGroup = (typeof CONNECTION_GROUPS)[number];
@@ -61,11 +70,13 @@ export function defaultName(serverUrl: string): string {
  */
 export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   const t = useT();
-  const ids = { title: useId(), url: useId(), name: useId(), urlHint: useId(), formError: useId() };
+  const ids = { title: useId(), note: useId(), url: useId(), name: useId(), urlHint: useId(), formError: useId() };
   const heading = useRef<HTMLHeadingElement>(null);
   const [list, setList] = useState<ListState>({ status: 'loading' });
   /** Counts changes made here to a Google or GitHub sign-in, so their own sections read theirs again. */
   const [ownChanged, setOwnChanged] = useState(0);
+  /** The words in the search box, over the connected apps and the gallery alike. */
+  const [query, setQuery] = useState('');
   const [url, setUrl] = useState('');
   const [name, setName] = useState('');
   const [formError, setFormError] = useState<MessageKey | null>(null);
@@ -87,6 +98,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   const alive = useRef(true);
   const section = useRef<HTMLElement>(null);
   const lastConfirming = useRef<string | null>(null);
+  // Connect, on an app that needs no sign-in, is gone as soon as it is pressed.
+  useLandFocus(section);
 
   useEffect(() => {
     alive.current = true;
@@ -96,15 +109,18 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   }, []);
   // Opened from the palette: start reading at the screen's title.
   useEffect(() => heading.current?.focus(), []);
-  // The first press of Remove swaps the button for the confirm one: focus follows it, and goes back
-  // to Remove when the person steps back, so the keyboard never drops to the page.
+  // Remove, in a row's menu, asks once more: focus goes to that question, and back to the row's menu
+  // when the person steps back, so the keyboard never drops to the page.
   useEffect(() => {
     const root = section.current;
     const before = lastConfirming.current;
     lastConfirming.current = confirming;
     if (!root) return;
     if (confirming !== null) root.querySelector<HTMLElement>('[data-confirm]')?.focus();
-    else if (before !== null) root.querySelector<HTMLElement>(`[data-remove="${CSS.escape(before)}"]`)?.focus();
+    else if (before !== null) {
+      const row = CSS.escape(before);
+      root.querySelector<HTMLElement>(`[data-row-menu="${row}"], [data-remove="${row}"]`)?.focus();
+    }
   }, [confirming]);
 
   // The first state is already 'loading', so the effect only fetches; a retry shows loading first.
@@ -201,7 +217,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
     const root = section.current;
     const mark = OWN_SECTION_MARK[app];
     const target = root?.querySelector<HTMLElement>(`[data-group="own"] [${mark}]`);
-    const control = target?.querySelector<HTMLElement>('button:not([disabled]), input, a[href]');
+    // A set-up that is done is folded: skip what it hides and land on the first thing that can be pressed.
+    const control = [...(target?.querySelectorAll<HTMLElement>('summary, button:not([disabled]), input') ?? [])].find((el) => el.tagName !== 'SUMMARY' && !el.closest('details:not([open])'));
     if (control) control.focus();
     else root?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
     target?.scrollIntoView?.({ block: 'start' });
@@ -214,24 +231,23 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
     else onClose();
   };
 
-  const items = list.status === 'ready' ? list.items : [];
-  const listed = items.filter((c) => !OWN_SECTION_URLS.has(c.serverUrl));
+  const openOwn = useCallback((app: OwnApp) => {
+    ownFocus.current = app;
+    setGroup('own');
+  }, []);
+  const latestSignIn = useRef(signIn);
+  useEffect(() => {
+    latestSignIn.current = signIn;
+  });
+  const connectFromGallery = useCallback((serverUrl: string, label: string) => void latestSignIn.current(serverUrl, label, 'gallery'), []);
+  const galleryProblem = useMemo(() => galleryError && { url: galleryError.url, words: t(galleryError.words) }, [galleryError, t]);
+
+  const items = list.status === 'ready' ? list.items : NO_CONNECTIONS;
   const busy = pending !== null;
 
   return (
     <section className="connections" aria-labelledby={ids.title} onKeyDown={onKeyDown} ref={section}>
-      <header className="connections-head">
-        <div className="connections-head-words">
-          <h2 id={ids.title} className="connections-title" ref={heading} tabIndex={-1}>
-            {t('connTitle')}
-          </h2>
-          <p className="sand small">{t('connIntro')}</p>
-        </div>
-        <button type="button" className="btn btn-ghost connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <PixelIcon name="chevron" scale={2} className="connections-back-mark" />
-          {t('connBack')}
-        </button>
-      </header>
+      <ViewHead titleId={ids.title} title={t('connTitle')} intro={t('connIntro')} headingRef={heading} onBack={onClose} />
 
       <p className="connections-notice" role="status" aria-live="polite">
         {notice}
@@ -246,17 +262,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
         panels={{
           apps: (
             <>
-              <GallerySection
-                bridge={bridge}
-                connections={items}
-                pending={pending}
-                error={galleryError && { url: galleryError.url, words: t(galleryError.words) }}
-                onConnect={(serverUrl, label) => void signIn(serverUrl, label, 'gallery')}
-                onOpenOwn={(app) => {
-                  ownFocus.current = app;
-                  setGroup('own');
-                }}
-              />
+              <AppSearch label={t('galSearchLabel')} placeholder={t('galSearchPlaceholder')} value={query} onChange={setQuery} hint={ids.note} />
 
               {list.status === 'loading' && (
                 <div className="connections-loading">
@@ -266,115 +272,43 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
               )}
 
               {list.status === 'error' && (
-                <SuhailNote
-                  action={
-                    <button type="button" className="btn btn-ghost" onClick={reload}>
-                      {t('connRetry')}
-                    </button>
-                  }
-                >
-                  {t(list.code === 'SECRET_STORE_UNAVAILABLE' ? 'connErrNoVault' : 'connListFailed')}
-                </SuhailNote>
+                <LoadError onRetry={reload}>{t(list.code === 'SECRET_STORE_UNAVAILABLE' ? 'connErrNoVault' : 'connListFailed')}</LoadError>
               )}
 
-              {list.status === 'ready' && items.length > listed.length && (
-                <p className="sand small" data-elsewhere="true">
-                  {t('connOwnElsewhere')}
-                </p>
+              {list.status === 'ready' && items.length === 0 && query === '' && (
+                <EmptyNote icon="apps">{t('connEmpty')}</EmptyNote>
               )}
 
-              {list.status === 'ready' && items.length === 0 && (
-                <p className="connections-empty sand" data-empty="true">
-                  {t('connEmpty')}
-                </p>
-              )}
+              <ConnectedApps
+                items={items}
+                query={query}
+                pending={pending}
+                confirming={confirming}
+                onConfirm={setConfirming}
+                error={rowError && { id: rowError.id, words: t(rowError.words) }}
+                onSignIn={(c) => void signIn(c.serverUrl, c.name, c.id)}
+                onRemove={(target) => void remove(target)}
+                onOpenOwn={openOwn}
+              />
 
-              {items.length > 0 && (
-                <>
-                  {listed.length > 0 && (
-                  <ul className="connections-list" aria-label={t('connListLabel')}>
-                    {listed.map((c) => {
-                      const needsSignIn = c.status === 'needs_sign_in';
-                      const waiting = pending === c.serverUrl;
-                      return (
-                        <li key={c.id} className="connection" data-connection={c.id} data-status={c.status}>
-                          <div className="connection-words">
-                            <span className="connection-name">
-                              <bdi>{c.name}</bdi>
-                            </span>
-                            <span className="connection-url" dir="ltr">
-                              {c.serverUrl}
-                            </span>
-                          </div>
-                          <span className="connection-tag" data-status={c.status}>
-                            {t(needsSignIn ? 'connNeedsSignIn' : 'connConnected')}
-                          </span>
-                          <div className="connection-actions">
-                            {needsSignIn && (
-                              <button
-                                type="button"
-                                className="btn btn-ghost"
-                                disabled={busy}
-                                aria-disabled={busy || undefined}
-                                onClick={() => void signIn(c.serverUrl, c.name, c.id)}
-                              >
-                                {waiting ? t('connConnecting') : t('connReconnect')}
-                              </button>
-                            )}
-                            {confirming === c.id ? (
-                              <>
-                                <button type="button" className="btn btn-ghost connection-danger" data-confirm onClick={() => void remove(c)}>
-                                  {fillTemplate(t('connRemoveConfirm'), { name: c.name })}
-                                </button>
-                                <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
-                                  {t('connKeep')}
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                className="btn btn-ghost"
-                                data-remove={c.id}
-                                disabled={waiting}
-                                onClick={() => setConfirming(c.id)}
-                              >
-                                {t('connRemove')}
-                              </button>
-                            )}
-                          </div>
-                          {rowError?.id === c.id && (
-                            <p className="connections-error connection-error" role="alert">
-                              {t(rowError.words)}
-                            </p>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  )}
-                  <div className="connections-all">
-                    {confirming === 'all' ? (
-                      <>
-                        <button type="button" className="btn btn-ghost connection-danger" data-confirm onClick={() => void remove('all')}>
-                          {fillTemplate(t('connRemoveAllConfirm'), { count: String(items.length) })}
-                        </button>
-                        <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
-                          {t('connKeep')}
-                        </button>
-                      </>
-                    ) : (
-                      <button type="button" className="btn btn-ghost" data-remove="all" disabled={busy} onClick={() => setConfirming('all')}>
-                        {t('connRemoveAll')}
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
+              <Gallery
+                bridge={bridge}
+                query={query}
+                noteId={ids.note}
+                connections={items}
+                pending={pending}
+                error={galleryProblem}
+                onConnect={connectFromGallery}
+                onOpenOwn={openOwn}
+              />
 
               {/* UX-12 (DESIGN F9): the app list and search come first; adding by a server address is
                   the last row, folded until asked for. */}
-              <details className="connections-add-fold" open={addOpen} onToggle={(e) => setAddOpen(e.currentTarget.open)}>
-                <summary>{t('connAddByAddress')}</summary>
+              <details className="setup-fold connections-add-fold" open={addOpen} onToggle={(e) => setAddOpen(e.currentTarget.open)}>
+                <summary>
+                  <LineIcon name="chevron" size={16} className="setup-fold-mark" />
+                  {t('connAddByAddress')}
+                </summary>
                 <form className="connections-add" onSubmit={onSubmit} noValidate>
                   <div className="connections-field">
                     <label className="field-label" htmlFor={ids.url}>
@@ -384,7 +318,6 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                       id={ids.url}
                       className="connections-input"
                       type="url"
-                      dir="ltr"
                       inputMode="url"
                       autoComplete="off"
                       spellCheck={false}
@@ -418,7 +351,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                     />
                   </div>
                   <div className="connections-add-row">
-                    <button type="submit" className="btn btn-ghost" aria-disabled={busy || undefined} disabled={busy}>
+                    <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined} disabled={busy}>
                       {pending !== null && pending === url.trim() ? t('connConnecting') : t('connConnect')}
                     </button>
                     {formError && (

@@ -52,6 +52,9 @@ function fakeWindow(behaviour: { hang?: boolean; fail?: boolean }, seen: { optio
         // The page itself may load; anything it points at may not.
         expect(cancelled(s, url)).toBe(false);
         expect(cancelled(s, 'https://example.com/x.png')).toBe(true);
+        // A picture written into the page itself, and nothing else of that kind.
+        expect(cancelled(s, 'data:image/png;base64,AAAA')).toBe(false);
+        expect(cancelled(s, 'data:text/html,x')).toBe(true);
         seen.html = await readFile(new URL(url), 'utf8');
       },
       isDestroyed: () => destroyed,
@@ -91,13 +94,13 @@ describe('PDF printing in a locked-down hidden window', () => {
     const s = fakeSession();
     const seen = { destroyed: 0, prevented: 0 } as { options?: Record<string, unknown>; html?: string; url?: string; destroyed: number; denied?: boolean; prevented: number };
     const print = createPdfPrinter({ session: s as unknown as PrintSession, newWindow: fakeWindow({}, seen, s), tempDir: temp });
-    const bytes = await print('<!doctype html><p>مرحبا</p>');
+    const bytes = await print('<!doctype html><p>Grüße</p>');
     expect(new TextDecoder().decode(bytes)).toBe('%PDF-1.4 fake');
-    expect(seen.html).toBe('<!doctype html><p>مرحبا</p>');
+    expect(seen.html).toBe('<!doctype html><p>Grüße</p>');
     expect(seen.url?.startsWith('file:')).toBe(true);
     expect(seen.options).toMatchObject({
       show: false,
-      webPreferences: { session: s, javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, images: false },
+      webPreferences: { session: s, javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, images: true },
     });
     expect(seen.denied).toBe(true);
     expect(seen.prevented).toBe(2);

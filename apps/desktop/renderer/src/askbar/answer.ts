@@ -114,11 +114,12 @@ export function answerDeciding(answer: AskBarAnswer, approvalId: string): AskBar
   return { ...answer, approval: { ...a, status: 'sending' } };
 }
 
-/** Main recorded the choice: the card shows it, locked. */
+/** Main recorded the choice: the card shows it, locked, and the run goes on. Its next event may be minutes away. */
 export function answerDecided(answer: AskBarAnswer, approvalId: string, outcome: 'approved' | 'denied'): AskBarAnswer {
   const a = answer.approval;
   if (a?.approvalId !== approvalId) return answer;
-  return { ...answer, approval: { ...a, status: outcome } };
+  const phase = answer.phase !== 'approval' ? answer.phase : outcome === 'approved' ? 'working' : 'thinking';
+  return { ...answer, phase, approval: { ...a, status: outcome } };
 }
 
 /**

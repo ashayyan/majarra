@@ -1,16 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
 import { App } from '../src/App';
 import type { AuditEntry, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { LogbookScreen } from '../src/logbook/LogbookScreen';
 import { LOG_PAGE } from '../src/logbook/model';
 import { sampleAudit } from '../src/logbook/sampleLog';
+import en from '../src/i18n/en.json';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 
-// P4-F1: the logbook screen against the mock bridge, in both languages.
+// P4-F1: the logbook screen against the mock bridge.
 // The clock stands at noon today: before 08:50 the sample moves today's lines, and the
 // expected times would then fail every night after midnight. Only Date is faked; timers run.
 const real = new Date();
@@ -28,17 +27,17 @@ function logBridge(audit: readonly Omit<AuditEntry, 'id'>[] = sampleAudit(NOW)):
   return createMockBridge({ threads: SAMPLE_THREADS, audit, reply: 'manual' });
 }
 
-function renderScreen(bridge: MajarraBridge, locale: Locale = 'en', onClose = vi.fn()) {
+function renderScreen(bridge: MajarraBridge, onClose = vi.fn()) {
   const utils = render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <LogbookScreen bridge={bridge} bots={SAMPLE_BOTS} rooms={[]} threads={SAMPLE_THREADS} onClose={onClose} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
   return { ...utils, onClose };
 }
 
+const kinds = () => screen.getByRole('combobox', { name: en.logFilterKind });
+const botsFilter = () => screen.getByRole('combobox', { name: en.logFilterBot });
 const entries = () => [...document.querySelectorAll<HTMLElement>('[data-entry]')];
 const lines = () => entries().map((e) => e.querySelector('.logbook-line')?.textContent);
 const listCalls = (bridge: MockBridge) => vi.mocked(bridge.invoke).mock.calls.filter(([c]) => c === 'audit.list').map(([, p]) => p);
@@ -48,44 +47,42 @@ function spy(mock: MockBridge): MockBridge {
 }
 
 describe('P4-F1 logbook screen', () => {
-  for (const locale of ['en', 'ar'] as const) {
-    it(`${locale}: groups entries by day, newest first, with time, kind words, planet and summary`, async () => {
-      renderScreen(logBridge(), locale);
-      await waitFor(() => expect(entries().length).toBeGreaterThan(0));
-      const days = [...document.querySelectorAll('.logbook-day-title')].map((h) => h.textContent);
-      expect(days.slice(0, 2)).toEqual(locale === 'en' ? ['Today', 'Yesterday'] : ['اليوم', 'أمس']);
-      expect(days).toHaveLength(5);
-      // Newest first: the key removed at 08:50 today leads.
-      expect(lines()[0]).toBe(locale === 'en' ? 'Removed the key openai' : 'حذفت المفتاح openai');
-      const approved = entries().find((e) => e.dataset.kind === 'approval_decision');
-      expect(approved?.querySelector('.logbook-line')?.textContent).toBe(locale === 'en' ? 'You allowed Bash' : 'سمحت بـ Bash');
-      expect(approved?.querySelector('time')).toHaveTextContent('08:42');
-      expect(approved?.querySelector('.logbook-tag')).toHaveTextContent(locale === 'en' ? 'Approval' : 'موافقة');
-      // The planet's name is isolated, in its colour.
-      const who = approved?.querySelector('.logbook-who');
-      expect(who?.querySelector('bdi')).toHaveTextContent(OPERATOR?.name ?? '');
-      expect(who?.querySelector('.speaker-planet')).toHaveAttribute('data-planet', 'rose');
-      // A tool's target is engine text: left to right, isolated, with the redaction marker as main wrote it.
-      const push = entries().find((e) => e.textContent?.includes('git push'));
-      expect(push?.querySelector('.logbook-detail bdi')).toHaveAttribute('dir', 'ltr');
-      expect(push?.textContent).toContain('‹secret:github-token›');
-      // A bot that is gone says so instead of an id.
-      expect(screen.getAllByText(locale === 'en' ? 'A planet that left your sky' : 'كوكب غادر سماءك').length).toBeGreaterThan(0);
-      expect(document.body.textContent).not.toMatch(/7b0c1d2e/);
-    });
-  }
+  it('groups entries by day, newest first, with time, kind words, bot and summary', async () => {
+    renderScreen(logBridge());
+    await waitFor(() => expect(entries().length).toBeGreaterThan(0));
+    const days = [...document.querySelectorAll('.logbook-day-title')].map((h) => h.textContent);
+    expect(days.slice(0, 2)).toEqual(['Today', 'Yesterday']);
+    expect(days).toHaveLength(5);
+    // Newest first: the key removed at 08:50 today leads.
+    expect(lines()[0]).toBe('Removed the key openai');
+    const approved = entries().find((e) => e.dataset.kind === 'approval_decision');
+    expect(approved?.querySelector('.logbook-line')?.textContent).toBe('You allowed a command');
+    expect(approved?.querySelector('time')).toHaveTextContent(/^0?8:42( AM)?$/);
+    expect(approved?.querySelector('.logbook-tag')).toHaveTextContent('Approval');
+    // The bot's name is isolated, beside its colour.
+    const who = approved?.querySelector('.logbook-who');
+    expect(who?.querySelector('bdi')).toHaveTextContent(OPERATOR?.name ?? '');
+    expect(who?.querySelector('.speaker-planet')).toHaveAttribute('data-planet', 'rose');
+    // A tool's target is engine text: left to right, isolated, with the redaction marker as main wrote it.
+    const push = entries().find((e) => e.textContent?.includes('git push'));
+    expect(push?.querySelector('.logbook-detail bdi')).toHaveAttribute('dir', 'ltr');
+    expect(push?.textContent).toContain('‹secret:github-token›');
+    // A bot that is gone says so instead of an id.
+    expect(screen.getAllByText('A deleted bot').length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/7b0c1d2e/);
+  });
 
-  it('filters by kind and by planet through audit.list, and shows a filtered-empty line', async () => {
+  it('filters by kind and by bot through audit.list, and shows a filtered-empty line', async () => {
     const bridge = spy(logBridge());
     const user = userEvent.setup();
     renderScreen(bridge);
     await waitFor(() => expect(entries().length).toBe(18));
-    await user.click(screen.getByRole('button', { name: 'Approvals' }));
+    await user.selectOptions(kinds(), 'Approvals');
     await waitFor(() => expect(entries().map((e) => e.dataset.kind)).toEqual(['approval_decision', 'approval_decision']));
-    expect(screen.getByRole('button', { name: 'Approvals' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: new RegExp(RESEARCHER?.name ?? '') }));
-    await waitFor(() => expect(screen.getByText('Nothing like that in the logbook yet. Try another filter.')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: 'Everything' }));
+    expect(kinds()).toHaveDisplayValue('Approvals');
+    await user.selectOptions(botsFilter(), RESEARCHER?.name ?? '');
+    await waitFor(() => expect(screen.getByText(en.logFilteredEmpty)).toBeInTheDocument());
+    await user.selectOptions(kinds(), 'Everything');
     await waitFor(() => expect(entries().length).toBe(5));
     expect(listCalls(bridge)).toEqual([
       { limit: LOG_PAGE },
@@ -109,48 +106,46 @@ describe('P4-F1 logbook screen', () => {
     const user = userEvent.setup();
     renderScreen(bridge);
     await waitFor(() => expect(entries()).toHaveLength(LOG_PAGE));
-    expect(screen.queryByText("That's the first page of the logbook.")).toBeNull();
+    expect(screen.queryByText(en.logEnd)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Show older entries' }));
     await waitFor(() => expect(entries()).toHaveLength(LOG_PAGE + 7));
     expect(entries().at(-1)?.textContent).toContain('file-1.md');
-    expect(screen.getByText("That's the first page of the logbook.")).toBeInTheDocument();
+    expect(screen.getByText(en.logEnd)).toBeInTheDocument();
     expect(listCalls(bridge).at(-1)).toEqual({ limit: LOG_PAGE, before: 8 });
   });
 
-  for (const locale of ['en', 'ar'] as const) {
-    it(`${locale}: new entries and run steps appear at the top while open; filtered-out ones do not`, async () => {
-      const bridge = logBridge();
-      renderScreen(bridge, locale);
-      await waitFor(() => expect(entries().length).toBe(18));
-      act(() => {
-        bridge.appendAudit({ kind: 'secret_put', threadId: null, runId: null, botId: null, roomId: null, summary: 'anthropic' });
-      });
-      expect(lines()[0]).toBe(locale === 'en' ? 'Saved the key anthropic' : 'حفظت المفتاح anthropic');
-      expect(entries()[0]).toHaveAttribute('data-fresh', 'true');
-      expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(locale === 'en' ? '1 new in the logbook' : 'جديد في السجل: 1');
-      // An off-shape push is dropped.
-      act(() => bridge.emitAuditAppended({ id: 99, kind: 'made_up' }));
-      expect(entries()).toHaveLength(19);
-
-      // On the road: a run's tool step, then its approval, then gone with its result.
-      const thread = SAMPLE_THREADS[0]?.id ?? '';
-      act(() => bridge.emit({ threadId: thread, botId: OPERATOR?.id, event: { runId: 'r9', seq: 0, type: 'tool_call', toolCallId: 'a', name: 'Bash', input: { command: 'dir' } } }));
-      const road = () => screen.queryByRole('region', { name: locale === 'en' ? 'On the road now' : 'على الدرب الآن' });
-      expect(road()).toHaveTextContent(locale === 'en' ? 'Using Bash' : 'يستخدم Bash');
-      expect(road()).toHaveTextContent('dir');
-      expect(road()).toHaveTextContent(OPERATOR?.name ?? '');
-      act(() =>
-        bridge.emit({
-          threadId: thread,
-          botId: OPERATOR?.id,
-          event: { runId: 'r9', seq: 1, type: 'approval_request', approvalId: 'p', toolCallId: 'b', tool: 'Bash', summary: 'del build', risk: 'high' },
-        }),
-      );
-      expect(road()).toHaveTextContent(locale === 'en' ? 'Waiting for your approval: Bash' : 'ينتظر موافقتك: Bash');
-      act(() => bridge.emit({ threadId: thread, event: { runId: 'r9', seq: 2, type: 'result', status: 'completed' } }));
-      expect(road()).toBeNull();
+  it('new entries and run steps appear at the top while open; filtered-out ones do not', async () => {
+    const bridge = logBridge();
+    renderScreen(bridge);
+    await waitFor(() => expect(entries().length).toBe(18));
+    act(() => {
+      bridge.appendAudit({ kind: 'secret_put', threadId: null, runId: null, botId: null, roomId: null, summary: 'anthropic' });
     });
-  }
+    expect(lines()[0]).toBe('Saved the key anthropic');
+    expect(entries()[0]).toHaveAttribute('data-fresh', 'true');
+    expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent('1 new in the logbook');
+    // An off-shape push is dropped.
+    act(() => bridge.emitAuditAppended({ id: 99, kind: 'made_up' }));
+    expect(entries()).toHaveLength(19);
+
+    // Happening now: a run's tool step, then its approval, then gone with its result.
+    const thread = SAMPLE_THREADS[0]?.id ?? '';
+    act(() => bridge.emit({ threadId: thread, botId: OPERATOR?.id, event: { runId: 'r9', seq: 0, type: 'tool_call', toolCallId: 'a', name: 'Bash', input: { command: 'dir' } } }));
+    const now = () => screen.queryByRole('region', { name: en.logNowTitle });
+    expect(now()).toHaveTextContent('Running a command');
+    expect(now()).toHaveTextContent('Bash: dir');
+    expect(now()).toHaveTextContent(OPERATOR?.name ?? '');
+    act(() =>
+      bridge.emit({
+        threadId: thread,
+        botId: OPERATOR?.id,
+        event: { runId: 'r9', seq: 1, type: 'approval_request', approvalId: 'p', toolCallId: 'b', tool: 'Bash', summary: 'del build', risk: 'high' },
+      }),
+    );
+    expect(now()).toHaveTextContent('Needs your approval for a command');
+    act(() => bridge.emit({ threadId: thread, event: { runId: 'r9', seq: 2, type: 'result', status: 'completed' } }));
+    expect(now()).toBeNull();
+  });
 
   it('shows an approval that was already waiting when the screen opened, unless its run ended meanwhile', async () => {
     const mock = logBridge();
@@ -186,12 +181,12 @@ describe('P4-F1 logbook screen', () => {
       answer();
       await answered;
     });
-    const road = () => screen.queryByRole('region', { name: 'On the road now' });
-    await waitFor(() => expect(road()).toHaveTextContent('Waiting for your approval: Bash'));
-    expect(road()?.querySelectorAll('li')).toHaveLength(1);
+    const now = () => screen.queryByRole('region', { name: en.logNowTitle });
+    await waitFor(() => expect(now()).toHaveTextContent('Needs your approval for a command'));
+    expect(now()?.querySelectorAll('li')).toHaveLength(1);
     // Its result still clears it.
     act(() => mock.emit({ threadId: first?.id ?? '', event: { runId: 'r-wait', seq: 9, type: 'result', status: 'completed' } }));
-    expect(road()).toBeNull();
+    expect(now()).toBeNull();
   });
 
   it('keeps a live entry out when the filter excludes it', async () => {
@@ -199,7 +194,7 @@ describe('P4-F1 logbook screen', () => {
     const user = userEvent.setup();
     renderScreen(bridge);
     await waitFor(() => expect(entries().length).toBe(18));
-    await user.click(screen.getByRole('button', { name: 'Keys' }));
+    await user.selectOptions(kinds(), 'Keys');
     await waitFor(() => expect(entries()).toHaveLength(2));
     act(() => {
       bridge.appendAudit({ kind: 'tool_call', threadId: null, runId: null, botId: null, roomId: null, summary: 'Bash: ls' });
@@ -213,12 +208,13 @@ describe('P4-F1 logbook screen', () => {
     const user = userEvent.setup();
     renderScreen(bridge);
     await waitFor(() => expect(entries().length).toBe(18));
-    await user.click(screen.getByRole('button', { name: 'Tools' }));
+    await user.selectOptions(kinds(), 'Tools');
     await waitFor(() => expect(entries()).toHaveLength(4));
     const save = screen.getByRole('button', { name: 'Save a copy' });
     expect(save).toHaveAccessibleDescription(/Secrets were masked when each entry was written, so the copy holds none/);
     await user.click(save);
-    await waitFor(() => expect(screen.getByText('Copy saved: 4 entries.')).toBeInTheDocument());
+    // Said where it can be seen too, once the file is there.
+    await waitFor(() => expect(screen.getByText(/^Copy saved: 4 entries\./)).toHaveTextContent(/holds no secrets/));
     const ids = entries().map((e) => Number(e.dataset.entry));
     expect(bridge.exports).toEqual([{ from: Math.min(...ids), through: Math.max(...ids), kinds: ['tool_call'], count: 4 }]);
   });
@@ -232,14 +228,14 @@ describe('P4-F1 logbook screen', () => {
         channel === 'audit.export' ? answer : mock.invoke(channel as never, payload as never)) as MajarraBridge['invoke'],
     } as MockBridge;
     const user = userEvent.setup();
-    renderScreen(bridge, 'ar');
+    renderScreen(bridge);
     await waitFor(() => expect(entries().length).toBe(18));
-    await user.click(screen.getByRole('button', { name: 'احفظ نسخة' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'احفظ نسخة' })).not.toHaveAttribute('aria-disabled', 'true'));
+    await user.click(screen.getByRole('button', { name: 'Save a copy' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save a copy' })).not.toHaveAttribute('aria-disabled', 'true'));
     expect(document.querySelector('.logbook-save-status')).toHaveTextContent('');
     answer = { ok: false, error: { code: 'INTERNAL', message: 'disk full at C:\\secret' } };
-    await user.click(screen.getByRole('button', { name: 'احفظ نسخة' }));
-    await waitFor(() => expect(screen.getByText('تعذّر حفظ النسخة. حاول مرة أخرى.')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Save a copy' }));
+    await waitFor(() => expect(screen.getByText("I couldn't save the copy. Try again.")).toBeInTheDocument());
     expect(document.body.textContent).not.toContain('disk full');
   });
 
@@ -267,21 +263,37 @@ describe('P4-F1 logbook screen', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  for (const locale of ['en', 'ar'] as const) {
-    it(`${locale}: an empty logbook shows Suhail over the dunes and one sentence; a failed read offers a retry`, async () => {
-      const bridge = logBridge([]);
-      const { unmount } = renderScreen(bridge, locale);
-      expect(
-        await screen.findByRole('heading', { level: 3, name: locale === 'en' ? 'The logbook is still blank' : 'السجل ما زال فارغًا' }),
-      ).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: locale === 'en' ? 'Save a copy' : 'احفظ نسخة' })).toBeNull();
-      unmount();
+  it('an empty logbook says so in a sentence, with nothing to filter or save; a failed read offers a retry', async () => {
+    const bridge = logBridge([]);
+    const { unmount } = renderScreen(bridge);
+    expect(
+      await screen.findByText(en.logEmpty),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save a copy' })).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    unmount();
 
-      const failing = createMockBridge({ fail: { 'audit.list': 'INTERNAL' } });
-      renderScreen(failing, locale);
-      expect(await screen.findByRole('alert')).toHaveTextContent(locale === 'en' ? "I couldn't open the logbook" : 'تعذّر فتح السجل');
-    });
-  }
+    const failing = createMockBridge({ fail: { 'audit.list': 'INTERNAL' } });
+    renderScreen(failing);
+    expect(await screen.findByRole('alert')).toHaveTextContent("I couldn't open the logbook");
+  });
+
+  it('keeps the filters while a filter finds nothing, so it can be undone', async () => {
+    const user = userEvent.setup();
+    renderScreen(logBridge(sampleAudit(NOW).filter((e) => e.kind === 'tool_call')));
+    await waitFor(() => expect(entries().length).toBe(4));
+    await user.selectOptions(kinds(), 'Keys');
+    expect(await screen.findByText(en.logFilteredEmpty)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save a copy' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: en.logFilterClear }));
+    await waitFor(() => expect(entries().length).toBe(4));
+    expect(kinds()).toHaveFocus();
+  });
+
+  it('calls a bot a bot and a room a room, in every string', () => {
+    const copy = Object.entries(en).filter(([k]) => /^log[A-Z]/.test(k) && k !== 'logFieldAvatar');
+    for (const [key, text] of copy) expect(text, key).not.toMatch(/planet|constellation|sky|scheduled task/i);
+  });
 
   it('shows the live marker, held still under reduced motion', async () => {
     const original = globalThis.matchMedia;
@@ -298,32 +310,18 @@ describe('P4-F1 logbook screen', () => {
 });
 
 describe('P4-F1 logbook in the shell', () => {
-  function Shell({ start = 'en' as Locale, bridge }: { start?: Locale; bridge: MockBridge }) {
-    const [locale, setLocale] = useState<Locale>(start);
-    return (
-      <I18nProvider locale={locale} onLocaleChange={setLocale}>
-        <App bridge={bridge} />
-      </I18nProvider>
-    );
-  }
-
-  for (const [locale, query] of [
-    ['en', 'audit'],
-    ['en', 'history'],
-    ['ar', 'السجل'],
-    ['ar', 'audit'],
-  ] as const) {
-    it(`${locale}: the palette finds the logbook by "${query}" and opens it; Esc goes back to the chat`, async () => {
+  for (const query of ['audit', 'history']) {
+    it(`the palette finds the logbook by "${query}" and opens it; Esc goes back to the chat`, async () => {
       const bridge = logBridge();
       const user = userEvent.setup();
-      render(<Shell start={locale} bridge={bridge} />);
-      await within(screen.getByRole('navigation')).findByRole('button', { name: /^General/ });
+      render(<App bridge={bridge} />);
+      await within(screen.getByRole('navigation')).findByRole('button', { name: /^General, .*: edit$/ });
       fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
       await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), query);
       const first = within(screen.getByRole('listbox')).getAllByRole('option')[0];
-      expect(first).toHaveTextContent(locale === 'en' ? 'Open the logbook' : 'افتح السجل');
+      expect(first).toHaveTextContent('Open the logbook');
       await user.keyboard('{Enter}');
-      const title = await screen.findByRole('heading', { level: 2, name: locale === 'en' ? 'Logbook' : 'السجل' });
+      const title = await screen.findByRole('heading', { level: 2, name: 'Logbook' });
       await waitFor(() => expect(title).toHaveFocus());
       expect(document.querySelector('.shell')).toHaveAttribute('data-view', 'logbook');
       await waitFor(() => expect(entries().length).toBe(18));

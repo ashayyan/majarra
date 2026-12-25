@@ -142,4 +142,39 @@ describe('P3-B7 engine fallbacks', () => {
     expect(send).toHaveBeenCalledTimes(1);
     while (!(await it1.next()).done);
   });
+
+  it('drops a backup that cannot be held to reading, and ends in the error instead', async () => {
+    const claude = scripted('claude', failing('AUTH_REQUIRED'));
+    const copilot = scripted('copilot', answering);
+    const onEngineSwitch = vi.fn();
+    const router = new EngineRouter({ defaultEngine: 'claude', engines: { claude, copilot } });
+    const events = await drain(
+      router.start({ ...base, access: 'read', fallbacks: [{ engine: 'copilot' }], onEngineSwitch }, new AbortController().signal),
+    );
+    expect(events).toMatchObject([{ seq: 0, type: 'error', code: 'AUTH_REQUIRED' }]);
+    expect(copilot.requests).toHaveLength(0);
+    expect(onEngineSwitch).not.toHaveBeenCalled();
+  });
+
+  it('passes a plan turn on to the backup that can be held to reading', async () => {
+    const claude = scripted('claude', failing('RATE_LIMITED'));
+    const copilot = scripted('copilot', answering);
+    const openai = scripted('openai', answering);
+    const router = new EngineRouter({ defaultEngine: 'claude', engines: { claude, copilot, openai } });
+    await drain(router.start({ ...base, access: 'read', fallbacks: [{ engine: 'copilot' }, { engine: 'openai' }] }, new AbortController().signal));
+    expect(copilot.requests).toHaveLength(0);
+    expect(openai.requests).toMatchObject([{ access: 'read' }]);
+  });
+
+  it('starts nothing when the turn itself is on an engine that cannot be held', async () => {
+    const claude = scripted('claude', answering);
+    const devin = scripted('devin', answering);
+    const router = new EngineRouter({ defaultEngine: 'claude', engines: { claude, devin } });
+    const events = await drain(
+      router.start({ ...base, engine: 'devin', access: 'read', fallbacks: [{ engine: 'claude' }] }, new AbortController().signal),
+    );
+    expect(events).toMatchObject([{ seq: 0, type: 'error', code: 'UNKNOWN', retryable: false }]);
+    expect(devin.requests).toHaveLength(0);
+    expect(claude.requests).toHaveLength(0);
+  });
 });

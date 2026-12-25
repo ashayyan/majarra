@@ -44,7 +44,7 @@ const engines: EngineAdapter[] = [];
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'majarra-bg-'));
   argvLog = path.join(dir, 'argv.jsonl');
-  vi.stubEnv('MAJARRA_REPLAY_ARGV_LOG', argvLog);
+  vi.stubEnv('CLAUDE_REPLAY_ARGV_LOG', argvLog);
 });
 afterEach(async () => {
   await Promise.all(engines.splice(0).map((e) => e.closeAll?.()));

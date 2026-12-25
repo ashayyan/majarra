@@ -2,11 +2,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { PcAppsSection } from '../src/pc/PcAppsSection';
-import { PC_BAR_POLL_MS, PcBar } from '../src/pc/PcBar';
+import { GOD_POLL_MS } from '../src/godmode/watch';
+import { PcBar } from '../src/pc/PcBar';
 import { pcAppName, readBotPcApps, readPcView } from '../src/pc/api';
 import en from '../src/i18n/en.json';
 
@@ -36,11 +36,9 @@ describe('PcAppsSection', () => {
   const renderSection = (opts: MockBridgeOptions = {}) => {
     const b = bridgeWith(opts);
     render(
-      <I18nProvider locale="en">
-        <form onSubmit={(e) => e.preventDefault()}>
+      <form onSubmit={(e) => e.preventDefault()}>
           <PcAppsSection bridge={b.bridge} botId={BOT} />
-        </form>
-      </I18nProvider>,
+        </form>,
     );
     return { ...b, user: userEvent.setup() };
   };
@@ -80,9 +78,7 @@ describe('PcBar', () => {
   const renderBar = (opts: MockBridgeOptions = {}) => {
     const b = bridgeWith(opts);
     render(
-      <I18nProvider locale="en">
-        <PcBar bridge={b.bridge} />
-      </I18nProvider>,
+      <PcBar bridge={b.bridge} />,
     );
     return b;
   };
@@ -108,7 +104,7 @@ describe('PcBar', () => {
     expect(await screen.findByRole('status')).toBeInTheDocument();
     await bridge.invoke('run.stopAll', {});
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(PC_BAR_POLL_MS);
+      await vi.advanceTimersByTimeAsync(GOD_POLL_MS);
     });
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   });

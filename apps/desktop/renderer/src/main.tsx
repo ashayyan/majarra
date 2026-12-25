@@ -3,11 +3,12 @@ import { createRoot } from 'react-dom/client';
 import './fonts';
 import './styles/tokens.css';
 import './styles/app.css';
+import './styles/ui.css';
 import './styles/messages.css';
 import './styles/approval.css';
 import './styles/engines.css';
 import './styles/chat.css';
-import './styles/sprites.css';
+import './planets/planets.css';
 import './styles/shell.css';
 import './styles/palette.css';
 import './styles/skills.css';
@@ -24,18 +25,22 @@ import './styles/logbook.css';
 import './styles/jobs.css';
 import './styles/code.css';
 import './styles/connections.css';
+import './styles/settings.css';
+import './styles/documents.css';
+import './styles/notices.css';
 import './styles/gallery.css';
 import './styles/askbar.css';
 import './styles/accounts.css';
 import './styles/godmode.css';
-import './styles/team.css';
 import './styles/trophies.css';
+import './styles/sheets.css';
+import './styles/library.css';
 import './styles/motion.css';
+import './styles/contrast.css';
 import { isAskBarWindow } from './askbar/api';
 import { loadStartScreens } from './lazyScreen';
 import './screens';
-import { LocaleRoot } from './i18n';
-import { getBridge, initialLocale, type MajarraBridge } from './bridge';
+import { getBridge, type MajarraBridge } from './bridge';
 import { loadStartFonts } from './startFonts';
 import { MotionRoot } from './motion/MotionRoot';
 import { applyMotionSetting } from './motion/motionSetting';
@@ -80,7 +85,6 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
         ...(emptyUsage ? {} : { usage: sampleUsage(threads.map((t) => t.id), new Date(), mock.SAMPLE_BOTS.map((b) => b.id)) }),
         // P4-F1: a sample logbook; ?log=empty starts with none (the logbook's empty state).
         ...(search.get('log') === 'empty' || search.get('galaxy') === 'empty' ? {} : { audit: sampleAudit() }),
-        locale: search.get('lang') === 'en' ? 'en' : 'ar',
         messages: { [mock.SAMPLE_ROOM_THREAD.id]: mock.SAMPLE_ROOM_MESSAGES },
         ...(demo ? { reply: demo } : {}),
         ...(step > 0 ? { stepMs: step } : {}),
@@ -119,7 +123,7 @@ const mount = root;
 /** What this window shows, given the bridge and (dev page only) the sample galaxy. */
 type View = (bridge: MajarraBridge | null, galaxy: GalaxyView | undefined) => ReactNode;
 
-// Speed pass: each window fetches only its own UI, at the same time as the bridge and language.
+// Speed pass: each window fetches only its own UI, at the same time as the bridge.
 // P12-B1: main loads the same page as #ask-bar in the hotkey's small window, which never needs the app.
 const view: Promise<View> = isAskBarWindow(window.location.hash)
   ? import('./askbar/AskBar').then(({ AskBar }) => (bridge) => <AskBar bridge={bridge} />)
@@ -144,23 +148,20 @@ function PaintMark() {
 }
 
 void Promise.all([
-  // D21: ask main for the UI language before the first paint, so it never flips after load.
-  resolveBridge().then(async (resolved) => ({ ...resolved, locale: await initialLocale(resolved.bridge) })),
+  resolveBridge(),
   view,
   // The brand fonts too, so no text is laid out in a fallback font first (startFonts.ts).
   loadStartFonts(typeof document.fonts === 'undefined' ? undefined : document.fonts),
-]).then(([{ bridge, galaxy, locale }, show, fonts]) => {
+]).then(([{ bridge, galaxy }, show, fonts]) => {
   // Read by the visual baseline (e2e/tests/visual.spec.ts): 'late' means the guard ran out.
   document.documentElement.dataset['fonts'] = fonts;
   applyMotionSetting();
   createRoot(mount).render(
     <StrictMode>
-      <LocaleRoot initialLocale={locale} bridge={bridge}>
-        <MotionRoot>
-          {show(bridge, galaxy)}
-          <PaintMark />
-        </MotionRoot>
-      </LocaleRoot>
+      <MotionRoot>
+        {show(bridge, galaxy)}
+        <PaintMark />
+      </MotionRoot>
     </StrictMode>,
   );
 });

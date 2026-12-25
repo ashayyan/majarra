@@ -1,5 +1,4 @@
 import { hasFigures } from './askbar/figures';
-import { readRole, type TeamRoleView } from './teams/model';
 import {
   ASK_BAR_TEXT_MAX,
   BOT_FILES_MAX,
@@ -20,7 +19,6 @@ import {
   JOB_ANSWER_MAX,
   JOB_BUDGET_MAX_USD,
   JOB_GOAL_MAX,
-  VOICE_LANGUAGES,
   VOICE_MAX_SECONDS,
   VOICE_MIN_SAMPLES,
   VOICE_MODEL_IDS,
@@ -29,6 +27,7 @@ import {
   type VoiceSettingView,
   type VoiceStatusView,
   MAX_BOTS,
+  MAX_CLIPBOARD_TEXT,
   MAX_ROOM_MEMBERS,
   MAX_SECRET_VALUE_BYTES,
   MAX_ROUTINES,
@@ -143,13 +142,12 @@ import {
 import { SEASON_REWARD_IDS, TROPHY_IDS, rewardKind, type SeasonRewardId, type TrophyStateView } from './bridge';
 import { sampleTrophyState } from './trophies/sample';
 import { pcAppName } from './pc/api';
-import { GOD_MODE_CAP_MAX, GOD_MODE_CURRENCIES, GOD_MODE_WINDOWS, godPhraseMatches } from './godmode/api';
-import type { GodModeSession } from './bridge';
+import { godPhraseMatches } from './godmode/api';
+import { GOD_MODE_CAP_MAX, GOD_MODE_CURRENCIES, GOD_MODE_WINDOWS, type GodModeSession } from './bridge';
 import type { DiffFile, Worktree } from './code/api';
 import type { EngineDetectResult } from './engines/detect';
 import type { EngineErrorCode } from './chat/chatState';
 import { toolTarget } from './chat/tools';
-import type { Locale } from './i18n/locales';
 import type { BotView, GalaxyView, RoomView } from './galaxy/model';
 import type { SampleUsage } from './usage/sampleUsage';
 import { routeRoomMessage } from './rooms/mentions';
@@ -157,6 +155,13 @@ import { describeSchedule, nextRuns, parseCron } from './mock/scheduleMirror';
 import { isIntervalMinutes, isTimeZone, systemTimeZone } from './routines/schedule';
 import type { RoutineForecastView } from './routines/api';
 import { createMachineMock } from './settings/mockMachines';
+import { createBoardsMock } from './mock/boards';
+import { createChatMock } from './mock/chat';
+import { createGodMock } from './mock/god';
+import { createModelMock } from './mock/model';
+import { createOrchestraMock } from './mock/orchestra';
+import type { MockPush, MockWorld } from './mock/packages';
+import { createSheetsMock } from './mock/sheets';
 
 /** P12-B6: the mock's stand-in for the figure list main adds to a fact-check question. */
 /** Google's Gmail MCP server, as main names the connection made with the person's own client (P6-B5). */
@@ -171,13 +176,14 @@ type MockGoogleApp = keyof typeof MOCK_GOOGLE_APPS;
 
 export const MOCK_FACT_CHECK = 'Check each figure in the item against the files and mail you can read.';
 
-/** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
+/** Sample data for tests and the plain Vite dev page. */
 export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
   {
     id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01',
-    title: 'خطة إطلاق النسخة الأولى',
+    title: 'Launch plan for version one',
     createdAt: '2026-12-08T09:00:00.000Z',
     updatedAt: '2026-12-10T05:40:00.000Z',
+    planMode: true,
   },
   {
     id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e02',
@@ -187,30 +193,16 @@ export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
   },
   {
     id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e03',
-    title: 'مراجعة تصميم Suhail',
+    title: 'Review the Suhail design',
     createdAt: '2026-12-07T08:15:00.000Z',
     updatedAt: '2026-12-10T06:10:00.000Z',
   },
 ]);
 
 /**
- * The dev galaxy's bots (P2-B1), as bot.list answers them: the starter team (P2-B6) with mixed
- * Arabic and English names, in brand planet order. SAMPLE_GALAXY draws the same bots.
+ * The dev galaxy's bots (P2-B1), as bot.list answers them: the starter team (P2-B6), in brand
+ * planet order. SAMPLE_GALAXY draws the same bots.
  */
-/**
- * Model teams: a made-up history for the dev page and tests. Claude Code at high effort has plan
- * runs, OpenAI has priced runs, everything else has none yet.
- */
-export function mockTeamEstimate(roles: readonly TeamRoleView[]) {
-  const each = roles.map((r) => {
-    if (r.engine === 'claude' && r.effort === 'high') return { runs: 12, plan: true, lowUsd: null, highUsd: null, listLowUsd: 0.42, listHighUsd: 1.1, seconds: 380 };
-    if (r.engine === 'openai') return { runs: 7, plan: false, lowUsd: 0.05, highUsd: 0.18, listLowUsd: null, listHighUsd: null, seconds: 95 };
-    return { runs: 0, plan: r.engine === 'claude' || r.engine === 'codex' || r.engine === 'copilot', lowUsd: null, highUsd: null, listLowUsd: null, listHighUsd: null, seconds: null };
-  });
-  const sum = (k: 'lowUsd' | 'highUsd' | 'listLowUsd' | 'listHighUsd' | 'seconds') => each.reduce((n, e) => n + (e[k] ?? 0), 0);
-  return { roles: each, lowUsd: sum('lowUsd'), highUsd: sum('highUsd'), listLowUsd: sum('listLowUsd'), listHighUsd: sum('listHighUsd'), seconds: sum('seconds'), unknownRoles: each.filter((e) => e.runs === 0).length };
-}
-
 export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01',
@@ -231,10 +223,10 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
   },
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
-    name: 'الباحث',
+    name: 'Researcher',
     avatar: 'oasis',
-    rolePrompt: 'أنت «الباحث». ابحث عن المعلومات وتحقّق منها ولخّصها.',
-    description: 'أبحث عن المعلومات وأتحقق منها وأذكر مصادرها.',
+    rolePrompt: 'You are Researcher. Find, check and summarise information.',
+    description: 'I find and check information and say where each fact came from.',
     engine: 'claude',
     model: null,
     fallbacks: [],
@@ -242,7 +234,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     skipFullPlan: false,
     approvalLevel: 'ask_risky',
     budgetDaily: 2,
-    tone: 'khaleeji',
+    tone: 'brief',
     createdAt: '2026-12-08T09:00:01.000Z',
     updatedAt: '2026-12-08T09:00:01.000Z',
   },
@@ -272,27 +264,28 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
 export const SAMPLE_ROOMS: readonly RoomSummary[] = Object.freeze([
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01',
-    name: 'فريق البداية',
+    name: 'Starter room',
     memberIds: SAMPLE_BOTS.map((b) => b.id),
     leadBotId: SAMPLE_BOTS[0]?.id ?? null,
     capDaily: null,
+    pick: 'lead',
     createdAt: '2026-12-08T09:00:03.000Z',
     updatedAt: '2026-12-08T09:00:03.000Z',
   },
 ] satisfies RoomSummary[]);
 
 /**
- * The dev page's routines (P5-F4), as routine.list answers them: a morning summary to الباحث, a
+ * The dev page's routines (P5-F4), as routine.list answers them: a morning summary to Researcher, a
  * weekly report to the starter room whose last run failed, and a paused hourly check. Their next
- * times are filled in from now when the mock starts. Names are user data, mixed on purpose.
+ * times are filled in from now when the mock starts.
  */
 export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1c01',
-    name: 'ملخص الصباح',
+    name: 'Morning summary',
     botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
     roomId: null,
-    prompt: 'لخّص لي أهم أخبار التقنية اليوم في خمس نقاط.',
+    prompt: 'Summarise today\'s top technology news in five points.',
     schedule: { kind: 'cron', expr: '0 9 * * *' },
     timezone: 'Asia/Riyadh',
     enabled: true,
@@ -329,7 +322,7 @@ export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
   },
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1c03',
-    name: 'فحص الخوادم',
+    name: 'Server check',
     botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03',
     roomId: null,
     prompt: 'Check the build server and tell me only if something is down.',
@@ -352,17 +345,17 @@ export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
 /** A chat in the starter room (P2-F2 dev page): two members answered in turn, each reply tagged. */
 export const SAMPLE_ROOM_THREAD: ThreadSummary = Object.freeze({
   id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e04',
-  title: 'خطة الأسبوع مع الفريق',
+  title: 'Weekly plan with the team',
   createdAt: '2026-12-10T07:00:00.000Z',
   updatedAt: '2026-12-10T07:05:00.000Z',
   roomId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01',
 });
 
 export const SAMPLE_ROOM_MESSAGES = Object.freeze([
-  { role: 'user' as const, text: '@الباحث ابحث عن أفضل وقت للإطلاق، و @General رتّب الخطة.' },
+  { role: 'user' as const, text: '@Researcher find the best time to launch, and @General put the plan together.' },
   {
     role: 'assistant' as const,
-    text: 'وجدت ثلاث دراسات: منتصف الأسبوع صباحًا يعطي أعلى تفاعل في الخليج.',
+    text: 'I found three studies: mid-week mornings get the most engagement in the Gulf.',
     botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
   },
   {
@@ -377,11 +370,11 @@ export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
   ...SAMPLE_BOTS,
   ...(
     [
-      ['المترجم', 'gold'],
+      ['Translator', 'gold'],
       ['Writer', 'ember'],
-      ['المحاسب', 'sky'],
-      ['Tester', 'oasis'],
-      ['المنسّق', 'rose'],
+      ['Accountant', 'violet'],
+      ['Tester', 'silver'],
+      ['Coordinator', 'sulphur'],
     ] as const
   ).map(
     ([name, avatar], i): BotSummary => ({
@@ -404,40 +397,30 @@ export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
   ),
 ]);
 
-type MockParsed = { schedule: RoutineSchedule; echo: { ar: string; en: string } };
+type MockParsed = { schedule: RoutineSchedule; echo: string };
 
 /**
  * A small slice of main's sentence grammar (core parse-schedule.ts), so the dev page and tests can
  * type a few natural sentences: every day / workday at a time, every N minutes or hours, tomorrow
- * at a time, in Arabic or English. Anything else is SCHEDULE_NOT_UNDERSTOOD, never a guess.
+ * at a time. Anything else is SCHEDULE_NOT_UNDERSTOOD, never a guess.
  */
 function mockParse(raw: string, monFri: boolean): MockParsed | 'OUT_OF_RANGE' | null {
-  const text = raw
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[ًٌٍَُِّْ]/g, '')
-    .replace(/[أإآ]/g, 'ا')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-  const interval = (minutes: number, en: string, ar: string): MockParsed | 'OUT_OF_RANGE' =>
+  const text = raw.toLowerCase().replace(/\s+/g, ' ').trim();
+  const interval = (minutes: number, echo: string): MockParsed | 'OUT_OF_RANGE' =>
     minutes < ROUTINE_INTERVAL_MIN_MINUTES || minutes > ROUTINE_INTERVAL_MAX_MINUTES
       ? 'OUT_OF_RANGE'
-      : { schedule: { kind: 'interval', minutes }, echo: { en, ar } };
-  let m = /^(?:every|each) (\d+) minutes?$/.exec(text) ?? /^كل (\d+) (?:دقيقة|دقايق|دقائق)$/.exec(text);
-  if (m) return interval(Number(m[1]), `Every ${m[1]} minutes`, `كل ${m[1]} دقيقة`);
-  if (/^(?:every hour|hourly|كل ساعة)$/.test(text)) return interval(60, 'Every hour', 'كل ساعة');
-  if (/^كل ساعتين$/.test(text)) return interval(120, 'Every 2 hours', 'كل ساعتين');
-  m = /^(?:every|each) (\d+) hours?$/.exec(text) ?? /^كل (\d+) (?:ساعات|ساعة)$/.exec(text);
-  if (m) return interval(Number(m[1]) * 60, `Every ${m[1]} hours`, `كل ${m[1]} ساعات`);
+      : { schedule: { kind: 'interval', minutes }, echo };
+  let m = /^(?:every|each) (\d+) minutes?$/.exec(text);
+  if (m) return interval(Number(m[1]), `Every ${m[1]} minutes`);
+  if (/^(?:every hour|hourly)$/.test(text)) return interval(60, 'Every hour');
+  m = /^(?:every|each) (\d+) hours?$/.exec(text);
+  if (m) return interval(Number(m[1]) * 60, `Every ${m[1]} hours`);
 
-  const time = String.raw`(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|الصبح|صباحا|مساء|بالليل|العصر|الظهر|م|ص)?`;
+  const time = String.raw`(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?`;
   const forms: [RegExp, 'day' | 'work' | 'tomorrow'][] = [
     [new RegExp(`^(?:every day|daily) at ${time}$`), 'day'],
     [new RegExp(`^every (?:weekday|workday) at ${time}$`), 'work'],
     [new RegExp(`^tomorrow at ${time}$`), 'tomorrow'],
-    [new RegExp(`^(?:كل يوم|يوميا) الساع[ةه] ${time}$`), 'day'],
-    [new RegExp(`^(?:كل يوم عمل|ايام العمل) الساع[ةه] ${time}$`), 'work'],
-    [new RegExp(`^(?:بكره|بكرة|غدا) الساع[ةه] ${time}$`), 'tomorrow'],
   ];
   for (const [re, kind] of forms) {
     const hit = re.exec(text);
@@ -445,35 +428,32 @@ function mockParse(raw: string, monFri: boolean): MockParsed | 'OUT_OF_RANGE' | 
     let hour = Number(hit[1]);
     const minute = Number(hit[2] ?? '0');
     const period = hit[3] ?? '';
-    const pm = /^(pm|p\.m\.|مساء|بالليل|العصر|م)$/.test(period) || (period === 'الظهر' && hour < 6);
-    const am = /^(am|a\.m\.|الصبح|صباحا|ص)$/.test(period);
+    const pm = /^(pm|p\.m\.)$/.test(period);
+    const am = /^(am|a\.m\.)$/.test(period);
     if ((period !== '' && hour > 12) || hour > 23 || minute > 59) return 'OUT_OF_RANGE';
     if (pm && hour < 12) hour += 12;
     if (am && hour === 12) hour = 0;
     const mm = String(minute).padStart(2, '0');
     const h12 = hour % 12 === 0 ? 12 : hour % 12;
-    const enAt = `${h12}:${mm} ${hour < 12 ? 'AM' : 'PM'}`;
-    const arAt = `${h12}:${mm} ${hour < 12 ? 'صباحًا' : 'مساءً'}`;
+    const clock = `${h12}:${mm} ${hour < 12 ? 'AM' : 'PM'}`;
     if (kind === 'tomorrow') {
       const d = new Date();
       const at = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, hour, minute);
-      return { schedule: { kind: 'once', at: at.toISOString() }, echo: { en: `Once, tomorrow at ${enAt}`, ar: `مرة واحدة، غدًا الساعة ${arAt}` } };
+      return { schedule: { kind: 'once', at: at.toISOString() }, echo: `Once, tomorrow at ${clock}` };
     }
     if (kind === 'work') {
       return {
         schedule: { kind: 'cron', expr: `${minute} ${hour} * * ${monFri ? '1-5' : '0-4'}` },
-        echo: monFri
-          ? { en: `Every weekday (Monday to Friday) at ${enAt}`, ar: `كل يوم عمل (من الاثنين إلى الجمعة) الساعة ${arAt}` }
-          : { en: `Every workday (Sunday to Thursday) at ${enAt}`, ar: `كل يوم عمل (من الأحد إلى الخميس) الساعة ${arAt}` },
+        echo: monFri ? `Every weekday (Monday to Friday) at ${clock}` : `Every workday (Sunday to Thursday) at ${clock}`,
       };
     }
-    return { schedule: { kind: 'cron', expr: `${minute} ${hour} * * *` }, echo: { en: `Every day at ${enAt}`, ar: `كل يوم الساعة ${arAt}` } };
+    return { schedule: { kind: 'cron', expr: `${minute} ${hour} * * *` }, echo: `Every day at ${clock}` };
   }
   return null;
 }
 
 /** The FakeEngine's plain reply, split the way it streams it (two text deltas). */
-export const SAMPLE_REPLY: readonly string[] = Object.freeze(['أهلًا! أنا محرك تجريبي، ', 'وهذا ردّ قصير.']);
+export const SAMPLE_REPLY: readonly string[] = Object.freeze(['Hello! ', 'I am a test engine, and this is a short reply.']);
 
 type StoredRole = 'user' | 'assistant';
 
@@ -482,6 +462,12 @@ export interface MockStoredTool {
   name: string;
   input?: unknown;
   status?: 'pending' | 'approved' | 'denied' | 'done' | 'error';
+  /** The Never rule that stopped it. */
+  never?: { ruleId: string | null };
+  /** Its run is at work now, and knows the step by these. */
+  live?: { runId: string; toolCallId: string };
+  /** Denied because nobody answered. */
+  unanswered?: true;
 }
 
 interface StoredTool extends MockStoredTool {
@@ -622,7 +608,7 @@ export interface MockBridgeOptions {
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
   messages?: Readonly<
-    Record<string, readonly { role: StoredRole; text: string; tools?: readonly MockStoredTool[]; botId?: string }[]>
+    Record<string, readonly { role: StoredRole; text: string; tools?: readonly MockStoredTool[]; botId?: string; why?: StoredMessage['why'] }[]>
   >;
   /**
    * Make a channel answer with this main-side error code. The object form adds main's budget
@@ -666,8 +652,6 @@ export interface MockBridgeOptions {
   detect?: EngineDetectResult;
   /** P3-B6: what engine.installed answers. Default: none (OpenCode not installed). */
   installedEngines?: readonly string[];
-  /** What settings.getLocale answers until a switch. Default: ar. */
-  locale?: Locale;
   /**
    * What settings.getOnboarding answers until a save (P5-F2). Default: done, so tests and the
    * dev page open on the shell; `{ done: false, step: 'meet' }` is a fresh profile.
@@ -781,11 +765,6 @@ export interface MockBridgeOptions {
 
 export type MockMemoryFact = MemoryFact;
 
-/**
- * Sample memory facts for the dev page and tests (P2-B3): user and bot scope, Arabic and English,
- * bot facts on SAMPLE_BOTS (الباحث, Computer operator). The first user fact was edited once, so
- * includeSuperseded shows one earlier version (P2-F3).
- */
 /** P12-G1: the dev page's sample offers: a meeting in two hours and a mail with a deadline. */
 export function sampleOffers(now: Date = new Date()): OfferView[] {
   const at = new Date(now.getTime() + 2 * 60 * 60_000);
@@ -809,7 +788,7 @@ export function sampleBrief(now: Date = new Date()): BriefView {
     madeAt: now.toISOString(),
     meetings: [
       { title: 'Weekly marketing sync', at: at(1) },
-      { title: 'اجتماع خطة التسويق', at: at(3) },
+      { title: 'Marketing plan meeting', at: at(3) },
     ],
     deadlines: ['Grant report due by Thursday'],
     waiting: 1,
@@ -867,12 +846,17 @@ export const SAMPLE_MEMORY_EXPORT = Object.freeze({
   lines: Object.freeze(['Lives in Riyadh', 'Works on marketing at a nonprofit', 'Always answer in English', 'Prefers short summaries']),
 });
 
+/**
+ * Sample memory facts for the dev page and tests (P2-B3): user and bot scope, bot facts on
+ * SAMPLE_BOTS (Researcher, Computer operator). The first user fact was edited once, so
+ * includeSuperseded shows one earlier version (P2-F3).
+ */
 export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01',
     scope: 'user',
     botId: null,
-    text: 'يفضّل الردود القصيرة باللغة العربية',
+    text: 'Prefers short replies in plain English',
     source: 'user',
     runId: null,
     createdAt: '2026-12-10T08:00:00.000Z',
@@ -884,7 +868,7 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c05',
     scope: 'user',
     botId: null,
-    text: 'يفضّل الردود القصيرة',
+    text: 'Prefers short replies',
     source: 'user',
     runId: null,
     createdAt: '2026-12-09T09:00:00.000Z',
@@ -907,7 +891,7 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c03',
     scope: 'bot',
-    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02', // الباحث
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02', // Researcher
     text: 'Cite sources with links; prefer primary sources over blogs',
     source: 'extracted',
     runId: 'run-sample-1',
@@ -920,7 +904,7 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c04',
     scope: 'bot',
     botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03', // Computer operator
-    text: 'مجلد العمل الافتراضي هو المستندات\\Majarra',
+    text: 'The default work folder is Documents\\Majarra',
     source: 'user',
     runId: null,
     createdAt: '2026-12-08T07:00:00.000Z',
@@ -1113,6 +1097,14 @@ export interface MockBridge extends MajarraBridge {
   onUpdatesChanged(listener: (payload: unknown) => void): () => void;
   /** P5-B3: push one raw updates.changed payload, as main would (no checks: tests send bad ones too). */
   emitUpdatesChanged(payload: unknown): void;
+  onBoardChanged(listener: (payload: unknown) => void): () => void;
+  onFilesChanged(listener: (payload: unknown) => void): () => void;
+  onTeamUpdated(listener: (payload: unknown) => void): () => void;
+  onThreadChanged(listener: (payload: unknown) => void): () => void;
+  onSideEvent(listener: (payload: unknown) => void): () => void;
+  onToolOutput(listener: (payload: unknown) => void): () => void;
+  /** Push one raw payload of packages 1 to 6, as main would (no checks: tests send bad ones too). */
+  emitPush(channel: MockPush, payload: unknown): void;
   /** P5-B3: how many times updates.restart quit to install. */
   updateRestarts(): number;
   /** P12-B4: chats askBar.ask started and their first message, oldest first. */
@@ -1174,7 +1166,7 @@ export interface MockBridge extends MajarraBridge {
   /** Every accepted audit.export, in order (P4-F1). The mock writes no file. */
   readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
   /** Every thread.send call, in order. */
-  readonly sent: readonly { threadId: string; text: string; attachments?: string[] }[];
+  readonly sent: readonly { threadId: string; text: string; attachments?: string[]; research?: true }[];
   /** Every accepted thread.fork (P7-B1), in order: the source, the edited message, the new chat. */
   readonly forks: readonly { threadId: string; messageId: string; text: string; newThreadId: string }[];
   /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
@@ -1188,11 +1180,6 @@ export interface MockBridge extends MajarraBridge {
   /** How many accepted run.stopAll calls the mock got (P1-B7). */
   stopAllCalls(): number;
   listenerCount(): number;
-  openExternal(url: string): Promise<unknown>;
-  /** Every url handed to openExternal, in order. */
-  readonly opened: readonly string[];
-  /** The UI language the mock holds now, as main would have saved it. */
-  locale(): Locale;
   /** The onboarding state the mock holds now, as main would have saved it (P5-F2). */
   onboarding(): OnboardingState;
   /** Whether bots may bring each other in, as main would have saved it (P12-H5). */
@@ -1207,7 +1194,7 @@ export interface MockBridge extends MajarraBridge {
 /** FakeEngine's approval script (packages/core engines/fake-engine.ts), as the mock plays it. */
 const APPROVAL_SCRIPT = {
   before: [
-    { type: 'text_delta', text: 'أحتاج إلى تشغيل أمر.' },
+    { type: 'text_delta', text: 'I need to run a command.' },
     { type: 'tool_call', toolCallId: 'tc-shell', name: 'shell', input: { command: 'dir' } },
     {
       type: 'approval_request',
@@ -1219,12 +1206,12 @@ const APPROVAL_SCRIPT = {
     },
   ],
   approved: [
-    { type: 'text_delta', text: 'تم تنفيذ الأمر.' },
+    { type: 'text_delta', text: 'The command ran.' },
     { type: 'usage', inputTokens: 30, outputTokens: 10 },
     { type: 'result', status: 'completed' },
   ],
   denied: [
-    { type: 'text_delta', text: 'لم يُنفَّذ الأمر.' },
+    { type: 'text_delta', text: 'The command did not run.' },
     { type: 'result', status: 'completed' },
   ],
 } as const;
@@ -1249,22 +1236,22 @@ const DEMO_SCRIPT: readonly Record<string, unknown>[] = [
 
 /** FakeEngine's todo script (P8-F2): a TodoWrite checklist sent twice, the second one further on. */
 const TODO_ITEMS = (first: string, second: string) => [
-  { content: 'قراءة الملاحظات', status: first, activeForm: 'أقرأ الملاحظات' },
-  { content: 'كتابة الملخص', status: second, activeForm: 'أكتب الملخص' },
+  { content: 'Read the notes', status: first, activeForm: 'Reading the notes' },
+  { content: 'Write the summary', status: second, activeForm: 'Writing the summary' },
   { content: 'Send the summary', status: 'pending', activeForm: 'Sending the summary' },
 ];
 export const TODO_SCRIPT: readonly Record<string, unknown>[] = [
-  { type: 'text_delta', text: 'سأرتّب العمل في قائمة.' },
+  { type: 'text_delta', text: 'I will put the work in a list.' },
   { type: 'tool_call', toolCallId: 'tc-todo-1', name: 'TodoWrite', input: { todos: TODO_ITEMS('in_progress', 'pending') } },
   { type: 'tool_call', toolCallId: 'tc-todo-2', name: 'TodoWrite', input: { todos: TODO_ITEMS('completed', 'in_progress') } },
-  { type: 'text_delta', text: 'أنهيت القراءة وأكتب الملخص الآن.' },
+  { type: 'text_delta', text: 'I read the notes and am writing the summary now.' },
   { type: 'usage', inputTokens: 30, outputTokens: 12 },
   { type: 'result', status: 'completed' },
 ];
 
 /** FakeEngine's clarify script (P8-F2): one question with two choices; the turn ends unanswered. */
 export const CLARIFY_SCRIPT: readonly Record<string, unknown>[] = [
-  { type: 'text_delta', text: 'قبل أن أبدأ، سؤال واحد.' },
+  { type: 'text_delta', text: 'One question before I start.' },
   {
     type: 'tool_call',
     toolCallId: 'tc-ask',
@@ -1272,12 +1259,12 @@ export const CLARIFY_SCRIPT: readonly Record<string, unknown>[] = [
     input: {
       questions: [
         {
-          question: 'أي صيغة تفضّل للتقرير؟',
-          header: 'الصيغة',
+          question: 'Which format do you want for the report?',
+          header: 'Format',
           multiSelect: false,
           options: [
-            { label: 'ملخص قصير', description: 'صفحة واحدة' },
-            { label: 'تقرير مفصّل', description: 'مع الجداول' },
+            { label: 'Short summary', description: 'One page' },
+            { label: 'Detailed report', description: 'With the tables' },
           ],
         },
       ],
@@ -1304,6 +1291,10 @@ interface StoredMessage {
   botId?: string;
   /** P7-B1: a note handed to a run while it worked. */
   steering?: true;
+  /** A task another bot gave the bot of this chat. */
+  fromBot?: true;
+  /** Why a reply came from another model or bot than the chat's own. */
+  why?: { code: string; detail: string };
 }
 
 /** A stored message as thread.get answers it: tools as summaries, never their input. */
@@ -1312,9 +1303,20 @@ function messageView(m: StoredMessage) {
   if (!tools || tools.length === 0) return { ...rest };
   return {
     ...rest,
-    tools: tools.map((t) => ({ id: t.id, name: t.name, target: toolTarget(t.input), status: t.status ?? 'done' })),
+    tools: tools.map((t) => ({ id: t.id, name: t.name, target: toolTarget(t.input), status: t.status ?? 'done', ...(t.never && { never: t.never }), ...(t.live && { live: t.live }), ...(t.unanswered && { unanswered: t.unanswered }) })),
   };
 }
+
+/** What the person can send words on, and the shape of a key the mock holds them back for. */
+const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'thread.queue.edit', 'job.start', 'job.answer', 'godMode.answer', 'attach.text', 'askBar.ask', 'thread.create', 'thread.rename', 'routine.create', 'routine.update', 'bot.create', 'bot.update', 'bot.draft', 'skills.draft', 'plan.save', 'prompt.save', 'memory.add', 'memory.update', 'learn.keep', 'team.save', 'team.run', 'team.check', 'room.create', 'room.update', 'board.create', 'board.rename', 'board.keep', 'board.change', 'accounts.add', 'accounts.update', 'usage.setPlanPrice', 'machine.add', 'connection.connect', 'localMcp.preview', 'localMcp.pasteEnv', 'thread.setModel', 'apiProviders.setModel', 'settings.addAskRule', 'settings.addNeverRule', 'worktree.commit', 'worktree.ask']);
+/** Where main reads one field: the words of a chat become its name without the key, an address may need one, and arguments have a sentence of their own. */
+const READ_ALONE: Readonly<Record<string, readonly string[]>> = { 'thread.rename': ['title'], 'connection.connect': ['name'], 'localMcp.preview': ['name', 'envNames'] };
+const fieldsOf = (request: unknown): Record<string, unknown> => (request ?? {}) as Record<string, unknown>;
+const holdsKey = (said: unknown): boolean => {
+  if (typeof said === 'string') return /\bghp_[A-Za-z0-9]{36}\b/.test(said);
+  return typeof said === 'object' && said !== null && Object.values(said).some(holdsKey);
+};
+const hasSecretOk = (request: unknown): request is { secretOk: true } => typeof request === 'object' && request !== null && (request as { secretOk?: unknown }).secretOk === true;
 
 /**
  * Stand-in for window.majarra. Same channel list and the same { ok, data | error }
@@ -1326,8 +1328,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const threads: ThreadSummary[] = (options.threads ?? []).map((t) => ({ ...t }));
   const bots: BotSummary[] = (options.bots ?? SAMPLE_BOTS).map((b) => ({ ...b }));
   // Model teams (team.*): saved teams and their runs, in memory.
-  let modelTeams: { id: string; name: string; botId: string; roles: TeamRoleView[]; createdAt: string; updatedAt: string }[] = [];
-  let modelTeamRuns: { id: string; teamId: string; [key: string]: unknown }[] = [];
   const rooms: RoomSummary[] = (options.rooms ?? SAMPLE_ROOMS).map((r) => ({ ...r, memberIds: [...r.memberIds] }));
   const stored = new Map<string, StoredMessage[]>();
   for (const [threadId, list] of Object.entries(options.messages ?? {})) {
@@ -1341,6 +1341,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         createdAt: now(),
         ...(m.tools ? { tools: m.tools.map((t) => ({ ...t, id: crypto.randomUUID() })) } : {}),
         ...(m.botId ? { botId: m.botId } : {}),
+        ...(m.why ? { why: m.why } : {}),
       })),
     );
   }
@@ -1352,7 +1353,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const last = options.usage?.daily(1)[0];
     return last ? { tokens: last.tokens, costUsd: last.costUsd, backgroundCostUsd: last.backgroundCostUsd, capUsd: 2 } : null;
   };
-  const sent: { threadId: string; text: string; attachments?: string[] }[] = [];
+  const sent: { threadId: string; text: string; attachments?: string[]; research?: true }[] = [];
   const forks: { threadId: string; messageId: string; text: string; newThreadId: string }[] = [];
   // P12-O3b: documents the bots delivered, newest first.
   let documents = structuredClone(options.documents ?? []);
@@ -1363,7 +1364,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const botFileRefusal = (name: string): BotFileRefusal | null => (/\.(png|jpe?g|exe|zip)$/i.test(name) ? 'not_text' : null);
   // P12-O3b: files the bar's dialog gave out and askBar.ask has not used yet.
   let askBarPicked: { id: string; name: string }[] = [];
-  const opened: string[] = [];
   const decisions: MockDecision[] = [];
   const prewarmed: string[] = [];
   const toolGets: string[] = [];
@@ -1372,9 +1372,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const stepMs = options.stepMs ?? 400;
   let runs = 0;
   let stops = 0;
-  let locale: Locale = options.locale ?? 'ar';
   let onboarding: OnboardingState = { ...(options.onboarding ?? { done: true, step: 'meet' }) };
   let autoReview = options.autoReview === true;
+  let allowLow = false;
   let allowRules: unknown[] = [...(options.allowRules ?? [])];
   // P8-B3: saved skills, kept in memory for the mock.
   type MockSkill = {
@@ -1514,6 +1514,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     { threadId: string; approvalId: string; nextSeq: number; text: string; shown: boolean }
   >();
 
+  /** Every question that went out and was not answered yet, by approval id: main logs each answer with its run. */
+  const asked = new Map<string, { threadId: string; runId: string; tool: string }>();
+
   function now() {
     return new Date().toISOString();
   }
@@ -1549,11 +1552,19 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const message = { id: crypto.randomUUID(), threadId, role, text, createdAt: now(), ...(botId ? { botId } : {}) };
     stored.set(threadId, [...(stored.get(threadId) ?? []), message]);
     const thread = threads.find((t) => t.id === threadId);
-    if (thread) Object.assign(thread, { updatedAt: message.createdAt });
+    if (thread) {
+      thread.updatedAt = message.createdAt;
+      // As main does: a message brings an archived chat back.
+      delete thread.archivedAt;
+    }
     return message;
   }
 
   function emit(payload: unknown) {
+    const { threadId, event } = (payload ?? {}) as { threadId?: string; event?: { type?: string; runId?: string; approvalId?: string; tool?: string } };
+    if (event?.type === 'approval_request' && threadId && event.runId && event.approvalId) {
+      asked.set(event.approvalId, { threadId, runId: event.runId, tool: event.tool ?? '' });
+    }
     for (const listener of [...listeners]) listener(payload);
   }
 
@@ -1586,6 +1597,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     events.forEach((event, i) => {
       if (event.type === 'text_delta') text += event.text as string;
       if (keepTools && event.type === 'tool_call') tools.push({ id: crypto.randomUUID(), name: String(event.name), input: event.input, status: 'done' });
+      if (keepTools && event.type === 'tool_refused') Object.assign(tools.at(-1) ?? {}, { status: 'denied', never: event.never });
       const reply = text;
       const kept = [...tools];
       const timer = setTimeout(
@@ -1642,6 +1654,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     });
   }
 
+  /** The Never rule that covers a command, by id. */
+  const neverRuleFor = (command: string): string | undefined => {
+    const rules = allowRules as { id: string; effect: string; scope: { kind: string; value: string } }[];
+    return rules.find((r) => r.effect === 'never' && r.scope.kind === 'command' && command.startsWith(r.scope.value))?.id;
+  };
+
   function play(threadId: string, reply: 'approval' | 'demo' | 'demoFail' | 'todo' | 'clarify' | readonly string[]): string {
     runs += 1;
     const runId = `mock-run-${runs}`;
@@ -1654,7 +1672,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       return runId;
     }
     if (reply === 'approval') {
-      const before = APPROVAL_SCRIPT.before;
+      const { before, denied } = APPROVAL_SCRIPT;
+      const never = neverRuleFor(before[1].input.command);
+      if (never) {
+        const refused = { type: 'tool_refused', toolCallId: before[1].toolCallId, never: { ruleId: never } };
+        schedule(threadId, runId, [before[0], before[1], refused, ...denied], 0, '', { keepTools: true });
+        return runId;
+      }
       const text = schedule(threadId, runId, before, 0, '');
       waiting.set(runId, { threadId, approvalId: 'ap-shell', nextSeq: before.length, text, shown: false });
       return runId;
@@ -1820,7 +1844,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     bots.some((b) => b.id !== except && nameKey(b.name) === nameKey(name));
   const botError = (code: string) => ({ ok: false, error: { code, message: 'Request failed' } });
   // Rooms (P2-B2): the same rules as the shared schemas and RoomStore.
-  const ROOM_KEYS = ['roomId', 'name', 'memberIds', 'leadBotId', 'capDaily'];
+  const ROOM_KEYS = ['roomId', 'name', 'memberIds', 'leadBotId', 'capDaily', 'pick'];
   const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
   /** A checked room.create / room.update payload, or null when a field is off. */
   function roomPayload(payload: unknown, required: readonly string[]): Record<string, unknown> | null {
@@ -1833,6 +1857,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       if (name === '' || name.length > ROOM_NAME_MAX) return null;
       p.name = name;
     }
+    if ('pick' in p && p.pick !== 'lead' && p.pick !== 'best') return null;
     if ('memberIds' in p) {
       const ids = p.memberIds;
       if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_ROOM_MEMBERS || !ids.every(isUuid)) return null;
@@ -1852,7 +1877,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 
   const scheduleNow = options.scheduleNow ?? Date.now;
   /** parseSchedule's and previewSchedule's answer: the next times counted as main counts them. */
-  function scheduleReading(schedule: RoutineSchedule, echo: { ar: string; en: string }, timezone: unknown) {
+  function scheduleReading(schedule: RoutineSchedule, echo: string, timezone: unknown) {
     const zone = typeof timezone === 'string' && isTimeZone(timezone) ? timezone : systemTimeZone();
     const runs = nextRuns(schedule, zone, scheduleNow(), SCHEDULE_PREVIEW_RUNS);
     return { schedule, echo, nextRuns: runs.map((at) => new Date(at).toISOString()) };
@@ -1920,14 +1945,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     enabled ? nextRunOfZone(schedule, timezone) : null;
   const copyRoutine = (r: RoutineSummary): RoutineSummary => ({ ...r, schedule: { ...r.schedule } });
   /** The sentences the mock's routine.parseSchedule knows (main reads many more forms). */
-  const MOCK_SCHEDULES: Record<string, { schedule: RoutineSchedule; echo: { ar: string; en: string } }> = {
-    'كل يوم الساعة 9': { schedule: { kind: 'cron', expr: '0 9 * * *' }, echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' } },
-    'every day at 9': { schedule: { kind: 'cron', expr: '0 9 * * *' }, echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' } },
-    'كل ساعة': { schedule: { kind: 'interval', minutes: 60 }, echo: { ar: 'كل ساعة', en: 'Every hour' } },
-    'every 30 minutes': { schedule: { kind: 'interval', minutes: 30 }, echo: { ar: 'كل 30 دقيقة', en: 'Every 30 minutes' } },
+  const MOCK_SCHEDULES: Record<string, MockParsed> = {
+    'every day at 9': { schedule: { kind: 'cron', expr: '0 9 * * *' }, echo: 'Every day at 9:00 AM' },
+    'every 30 minutes': { schedule: { kind: 'interval', minutes: 30 }, echo: 'Every 30 minutes' },
     'every weekday at 7pm': {
       schedule: { kind: 'cron', expr: '0 19 * * 0-4' },
-      echo: { ar: 'كل يوم عمل (من الأحد إلى الخميس) الساعة 7:00 مساءً', en: 'Every workday (Sunday to Thursday) at 7:00 PM' },
+      echo: 'Every workday (Sunday to Thursday) at 7:00 PM',
     },
   };
   function emitRoutineFired(payload: unknown) {
@@ -2104,7 +2127,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     'whisper-small': 510_000_000,
   };
   const voiceOptions = options.voice ?? {};
-  let voiceSetting: VoiceSettingView = { on: voiceOptions.ready === true, model: 'whisper-turbo', language: 'en' };
+  let voiceSetting: VoiceSettingView = { on: voiceOptions.ready === true, model: 'whisper-turbo' };
   const voiceInstalled = new Set<VoiceModelIdView>(voiceOptions.ready === true ? ['whisper-turbo'] : []);
   const voiceTranscribes: number[] = [];
   const voiceDownloads: string[] = [];
@@ -2115,7 +2138,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       bytes: VOICE_BYTES[id],
       available: !(voiceOptions.unavailable ?? []).includes(id),
       installed: voiceInstalled.has(id),
-      needsLanguage: id === 'cohere-transcribe',
     }));
     const ready = voiceSetting.on && voiceEngine && voiceInstalled.has(voiceSetting.model);
     return { setting: { ...voiceSetting }, engine: voiceEngine, models, download: null, ready };
@@ -2150,7 +2172,43 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 
   const painted = new Set<string>();
   const machineMock = createMachineMock();
-  const invoke = async (channel: BridgeChannel, payload: unknown) => {
+  const pushListeners = new Map<MockPush, Set<(payload: unknown) => void>>();
+  const listen = (channel: MockPush) => (listener: (payload: unknown) => void) => {
+    const list = pushListeners.get(channel) ?? new Set();
+    pushListeners.set(channel, list.add(listener));
+    return () => {
+      list.delete(listener);
+    };
+  };
+  const emitPush = (channel: MockPush, payload: unknown) => {
+    for (const listener of [...(pushListeners.get(channel) ?? [])]) listener(payload);
+  };
+  // One line for each package: it answers its own channels in its own file.
+  const world: MockWorld = {
+    threads,
+    bots,
+    queues,
+    documents: () => documents.map((d) => d.document),
+    godSessions: () => godView().sessions,
+    said: (threadId) => stored.get(threadId) ?? [],
+    say: (threadId, text) => {
+      sent.push({ threadId, text });
+      const message = store(threadId, 'user', text);
+      const reply = options.reply ?? SAMPLE_REPLY;
+      if (reply !== 'manual') play(threadId, reply);
+      return message;
+    },
+    push: emitPush,
+  };
+  const packages = [
+    createGodMock(world),
+    createOrchestraMock(world),
+    createBoardsMock(world),
+    createSheetsMock(world),
+    createChatMock(world),
+    createModelMock(world),
+  ];
+  const invoke = async (channel: BridgeChannel, request: unknown) => {
     if (!(BRIDGE_CHANNELS as readonly string[]).includes(channel)) {
       return { ok: false, error: { code: 'UNKNOWN_CHANNEL', message: 'Channel is not allowlisted' } };
     }
@@ -2159,6 +2217,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const failure = options.fail?.[channel];
     if (typeof failure === 'string') return { ok: false, error: { code: failure, message: 'Request failed' } };
     if (failure) return { ok: false, error: { ...failure, message: 'Request failed' } };
+    // Main reads the person's words for keys; the mock knows one shape of them.
+    if (KEY_CHANNELS.has(channel) && !hasSecretOk(request) && holdsKey(READ_ALONE[channel]?.map((field) => fieldsOf(request)[field]) ?? request)) return { ok: false, error: { code: 'SECRET_IN_TEXT', message: 'Request failed' } };
+    const payload = hasSecretOk(request) ? Object.fromEntries(Object.entries(request).filter(([key]) => key !== 'secretOk')) : request;
+    for (const ask of packages) {
+      const answer = ask(channel, payload);
+      if (answer) return answer;
+    }
     if (channel.startsWith('machine.')) return machineMock(channel, payload);
     switch (channel) {
       case 'app.ping': {
@@ -2201,11 +2266,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { ...thread } };
       }
       case 'thread.get': {
-        const { threadId, limit, before, ...rest } = payload as { threadId: string; limit?: unknown; before?: unknown };
+        const { threadId, limit, before, around, ...rest } = payload as { threadId: string; limit?: unknown; before?: unknown; around?: unknown };
         const badPage =
           Object.keys(rest).length > 0 ||
           (limit !== undefined && !(Number.isInteger(limit) && (limit as number) >= 1 && (limit as number) <= THREAD_PAGE_MAX)) ||
-          (before !== undefined && (typeof before !== 'string' || limit === undefined));
+          (before !== undefined && (typeof before !== 'string' || limit === undefined)) ||
+          (around !== undefined && (typeof around !== 'string' || limit === undefined || before !== undefined));
         if (badPage) return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for thread.get' } };
         const thread = threads.find((t) => t.id === threadId);
         if (!thread) return { ok: true, data: null };
@@ -2216,22 +2282,35 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           end = all.findIndex((m) => m.id === before);
           if (end < 0) return { ok: true, data: { ...thread, messages: [], hasMore: false } };
         }
+        if (typeof around === 'string') {
+          // The page that holds the message, with about half of it after the message.
+          const at = all.findIndex((m) => m.id === around);
+          if (at < 0) return botError('NOT_FOUND');
+          end = Math.min(all.length, at + 1 + Math.floor(Number(limit) / 2));
+        }
         const start = typeof limit === 'number' ? Math.max(0, end - limit) : 0;
         const failed = before === undefined ? runErrors.get(threadId) : undefined;
         return {
           ok: true,
-          data: { ...thread, messages: all.slice(start, end).map(messageView), hasMore: start > 0, ...(failed && { lastRunError: failed }) },
+          data: { ...thread, messages: all.slice(start, end).map(messageView), hasMore: start > 0, ...(around !== undefined && end < all.length && { newer: true }), ...(failed && { lastRunError: failed }) },
         };
       }
       case 'thread.setModel': {
-        // P8-F2 /model: like main, only a plain chat; a model id or null for the default.
-        if (!hasKeys(payload, ['threadId', 'model'])) return badSecret(channel);
-        const { threadId, model } = payload as { threadId: unknown; model: unknown };
+        // P8-F2 /model: like main, any chat but a room's or a helper's; a model id or null for the default.
+        const { engine, effort, ...rest } = payload as Record<string, unknown>;
+        if (!hasKeys(rest, ['threadId', 'model'])) return badSecret(channel);
+        const { threadId, model } = rest as { threadId: unknown; model: unknown };
         if (model !== null && (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,99}$/.test(model))) return badSecret(channel);
         const thread = threads.find((t) => t.id === threadId);
-        if (!thread || thread.botId !== undefined || thread.roomId !== undefined) return botError('NOT_FOUND');
+        if (!thread) return botError('NOT_FOUND');
+        if (thread.roomId !== undefined || thread.parentThreadId !== undefined) return botError('CHAT_NOT_ALLOWED');
         if (model === null) delete (thread as { model?: string }).model;
         else Object.assign(thread, { model });
+        // Left out: as it was. null: the bot's own.
+        for (const [key, value] of Object.entries({ engine, effort })) {
+          if (value === null) Reflect.deleteProperty(thread, key);
+          else if (value !== undefined) Object.assign(thread, { [key]: value });
+        }
         modelSets.push({ threadId: thread.id, model });
         return { ok: true, data: { ...thread } };
       }
@@ -2283,7 +2362,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: null };
       }
       case 'thread.send': {
-        const { threadId, text, attachments } = payload as { threadId: string; text: string; attachments?: string[] };
+        const { threadId, text, attachments, research } = payload as { threadId: string; text: string; attachments?: string[]; research?: true };
+        const out = { threadId, text, ...(attachments && { attachments }), ...(research && { research }) };
         // P2-B2: a room thread routes like main; a room with no member left is ROOM_EMPTY, nothing stored.
         const roomId = threads.find((t) => t.id === threadId)?.roomId;
         if (roomId !== undefined) {
@@ -2295,13 +2375,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             // P12-H3: the chat's owner, if it handed on and is still a member, else the room's lead.
             leadBotId: ((o) => (o !== undefined && room?.memberIds.includes(o) ? o : null))(roomOwners.get(threadId)) ?? room?.leadBotId ?? null,
           });
-          sent.push({ threadId, text, ...(attachments && { attachments }) });
+          sent.push(out);
           const message = store(threadId, 'user', text);
           const reply = options.reply ?? SAMPLE_REPLY;
           if (reply !== 'manual') playRoom(threadId, route, typeof reply === 'string' ? SAMPLE_REPLY : reply);
           return { ok: true, data: message };
         }
-        sent.push({ threadId, text, ...(attachments && { attachments }) });
+        sent.push(out);
         const message = store(threadId, 'user', text);
         const reply = options.reply ?? SAMPLE_REPLY;
         if (reply !== 'manual') play(threadId, reply);
@@ -2309,14 +2389,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       }
       case 'thread.fork': {
         // P7-B1: like main's ThreadStore.fork. Words only, never a room, and the source is untouched.
-        const { threadId, messageId, text } = payload as { threadId: string; messageId: string; text: string };
+        const { threadId, messageId, text } = payload as { threadId: string; messageId: string; text?: string };
         // Main wants a uuid; the mock's seeded messages have readable ids, so any id is looked up.
-        if (typeof text !== 'string' || text.trim() === '' || typeof messageId !== 'string' || messageId === '') return badSecret(channel);
+        if ((text !== undefined && (typeof text !== 'string' || text.trim() === '')) || typeof messageId !== 'string' || messageId === '') return badSecret(channel);
         const source = threads.find((t) => t.id === threadId);
         if (!source || source.roomId !== undefined) return botError('NOT_FOUND');
         const history = stored.get(threadId) ?? [];
         const at = history.findIndex((m) => m.id === messageId);
-        if (at < 0 || history[at]?.role !== 'user') return botError('NOT_FOUND');
+        // Without words the copy keeps the message it was made at, whoever wrote it, and sends nothing.
+        if (at < 0 || (text !== undefined && history[at]?.role !== 'user')) return botError('NOT_FOUND');
         const created = now();
         const copy: ThreadSummary = {
           id: crypto.randomUUID(),
@@ -2327,12 +2408,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           // Like main: the copy keeps the source's own mode and model.
           ...(source.mode !== undefined && { mode: source.mode }),
           ...(source.model !== undefined && { model: source.model }),
+          ...(source.engine !== undefined && { engine: source.engine }),
+          ...(source.effort !== undefined && { effort: source.effort }),
+          forkedFrom: { threadId, messageId },
         };
         threads.push(copy);
         stored.set(
           copy.id,
           // Words only: the copies carry no tool rows, as main copies no runs.
-          history.slice(0, at).map((m) => ({
+          history.slice(0, text === undefined ? at + 1 : at).map((m) => ({
             id: crypto.randomUUID(),
             threadId: copy.id,
             role: m.role,
@@ -2341,6 +2425,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             ...(m.botId !== undefined && { botId: m.botId }),
           })),
         );
+        if (text === undefined) return { ok: true, data: { thread: { ...copy }, message: null } };
         forks.push({ threadId, messageId, text, newThreadId: copy.id });
         const message = store(copy.id, 'user', text);
         const reply = options.reply ?? SAMPLE_REPLY;
@@ -2358,7 +2443,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const always = d.always === true && d.decision === 'approve';
         decisions.push(always ? { approvalId: d.approvalId, decision: d.decision, always: true } : { approvalId: d.approvalId, decision: d.decision });
         let saved = false;
-        const allowCount = allowRules.filter((rule) => (rule as { effect?: unknown }).effect !== 'ask').length;
+        const allowCount = allowRules.filter((rule) => !['ask', 'never'].includes(String((rule as { effect?: unknown }).effect))).length;
         if (always && options.alwaysOffer && allowCount < 20) {
           allowRuleIds += 1;
           allowRules = [
@@ -2373,9 +2458,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           ];
           saved = true;
         }
+        const question = asked.get(d.approvalId);
+        asked.delete(d.approvalId);
+        if (found) waiting.delete(found[0]);
+        if (question) {
+          const { tool, threadId, runId } = question;
+          const botId = threads.find((x) => x.id === threadId)?.botId ?? null;
+          appendAudit({ kind: 'approval_decision', threadId, runId, botId, roomId: null, summary: `${tool}: ${outcome} by user` });
+        }
         if (found) {
           const [runId, run] = found;
-          waiting.delete(runId);
           const rest = d.decision === 'approve' ? APPROVAL_SCRIPT.approved : APPROVAL_SCRIPT.denied;
           schedule(run.threadId, runId, rest, run.nextSeq, run.text);
         }
@@ -2604,32 +2696,22 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         allowRules = allowRules.filter((rule) => !(typeof rule === 'object' && rule !== null && (rule as { id?: unknown }).id === p.id));
         return { ok: true, data: { removed: allowRules.length !== before } };
       }
+      case 'settings.addNeverRule':
       case 'settings.addAskRule': {
+        const effect = channel === 'settings.addNeverRule' ? 'never' : 'ask';
         const p = payload as Record<string, unknown>;
         if (!hasKeys(payload, ['botId', 'scope']) || (p.botId !== null && typeof p.botId !== 'string')) return badSecret(channel);
-        if (allowRules.filter((rule) => (rule as { effect?: unknown }).effect === 'ask').length >= 20) return { ok: true, data: { rule: null } };
+        if (allowRules.filter((rule) => (rule as { effect?: unknown }).effect === effect).length >= 20) return { ok: true, data: { rule: null } };
         allowRuleIds += 1;
         const rule = {
           id: `00000000-0000-4000-8000-${String(allowRuleIds).padStart(12, '0')}`,
           botId: p.botId,
           scope: p.scope,
-          effect: 'ask',
+          effect,
           createdAt: '2026-12-12T00:00:00.000Z',
         };
         allowRules = [...allowRules, rule];
         return { ok: true, data: { rule } };
-      }
-      case 'settings.getLocale':
-        return { ok: true, data: { locale } };
-      case 'settings.setLocale': {
-        // Same strict check as main's zod schema: only { locale: 'ar' | 'en' }.
-        const p = payload as Record<string, unknown> | null;
-        const keys = p && typeof p === 'object' ? Object.keys(p) : [];
-        if (!p || keys.length !== 1 || keys[0] !== 'locale' || (p.locale !== 'ar' && p.locale !== 'en')) {
-          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setLocale' } };
-        }
-        locale = p.locale;
-        return { ok: true, data: { locale } };
       }
       case 'settings.getYesRules':
         return { ok: true, data: { ...yesRules } };
@@ -2652,12 +2734,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { ...yesRules } };
       }
       case 'settings.getAutoReview':
-        return { ok: true, data: { enabled: autoReview } };
+        return { ok: true, data: { enabled: autoReview, allowLow } };
       case 'settings.setAutoReview': {
         const p = payload as Record<string, unknown> | null;
-        if (!hasKeys(payload, ['enabled']) || typeof p?.enabled !== 'boolean') return badSecret(channel);
+        if (!hasKeys(payload, p?.allowLow === undefined ? ['enabled'] : ['enabled', 'allowLow']) || typeof p?.enabled !== 'boolean') return badSecret(channel);
+        if (p.allowLow !== undefined && typeof p.allowLow !== 'boolean') return badSecret(channel);
         autoReview = p.enabled;
-        return { ok: true, data: { enabled: autoReview } };
+        allowLow = p.allowLow ?? allowLow;
+        return { ok: true, data: { enabled: autoReview, allowLow } };
       }
       case 'settings.getOnboarding':
         return { ok: true, data: { ...onboarding } };
@@ -2797,16 +2881,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { warmed: true } };
       }
       case 'approval.listPending': {
-        // Same strict shape as main's schema: { threadId } and nothing else.
+        // Same strict shape as main's schema: { threadId } and, to ask for its roles and helpers too, family.
         const p = payload as Record<string, unknown> | null;
         const keys = p && typeof p === 'object' ? Object.keys(p) : [];
-        if (!p || keys.length !== 1 || keys[0] !== 'threadId' || typeof p.threadId !== 'string') {
+        const family = p?.family === true;
+        if (!p || keys.length !== (family ? 2 : 1) || typeof p.threadId !== 'string') {
           return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for approval.listPending' } };
         }
         // Like main: only approvals whose card already went out and nobody has decided.
         const request = APPROVAL_SCRIPT.before[2];
         const approvals: PendingApproval[] = [...waiting]
-          .filter(([, w]) => w.threadId === p.threadId && w.shown)
+          .filter(([, w]) => w.shown && (w.threadId === p.threadId || (family && threads.some((x) => x.id === w.threadId && x.parentThreadId === p.threadId))))
           .map(([runId, w]) => ({
             approvalId: w.approvalId,
             runId,
@@ -2814,6 +2899,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             tool: request.tool,
             summary: request.summary,
             risk: request.risk,
+            ...(family && { threadId: w.threadId }),
           }));
         return { ok: true, data: { approvals } };
       }
@@ -3018,9 +3104,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         briefSettings = { enabled: p.enabled, time: p.time };
         return { ok: true, data: { settings: briefSettings } };
       }
-      case 'documents.list':
-        if (!hasKeys(payload, [])) return badSecret(channel);
-        return { ok: true, data: { documents: documents.map((d) => ({ ...d.document })) } };
       case 'documents.get':
       case 'documents.discard': {
         const p = (payload ?? {}) as { id?: unknown };
@@ -3038,8 +3121,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!found) return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
         const words = structuredClone(p.words) as DocumentWordsView;
         // Like main: a PDF takes Latin text only (the mock checks for Arabic and Hebrew).
-        const all = [words.title, ...(words.blocks ?? []).flatMap((b) => (b.kind === 'bullets' ? b.items : [b.text]))].join(' ');
-        if (found.document.format === 'pdf' && /[\u0590-\u08ff]/.test(all)) return { ok: true, data: { problem: 'pdf_latin' } };
+        if (found.document.format === 'pdf' && /[\u0590-\u08ff]/.test(JSON.stringify(words))) return { ok: true, data: { problem: 'pdf_latin' } };
         found.words = words;
         found.document = { ...found.document, title: words.title, kept: true };
         return { ok: true, data: { document: { ...found.document } } };
@@ -3093,116 +3175,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const gone = botSessions.find((s) => s.site === p.site);
         botSessions = botSessions.filter((s) => s.site !== p.site);
         return { ok: true, data: { removed: gone?.cookies ?? 0 } };
-      }
-      case 'pipeline.start': {
-        const p = (payload ?? {}) as { title?: unknown; goal?: unknown; botIds?: unknown };
-        const ok =
-          hasKeys(payload, ['title', 'goal', 'botIds']) &&
-          typeof p.title === 'string' &&
-          p.title.trim().length >= 1 &&
-          p.title.trim().length <= 80 &&
-          typeof p.goal === 'string' &&
-          p.goal.trim().length >= 1 &&
-          p.goal.trim().length <= 4_000 &&
-          Array.isArray(p.botIds) &&
-          p.botIds.length >= 2 &&
-          p.botIds.length <= 5;
-        if (!ok) return badSecret(channel);
-        const ids = p.botIds as unknown[];
-        const steps = ids.map((id) => bots.find((b) => b.id === id));
-        if (steps.some((b) => b === undefined)) return botError('NOT_FOUND');
-        const at = now();
-        const title = (p.title as string).trim();
-        const made = steps.map((b, i) => {
-          const thread = { id: crypto.randomUUID(), title: `${title} (${String(i + 1)}/${String(steps.length)}: ${b?.name ?? ''})`, createdAt: at, updatedAt: at, botId: b?.id ?? '' };
-          threads.push(thread);
-          return thread.id;
-        });
-        return { ok: true, data: { threadIds: made } };
-      }
-      // Model teams: kept in memory; estimates from a small made-up history so the screen has figures.
-      case 'team.list':
-        return { ok: true, data: { teams: modelTeams.map((t) => ({ ...t, roles: t.roles.map((r) => ({ ...r })) })) } };
-      case 'team.save': {
-        const p = (payload ?? {}) as { id?: unknown; name?: unknown; botId?: unknown; roles?: unknown };
-        const roles = Array.isArray(p.roles) ? p.roles.map(readRole) : [];
-        const name = typeof p.name === 'string' ? p.name.trim() : '';
-        if (name.length < 1 || name.length > 60 || roles.length < 2 || roles.length > 5 || roles.some((r) => r === null)) return badSecret(channel);
-        if (!bots.some((b) => b.id === p.botId)) return botError('NOT_FOUND');
-        const at = now();
-        const existing = typeof p.id === 'string' ? modelTeams.find((t) => t.id === p.id) : undefined;
-        if (typeof p.id === 'string' && existing === undefined) return botError('NOT_FOUND');
-        const team = { id: existing?.id ?? crypto.randomUUID(), name, botId: p.botId as string, roles: roles as TeamRoleView[], createdAt: existing?.createdAt ?? at, updatedAt: at };
-        modelTeams = [team, ...modelTeams.filter((t) => t.id !== team.id)];
-        return { ok: true, data: team };
-      }
-      case 'team.delete': {
-        const p = (payload ?? {}) as { id?: unknown };
-        const before = modelTeams.length;
-        modelTeams = modelTeams.filter((t) => t.id !== p.id);
-        return { ok: true, data: { deleted: modelTeams.length < before } };
-      }
-      case 'team.estimate': {
-        const p = (payload ?? {}) as { roles?: unknown };
-        const roles = Array.isArray(p.roles) ? p.roles.map(readRole) : [];
-        if (roles.length < 2 || roles.some((r) => r === null)) return badSecret(channel);
-        return { ok: true, data: mockTeamEstimate(roles as TeamRoleView[]) };
-      }
-      case 'team.run': {
-        const p = (payload ?? {}) as { teamId?: unknown; goal?: unknown };
-        const team = modelTeams.find((t) => t.id === p.teamId);
-        if (team === undefined) return botError('NOT_FOUND');
-        if (typeof p.goal !== 'string' || p.goal.trim() === '') return badSecret(channel);
-        const at = now();
-        const estimate = mockTeamEstimate(team.roles);
-        const threadIds = team.roles.map((r, i) => {
-          const thread = { id: crypto.randomUUID(), title: `${team.name} (${String(i + 1)}/${String(team.roles.length)})`, createdAt: at, updatedAt: at, botId: team.botId };
-          threads.push(thread);
-          return thread.id;
-        });
-        const run = {
-          id: crypto.randomUUID(),
-          teamId: team.id,
-          status: 'done',
-          startedAt: at,
-          endedAt: at,
-          sentBack: 0,
-          roles: team.roles.map((r, i) => {
-            const e = estimate.roles[i];
-            const plan = e?.plan ?? false;
-            return { ...r, threadId: threadIds[i] ?? '', status: 'done', estimate: e, costUsd: plan ? null : (e?.highUsd ?? 0.02), listUsd: plan ? (e?.listHighUsd ?? 0.3) : null, seconds: e?.seconds ?? 60, turns: 1 };
-          }),
-        };
-        modelTeamRuns = [run, ...modelTeamRuns];
-        return { ok: true, data: { runId: run.id, threadIds } };
-      }
-      case 'team.runs': {
-        const p = (payload ?? {}) as { teamId?: unknown };
-        return { ok: true, data: { runs: modelTeamRuns.filter((r) => r.teamId === p.teamId).slice(0, 10) } };
-      }
-      case 'team.exportPack': {
-        const p = (payload ?? {}) as { teamId?: unknown };
-        const team = modelTeams.find((t) => t.id === p.teamId);
-        if (team === undefined) return botError('NOT_FOUND');
-        return { ok: true, data: { text: JSON.stringify({ format: 'majarra.team-pack', version: 1, name: team.name, roles: team.roles }, null, 2) } };
-      }
-      case 'team.importPack': {
-        const p = (payload ?? {}) as { text?: unknown; botId?: unknown };
-        let pack: unknown;
-        try {
-          pack = JSON.parse(typeof p.text === 'string' ? p.text : '');
-        } catch {
-          return botError('PACK_INVALID');
-        }
-        const rec = (pack ?? {}) as { format?: unknown; name?: unknown; roles?: unknown };
-        const roles = Array.isArray(rec.roles) ? rec.roles.map(readRole) : [];
-        if (rec.format !== 'majarra.team-pack' || typeof rec.name !== 'string' || roles.length < 2 || roles.some((r) => r === null)) return botError('PACK_INVALID');
-        if (/sk-[A-Za-z0-9_-]{16,}/.test(p.text as string)) return botError('PACK_SECRET');
-        if (!bots.some((b) => b.id === p.botId)) return botError('NOT_FOUND');
-        const at = now();
-        const team = { id: crypto.randomUUID(), name: rec.name, botId: p.botId as string, roles: roles as TeamRoleView[], createdAt: at, updatedAt: at };
-        modelTeams = [team, ...modelTeams];
-        return { ok: true, data: team };
       }
       case 'botFiles.list':
       case 'botFiles.add':
@@ -3748,6 +3720,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           memberIds: [...memberIds],
           leadBotId: (p.leadBotId as string | undefined) ?? memberIds[0] ?? null,
           capDaily: (p.capDaily as number | null | undefined) ?? null,
+          pick: 'lead',
           createdAt: at,
           updatedAt: at,
         };
@@ -3768,6 +3741,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         Object.assign(room, {
           ...(p.name !== undefined && { name: p.name as string }),
           ...(p.capDaily !== undefined && { capDaily: p.capDaily as number | null }),
+          ...(p.pick !== undefined && { pick: p.pick as 'lead' | 'best' }),
           memberIds: [...memberIds],
           leadBotId: keep !== null && memberIds.includes(keep) ? keep : (memberIds[0] ?? null),
           updatedAt: now(),
@@ -3857,7 +3831,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (
           !p ||
           typeof p !== 'object' ||
-          !Object.keys(p).every((k) => k === 'threadId' || k === 'goal' || k === 'budgetUsd' || k === 'persist') ||
+          !Object.keys(p).every((k) => k === 'threadId' || k === 'goal' || k === 'budgetUsd' || k === 'persist' || k === 'tries') ||
+          (p.tries !== undefined && p.tries !== 'no_limit' && !(Number.isInteger(p.tries) && (p.tries as number) >= 1 && (p.tries as number) <= 1000)) ||
           (p.persist !== undefined && typeof p.persist !== 'boolean') ||
           !isUuid(p.threadId) ||
           typeof p.goal !== 'string' ||
@@ -3903,7 +3878,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (
           !p ||
           typeof p !== 'object' ||
-          !Object.keys(p).every((k) => k === 'jobId' || k === 'text' || k === 'budgetUsd' || k === 'approve') ||
+          !Object.keys(p).every((k) => ['jobId', 'text', 'budgetUsd', 'approve', 'position'].includes(k)) ||
+          (p.position !== undefined && !Number.isInteger(p.position)) ||
           (p.approve !== undefined && typeof p.approve !== 'boolean') ||
           !isJobRef(p.jobId) ||
           typeof p.text !== 'string' ||
@@ -3915,6 +3891,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         const job = jobs.find((j) => j.id === p.jobId);
         if (!job) return botError('NOT_FOUND');
+        if (p.position !== undefined) {
+          // God mode: the answer to one parked step, while the job goes on around it.
+          const step = job.items.find((i) => i.position === p.position && i.parked !== undefined);
+          if (step) {
+            const open = { ...step };
+            delete open.parked;
+            touchJob(job, { items: job.items.map((i) => (i === step ? open : i)) });
+          }
+          return { ok: true, data: { answered: step !== undefined } };
+        }
         if (job.status !== 'blocked') return { ok: true, data: { answered: false } };
         jobAnswers.push({
           jobId: job.id,
@@ -4662,11 +4648,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const p = (payload ?? {}) as Record<string, unknown>;
         if (options.fileView) return { ok: true, data: options.fileView(p) };
         if (p.pick === true) return { ok: true, data: { ok: false, problem: 'canceled' } };
-        const text = 'city,people\nRiyadh,7700000\nJeddah,3700000\n';
-        return {
-          ok: true,
-          data: { ok: true, file: { token: crypto.randomUUID(), name: 'cities.csv', format: 'csv', bytes: text.length, text, canSave: true, savesAs: false } },
-        };
+        const text = '# Opening day\n\nDoors at nine, first tour at ten.\n';
+        return { ok: true, data: { ok: true, file: { token: crypto.randomUUID(), name: 'opening-day.md', format: 'markdown', bytes: text.length, text, canSave: true, savesAs: false } } };
       }
       case 'fileView.save': {
         const p = payload as { token?: unknown; text?: unknown } | null;
@@ -4810,9 +4793,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: voiceStatus() };
       case 'voice.set': {
         const p = payload as Record<string, unknown>;
-        if (!hasKeys(payload, ['on', 'model', 'language']) || typeof p.on !== 'boolean' || !isVoiceModel(p.model)) return badSecret(channel);
-        if (typeof p.language !== 'string' || !(VOICE_LANGUAGES as readonly string[]).includes(p.language)) return badSecret(channel);
-        voiceSetting = { on: p.on, model: p.model, language: p.language as VoiceSettingView['language'] };
+        if (!hasKeys(payload, ['on', 'model']) || typeof p.on !== 'boolean' || !isVoiceModel(p.model)) return badSecret(channel);
+        voiceSetting = { on: p.on, model: p.model };
         return { ok: true, data: voiceStatus() };
       }
       case 'voice.download': {
@@ -4923,8 +4905,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: godView() };
       case 'godMode.enable': {
-        if (!hasKeys(payload, ['scope', 'minutes', 'untilJobEnd', 'cap', 'currency', 'phrase'])) return badSecret(channel);
-        const p = payload as Record<string, unknown>;
+        const { target, ...p } = payload as Record<string, unknown>;
+        if (!hasKeys(p, ['scope', 'minutes', 'untilJobEnd', 'cap', 'currency', 'phrase'])) return badSecret(channel);
+        const place = (target ?? { kind: 'pc' }) as { kind: 'pc' } | { kind: 'machine'; machineId: string };
+        if (place.kind !== 'pc' && (place.kind !== 'machine' || typeof place.machineId !== 'string')) return badSecret(channel);
         const scope = p.scope as Record<string, unknown> | null;
         const scopeOk =
           typeof scope === 'object' && scope !== null && ((scope.kind === 'chat' && typeof scope.threadId === 'string') || (scope.kind === 'bot' && typeof scope.botId === 'string'));
@@ -4946,6 +4930,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         godSessions = godSessions.filter((g) => !same(g));
         const now = Date.now();
         godSessions.push({
+          target: { ...place },
+          status: 'on',
+          waiting: 0,
           id: `god-${++godIds}`,
           scope: s.kind === 'chat' ? { kind: 'chat', threadId: s.threadId } : { kind: 'bot', botId: s.botId },
           startedAt: new Date(now).toISOString(),
@@ -4956,6 +4943,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           spent: 0,
         });
         audit('god_mode', `on: ${String(p.minutes)} min, cap ${String(p.cap)} ${String(p.currency)}`);
+        return { ok: true, data: godView() };
+      }
+      case 'godMode.confirm': {
+        const { id } = payload as { id?: unknown };
+        if (!godSessions.some((g) => g.id === id)) return botError('NOT_FOUND');
+        godSessions = godSessions.map((g) => (g.id === id ? { ...g, status: 'on' } : g));
+        audit('god_mode', 'carried on');
         return { ok: true, data: godView() };
       }
       case 'godMode.stop': {
@@ -5119,7 +5113,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const known = MOCK_SCHEDULES[p.text.trim().replace(/\s+/g, ' ').toLowerCase()] ?? mockParse(p.text, p.workWeek === 'mon_fri');
         if (known === 'OUT_OF_RANGE') return botError('SCHEDULE_OUT_OF_RANGE');
         if (!known) return botError('SCHEDULE_NOT_UNDERSTOOD');
-        return { ok: true, data: scheduleReading({ ...known.schedule }, { ...known.echo }, p.timezone) };
+        return { ok: true, data: scheduleReading({ ...known.schedule }, known.echo, p.timezone) };
       }
       case 'routine.previewSchedule': {
         const p = payload as Record<string, unknown> | null;
@@ -5156,9 +5150,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         } else {
           schedule = { kind: 'once', at: draft.at as string };
         }
-        const at = scheduleNow();
-        const echo = { ar: describeSchedule(schedule, 'ar', at), en: describeSchedule(schedule, 'en', at) };
-        return { ok: true, data: scheduleReading(schedule, echo, p.timezone) };
+        return { ok: true, data: scheduleReading(schedule, describeSchedule(schedule, scheduleNow()), p.timezone) };
       }
     }
   };
@@ -5244,6 +5236,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     emitUpdatesChanged(payload: unknown) {
       for (const listener of [...updateListeners]) listener(payload);
     },
+    onBoardChanged: listen('board.changed'),
+    onFilesChanged: listen('files.changed'),
+    onTeamUpdated: listen('team.updated'),
+    onThreadChanged: listen('thread.changed'),
+    onSideEvent: listen('side.event'),
+    onToolOutput: listen('run.toolOutput'),
+    emitPush,
     updateRestarts: () => updateRestarts,
     askBarAsks: () => askBarAsks.map((a) => ({ ...a })),
     documentsNow: () => structuredClone(documents),
@@ -5306,20 +5305,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     modelSets,
     stopAllCalls: () => stops,
     listenerCount: () => listeners.size,
-    // Like main's https-only allowlist: anything but https is refused.
-    async openExternal(url: string) {
-      if (!/^https:\/\//.test(url)) return { ok: false, error: { code: 'FORBIDDEN_URL', message: 'Only https' } };
-      opened.push(url);
-      return { ok: true, data: null };
-    },
-    opened,
-    locale: () => locale,
     onboarding: () => ({ ...onboarding }),
     botToBot: () => botToBot,
     tokenSavings: () => ({ ...tokenSavings }),
-    // Same limits as the preload: 1 to 8192 characters, false otherwise, never throws.
+    // Same limits as the preload: 1 to a million characters, false otherwise, never throws.
     async copyText(text: string) {
-      if (typeof text !== 'string' || text.length === 0 || text.length > 8192) return false;
+      if (typeof text !== 'string' || text.length === 0 || text.length > MAX_CLIPBOARD_TEXT) return false;
       copied.push(text);
       return true;
     },
@@ -5329,8 +5320,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 
 /**
  * Sample galaxy for the plain Vite dev page and tests (UX-1). Its bots are SAMPLE_BOTS, which
- * the mock's bot.list answers too (P2-B1); room.list answers SAMPLE_ROOMS (P2-B2). Names are user
- * data and mixed Arabic/English on purpose, like the threads above.
+ * the mock's bot.list answers too (P2-B1); room.list answers SAMPLE_ROOMS (P2-B2).
  */
 export const SAMPLE_GALAXY: GalaxyView = Object.freeze({
   bots: Object.freeze(
@@ -5344,7 +5334,7 @@ export const SAMPLE_GALAXY: GalaxyView = Object.freeze({
   rooms: Object.freeze([
     {
       id: 'room-launch',
-      name: 'غرفة الإطلاق',
+      name: 'Launch room',
       botIds: [SAMPLE_BOTS[1], SAMPLE_BOTS[2], SAMPLE_BOTS[0]].flatMap((b) => (b ? [b.id] : [])),
     },
   ] satisfies RoomView[]),
@@ -5437,7 +5427,7 @@ const SAMPLE_DIFF: readonly DiffFile[] = [
         lines: [
           { kind: 'context', text: 'export function greet(name: string) {', oldNo: 1, newNo: 1 },
           { kind: 'del', text: '  return `Hello ${name}`;', oldNo: 2, newNo: null },
-          { kind: 'add', text: '  return `مرحبًا ${name}`;', oldNo: null, newNo: 2 },
+          { kind: 'add', text: '  return `Welcome, ${name}`;', oldNo: null, newNo: 2 },
           { kind: 'context', text: '}', oldNo: 3, newNo: 3 },
         ],
       },
@@ -5448,6 +5438,6 @@ const SAMPLE_DIFF: readonly DiffFile[] = [
     oldPath: null,
     status: 'added',
     binary: false,
-    hunks: [{ header: '@@ -0,0 +1,2 @@', lines: [{ kind: 'add', text: '# Notes', oldNo: null, newNo: 1 }, { kind: 'add', text: 'ملاحظات', oldNo: null, newNo: 2 }] }],
+    hunks: [{ header: '@@ -0,0 +1,2 @@', lines: [{ kind: 'add', text: '# Notes', oldNo: null, newNo: 1 }, { kind: 'add', text: 'First draft', oldNo: null, newNo: 2 }] }],
   },
 ];

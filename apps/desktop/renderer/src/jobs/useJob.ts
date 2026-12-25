@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { JobView, MajarraBridge } from '../bridge';
+import type { JobTries, JobView, MajarraBridge } from '../bridge';
+import { HELD } from '../godmode/HeldKey';
+import { keepSecret } from '../godmode/api';
+import type { MessageKey } from '../i18n';
 import { connectAppsTools, type ConnectAppsTools } from './appSuggestions';
 import { answerJob, cancelJob, getJob, getSiteWarnings, onJobUpdated, startJob, type SiteWarningView } from './api';
 
@@ -16,18 +19,20 @@ export interface JobState {
   busy: boolean;
   problem: JobProblem | null;
   /** Start a job on the thread; resolves true when main took it. `persist`: started with Goal mode on. */
-  start: (goal: string, budgetUsd?: number, persist?: boolean) => Promise<boolean>;
+  start: (goal: string, budgetUsd?: number, persist?: boolean, more?: { tries?: JobTries; secretOk?: true }, onHeld?: () => void) => Promise<boolean>;
   /**
    * Answer the job's one question; budgetUsd answers a `cap` block (null: no budget) and approve a
-   * `run_check` block. Resolves true when main took it.
+   * `run_check` block; secretOk sends words that hold a key as they are. Resolves true when main took it.
    */
-  answer: (text: string, budgetUsd?: number | null, approve?: boolean) => Promise<boolean>;
+  answer: (text: string, budgetUsd?: number | null, approve?: boolean, secretOk?: true) => Promise<boolean>;
   cancel: () => Promise<void>;
   clearProblem: () => void;
   /** P12-D3: sites in a goal that often stop automated browsers; empty when unknown. Never throws. */
   siteWarnings?: (goal: string) => Promise<SiteWarningView[]>;
   /** P12-K4: find and connect the apps a `connect` block names, from the question itself. */
   connectApps?: ConnectAppsTools;
+  /** Saves what a `secret` block asks for in the vault: true, or what to say when it is not saved. */
+  saveSecret?: (name: string, value: string) => Promise<true | MessageKey>;
 }
 
 /** A newer view of the same job, or another job: never step back to an older view of one job. */
@@ -36,15 +41,18 @@ const fresher = (next: JobView, now: JobView | null) => !now || now.id !== next.
 /**
  * Goal mode for one thread (P11-F1): the thread's newest job from job.get, kept live by job.updated
  * pushes for that thread only, with start / answer / cancel. Never throws; failures land in `problem`.
+ * `onStart`: a goal began here.
  */
-export function useJob(bridge: MajarraBridge | null, threadId: string | null): JobState {
+export function useJob(bridge: MajarraBridge | null, threadId: string | null, onStart?: (goal: string) => void): JobState {
   const [slot, setSlot] = useState<{ threadId: string | null; job: JobView | null }>({ threadId, job: null });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<JobProblem | null>(null);
   const threadRef = useRef(threadId);
+  const started = useRef(onStart);
   useEffect(() => {
     threadRef.current = threadId;
-  }, [threadId]);
+    started.current = onStart;
+  });
 
   // A thread switch starts from nothing: the last thread's job never shows on this one.
   if (slot.threadId !== threadId) {
@@ -80,26 +88,29 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null): J
   }, [bridge, threadId, take]);
 
   const start = useCallback(
-    async (goal: string, budgetUsd?: number, persist?: boolean) => {
+    async (goal: string, budgetUsd?: number, persist?: boolean, more: { tries?: JobTries; secretOk?: true } = {}, onHeld?: () => void) => {
       if (!bridge || !threadId) return false;
+      const told = started.current;
       setBusy(true);
       setProblem(null);
-      const r = await startJob(bridge, { threadId, goal, ...(budgetUsd !== undefined && { budgetUsd }), ...(persist === true && { persist }) });
+      const r = await startJob(bridge, { threadId, goal, ...(budgetUsd !== undefined && { budgetUsd }), ...(persist === true && { persist }), ...more });
       setBusy(false);
       if (!r.ok) {
         setProblem({ action: 'start', code: r.code });
+        if (r.code === HELD) onHeld?.();
         // Another window may have started one: show it.
         if (r.code === 'JOB_OPEN') reload(threadId);
         return false;
       }
       take(r.value);
+      told?.(goal);
       return true;
     },
     [bridge, threadId, reload, take],
   );
 
   const answer = useCallback(
-    async (text: string, budgetUsd?: number | null, approve?: boolean) => {
+    async (text: string, budgetUsd?: number | null, approve?: boolean, secretOk?: true) => {
       if (!bridge || !job) return false;
       setBusy(true);
       setProblem(null);
@@ -108,6 +119,7 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null): J
         text,
         ...(budgetUsd !== undefined && { budgetUsd }),
         ...(approve !== undefined && { approve }),
+        ...(secretOk && { secretOk }),
       });
       setBusy(false);
       reload(job.threadId);
@@ -148,5 +160,7 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null): J
 
   const connectApps = useMemo(() => (bridge ? connectAppsTools(bridge) : undefined), [bridge]);
 
-  return { job, busy, problem, start, answer, cancel, clearProblem, siteWarnings, ...(connectApps && { connectApps }) };
+  const saveSecret = useMemo(() => (bridge ? (name: string, value: string) => keepSecret(bridge, name, value) : undefined), [bridge]);
+
+  return { job, busy, problem, start, answer, cancel, clearProblem, siteWarnings, ...(connectApps && { connectApps }), ...(saveSecret && { saveSecret }) };
 }

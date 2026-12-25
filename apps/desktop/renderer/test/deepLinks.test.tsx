@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from '../src/App';
-import { LocaleRoot } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS, sampleBrief, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { DEEP_LINK_TEXT_MAX, readDeepLink, takeDeepLink } from '../src/links/deepLinks';
@@ -12,7 +11,7 @@ const BOT = SAMPLE_BOTS[1]?.id ?? '';
 const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
 function bridgeWith(opts: MockBridgeOptions = {}) {
-  const mock = createMockBridge({ onboarding: { done: true, step: 'message' }, locale: 'en', ...opts });
+  const mock = createMockBridge({ onboarding: { done: true, step: 'message' }, ...opts });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
   return { bridge, invoke, mock };
@@ -20,9 +19,7 @@ function bridgeWith(opts: MockBridgeOptions = {}) {
 
 function renderApp(bridge: MajarraBridge) {
   render(
-    <LocaleRoot initialLocale="en" bridge={bridge}>
-      <App bridge={bridge} />
-    </LocaleRoot>,
+    <App bridge={bridge} />,
   );
 }
 
@@ -79,7 +76,7 @@ describe('deep links in Majarra’s window (P12-I5)', () => {
   it('opens a chat a link names while Majarra is open', async () => {
     const { bridge, mock } = bridgeWith({ reply: ['Twelve thousand.'] });
     renderApp(bridge);
-    await screen.findByRole('navigation', { name: 'Galaxy' });
+    await screen.findByRole('navigation', { name: en.sideNav });
     const started = (await mock.invoke('askBar.ask', { text: 'What is the total?' })) as { data: { threadId: string } };
     act(() => mock.emitDeepLink({ kind: 'chat', threadId: started.data.threadId }));
     expect((await screen.findAllByText('What is the total?')).length).toBeGreaterThan(0);
@@ -88,7 +85,7 @@ describe('deep links in Majarra’s window (P12-I5)', () => {
   it('opens a bot’s chat, and a plain new chat for a bot Majarra does not have', async () => {
     const { bridge, mock } = bridgeWith();
     renderApp(bridge);
-    await screen.findByRole('navigation', { name: 'Galaxy' });
+    await screen.findByRole('navigation', { name: en.sideNav });
     // The bot list is in once the bots show.
     expect((await screen.findAllByText(SAMPLE_BOTS[1]?.name ?? '')).length).toBeGreaterThan(0);
     act(() => mock.emitDeepLink({ kind: 'bot', botId: BOT }));
@@ -102,7 +99,7 @@ describe('deep links in Majarra’s window (P12-I5)', () => {
   it("the brief's notification shows the brief on Home and keeps a message being typed there (UX-10)", async () => {
     const { bridge, mock } = bridgeWith({ brief: { today: sampleBrief(new Date()) } });
     renderApp(bridge);
-    await screen.findByRole('navigation', { name: 'Galaxy' });
+    await screen.findByRole('navigation', { name: en.sideNav });
     const box = await screen.findByRole('textbox', { name: /message/i });
     fireEvent.change(box, { target: { value: 'Half a thought' } });
     act(() => mock.emitDeepLink({ kind: 'brief' }));
@@ -138,7 +135,7 @@ describe('deep links in Majarra’s window (P12-I5)', () => {
   it('drops a payload that is not a link', async () => {
     const { bridge, mock, invoke } = bridgeWith();
     renderApp(bridge);
-    await screen.findByRole('navigation', { name: 'Galaxy' });
+    await screen.findByRole('navigation', { name: en.sideNav });
     act(() => mock.emitDeepLink({ kind: 'new', text: 'Pay the invoice', send: true }));
     expect(screen.queryByDisplayValue('Pay the invoice')).not.toBeInTheDocument();
     expect(invoke).not.toHaveBeenCalledWith('thread.send', expect.anything());

@@ -1,4 +1,4 @@
-import type { AuditEvent, AuditFilter, Locale } from '@majarra/shared';
+import type { AuditEvent, AuditFilter } from '@majarra/shared';
 
 /**
  * P4-F1 "Save a copy" of the logbook. Main asks where with its own native save dialog and writes
@@ -25,8 +25,6 @@ export interface AuditSaverDeps {
   /** Electron's dialog.showSaveDialog, bound to the app window when there is one. */
   showSaveDialog: (options: SaveDialogOptions) => Promise<SaveDialogAnswer>;
   writeFile: (filePath: string, contents: string) => Promise<void>;
-  /** The UI language, for the dialog's own words. */
-  locale: () => Locale;
   /** Where the dialog opens (the Documents folder). */
   defaultDir: () => string;
 }
@@ -40,23 +38,19 @@ export interface AuditCopy {
 /** True once written; false when the person closed the dialog. Throws when the write fails. */
 export type AuditSaver = (copy: AuditCopy) => Promise<boolean>;
 
-const WORDS: Readonly<Record<Locale, { title: string; button: string; filter: string }>> = Object.freeze({
-  ar: { title: 'حفظ نسخة من السجل', button: 'احفظ', filter: 'ملف JSON' },
-  en: { title: 'Save a copy of the logbook', button: 'Save', filter: 'JSON file' },
-});
+const WORDS = Object.freeze({ title: 'Save a copy of the logbook', button: 'Save', filter: 'JSON file' });
 
 /** Only a plain file name joins the folder: no separators, no dots in front. */
 const SAFE_NAME = /^[a-z0-9][a-z0-9-]{0,80}\.json$/;
 
 export function createAuditSaver(deps: AuditSaverDeps): AuditSaver {
   return async ({ suggestedName, json }) => {
-    const words = WORDS[deps.locale()] ?? WORDS.en;
     const name = SAFE_NAME.test(suggestedName) ? suggestedName : 'majarra-logbook.json';
     const answer = await deps.showSaveDialog({
-      title: words.title,
-      buttonLabel: words.button,
+      title: WORDS.title,
+      buttonLabel: WORDS.button,
       defaultPath: joinPath(deps.defaultDir(), name),
-      filters: [{ name: words.filter, extensions: ['json'] }],
+      filters: [{ name: WORDS.filter, extensions: ['json'] }],
       properties: ['createDirectory', 'showOverwriteConfirmation'],
     });
     if (answer.canceled || !answer.filePath) return false;

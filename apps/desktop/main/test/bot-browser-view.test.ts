@@ -183,6 +183,54 @@ describe('ElectronBotDriver', () => {
     expect(await driver.field('#c')).toBeNull();
   });
 
+  it('hands over a button only whole, and never one that says too much', async () => {
+    const said = { label: 'Buy now', type: 'submit', action: 'https://shop.example/checkout', method: 'post', card: true };
+    const { contents, calls } = fakeContents([{ ...said, extra: 'x', text: 'Lamp\nSAR 900\nSummary\nTotal\nSAR 900.00\nBuy now' }, { ...said, text: 5 }, null, { ...said, card: 'yes' }, { ...said, label: 'x'.repeat(1_001) }]);
+    const driver = new ElectronBotDriver(contents);
+    // Of the page only the lines that say something about money.
+    expect(await driver.button('.btn')).toEqual({ ...said, totals: ['Total\nSAR 900.00'], others: [{ text: 'Lamp\nSAR 900', after: false }], unread: false });
+    expect(await driver.button('.btn')).toEqual({ ...said, totals: null, others: [], unread: false });
+    expect(calls[0]).toBe(`js@${BOT_WORLD_ID}`);
+    for (let i = 0; i < 3; i++) expect(await driver.button('.btn')).toBeNull();
+  });
+
+  it('a page with too much text to be read has a mark of its own, which a running clock does not change', async () => {
+    const at = (text: string) => ({ label: 'Pay now', type: 'button', action: '', method: '', card: false, text: `${text}\n${'x'.repeat(400_000)}`, rest: '' });
+    const { contents } = fakeContents([at('Sum 900\nHeld for 09:59'), at('Sum 900\nHeld for 08:01'), at('Sum 1900\nHeld for 08:01')]);
+    const driver = new ElectronBotDriver(contents);
+    const [one, two, three] = [await driver.button('#go'), await driver.button('#go'), await driver.button('#go')];
+    expect(one).toMatchObject({ totals: null, digest: expect.stringMatching(/^[\da-f]{64}$/) });
+    expect(two?.digest).toBe(one?.digest);
+    expect(three?.digest).not.toBe(one?.digest);
+  });
+
+  it('so has a page on which no total can be read, where a field may hold the sum', async () => {
+    const at = (text: string) => ({ label: 'Place order', type: 'button', action: '', method: '', card: false, text, rest: '' });
+    const { contents } = fakeContents([at('Your sum\n900'), at('Your sum\n1900'), at('Total: SAR 900.00')]);
+    const driver = new ElectronBotDriver(contents);
+    const [one, two, read] = [await driver.button('#go'), await driver.button('#go'), await driver.button('#go')];
+    expect(one?.digest).toMatch(/^[\da-f]{64}$/);
+    expect(two?.digest).not.toBe(one?.digest);
+    expect(read?.digest).toBeUndefined();
+  });
+
+  it('clicks only what was looked at: a page that moved is read and judged anew, and given up when it goes on', async () => {
+    const at = (text: string) => ({ label: 'Pay now', type: 'button', action: '', method: '', card: false, text, rest: '', unread: false });
+    const fits = (now: { readonly totals?: readonly string[] | null } | null) => now?.totals?.[0] === 'Total: SAR 900.00';
+    // It moved once between the look and the press, and then stood still.
+    const once = fakeContents([at('Total: SAR 900.00'), false, at('Total: SAR 900.00'), true]);
+    expect(await new ElectronBotDriver(once.contents).clickIf('#go', fits)).toBe(true);
+    // The press holds the whole answer against the page, in one script with the click.
+    expect(once.calls.at(-1)).toContain('el.click()');
+    expect(once.calls.at(-1)).toContain('Total: SAR 900.00');
+    const other = fakeContents([at('Total: SAR 1,900.00'), true]);
+    expect(await new ElectronBotDriver(other.contents).clickIf('#go', fits)).toBe(false);
+    expect(other.calls.filter((c) => c.includes('el.click()'))).toEqual([]);
+    const restless = fakeContents(Array.from({ length: 40 }, (_, i) => (i % 2 === 0 ? at('Total: SAR 900.00') : false)));
+    expect(await new ElectronBotDriver(restless.contents).clickIf('#go', fits)).toBe(false);
+    expect(restless.calls.length).toBeLessThan(30);
+  });
+
   it('refuses an empty or very long target before running anything', async () => {
     const { contents, calls } = fakeContents();
     const driver = new ElectronBotDriver(contents);

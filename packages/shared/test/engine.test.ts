@@ -11,7 +11,7 @@ import {
 const base = { runId: 'run-1', seq: 0 };
 
 const valid = {
-  text_delta: { ...base, type: 'text_delta', text: 'مرحبا' },
+  text_delta: { ...base, type: 'text_delta', text: 'Hello' },
   tool_call: { ...base, type: 'tool_call', toolCallId: 't1', name: 'shell', input: { cmd: 'dir' } },
   approval_request: {
     ...base,
@@ -79,6 +79,7 @@ describe('result fallback (P3-B7)', () => {
     const result = { ...base, type: 'result', status: 'completed' };
     expect(engineEventSchema.safeParse({ ...result, fallback: { engine: 'codex', reason: 'AUTH_REQUIRED' } }).success).toBe(true);
     expect(engineEventSchema.safeParse({ ...result, fallback: { engine: 'codex', reason: 'INVALID_OUTPUT' } }).success).toBe(false);
+    expect(engineEventSchema.safeParse({ ...result, fallback: { engine: 'codex', reason: 'TEAM_LIMIT' } }).success).toBe(false);
     expect(engineEventSchema.safeParse({ ...result, fallback: { engine: '', reason: 'NETWORK' } }).success).toBe(false);
     expect(engineEventSchema.safeParse({ ...result, fallback: { engine: 'codex', reason: 'NETWORK', key: 'x' } }).success).toBe(false);
   });
@@ -105,7 +106,7 @@ describe('engineInputSchema', () => {
     expect(
       engineInputSchema.safeParse({ type: 'approval_decision', approvalId: 'a1', decision: 'deny' }).success,
     ).toBe(true);
-    expect(engineInputSchema.safeParse({ type: 'user_text', text: 'كمّل' }).success).toBe(true);
+    expect(engineInputSchema.safeParse({ type: 'user_text', text: 'Go on' }).success).toBe(true);
   });
 
   it('rejects unknown decisions, blank text and unknown inputs', () => {

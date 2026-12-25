@@ -105,6 +105,8 @@ describe.skipIf(!hasOpenssl)('phone chats on your own server', { timeout: 60_000
     expect(page.headers['content-security-policy']).toMatch(/default-src 'none'; script-src 'self';/);
     expect(page.headers['x-frame-options']).toBe('DENY');
     expect(page.text).not.toMatch(/<script>|\son[a-z]+=/);
+    expect(page.text).toContain('<html lang="en" dir="ltr">');
+    expect(page.text).toContain('<meta name="color-scheme" content="dark">');
     const js = await raw('GET', '/phone.js');
     expect(js.status).toBe(200);
     expect(js.headers['content-type']).toMatch(/javascript/);
@@ -150,7 +152,7 @@ describe.skipIf(!hasOpenssl)('phone chats on your own server', { timeout: 60_000
     const messages = chat['messages'] as { role: string; text: string }[];
     expect(messages.map((m) => m.role)).toEqual(['user', 'assistant']);
     expect(messages[0]?.text).toBe('Hello from my phone');
-    expect(messages[1]?.text).toContain('أنا محرك تجريبي');
+    expect(messages[1]?.text).toContain('I am a test engine');
     expect((json(await signed('GET', '/v1/chats')) as { chats: { id: string }[] }).chats.map((c) => c.id)).toEqual([chatId]);
 
     expect((await signed('POST', `/v1/chats/${chatId}/messages`, { text: 'And again' })).status).toBe(202);

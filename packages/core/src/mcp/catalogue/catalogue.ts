@@ -86,20 +86,13 @@ const VETTED_LIST: readonly Vetted[] = [
 ];
 
 /**
- * P12-K5: named sets of vetted apps. Searching a set's words (in English or Arabic) finds its
- * apps, so "small business" brings up the shop, payments, site and bookkeeping-adjacent apps
- * together. Only vetted ids belong here; a set never adds an app to the list.
+ * P12-K5: named sets of vetted apps. Searching a set's words finds its apps, so
+ * "small business" brings up the shop, payments, site and bookkeeping-adjacent apps together. Only
+ * vetted ids belong here; a set never adds an app to the list.
  */
 export const CATALOGUE_SETS = {
   small_business: {
-    words: [
-      'small business',
-      'small-business',
-      'smb',
-      '\u0623\u0639\u0645\u0627\u0644 \u0635\u063a\u064a\u0631\u0629',
-      '\u0627\u0644\u0623\u0639\u0645\u0627\u0644 \u0627\u0644\u0635\u063a\u064a\u0631\u0629',
-      '\u0645\u0634\u0631\u0648\u0639 \u0635\u063a\u064a\u0631',
-    ],
+    words: ['small business', 'small-business', 'smb'],
     ids: [
       'com.stripe/mcp',
       'com.paypal.mcp/mcp',

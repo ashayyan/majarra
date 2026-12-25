@@ -1,123 +1,234 @@
-/* A bot's own browser: who drives, its tabs, and the person's bar while they hold control. */
-.bb-head {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--s-3);
-}
+/* A bot's own browser in the work panel: a window with tabs and an address over the page, then who
+   drives and the button that changes it, then whose it is. Main draws the page itself over
+   .browser-frame, so nothing here may cover that box. Logical sides only. */
 
-.bb-head-text {
+.browser-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
-  flex: 1;
+  gap: var(--s-3);
   min-inline-size: 0;
+  container-type: inline-size;
 }
 
-.bb-whose,
-.bb-hidden-note {
-  margin: 0;
-  font: 400 12px/1.4 var(--f-body);
-  color: var(--muted);
+/* ---------- The window ---------- */
+
+.browser-window {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-inline-size: 0;
+  background: var(--raise);
+  /* The page has square corners, so the window's lower ones are nearly square too. */
+  border-radius: var(--r-card) var(--r-card) 4px 4px;
 }
 
-.bb-badge {
-  flex: none;
-  padding-block: 2px;
-  padding-inline: var(--s-2);
-  border-radius: var(--radius-s);
-  border: 1px solid var(--line);
-  font: 600 12px/1.4 var(--f-body);
-  color: var(--sky);
-}
-
-.bb-badge[data-control='person'] {
-  color: var(--gold);
-  border-color: var(--gold);
-}
-
-.bb-quiet {
-  background: transparent;
-  color: var(--muted);
+/* You drive and the bot waits for it back. */
+.browser-panel[data-control='person'] .browser-window {
+  outline: 2px solid var(--sun);
 }
 
 .bb-tabs {
   display: flex;
-  gap: var(--s-1);
-  overflow-x: auto;
+  flex: none;
+  align-items: center;
+  gap: 2px;
   min-inline-size: 0;
+  padding: 6px 6px 0;
+}
+
+.bb-tab-list {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 2px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  border-radius: var(--r-row);
+  scrollbar-width: none;
+  list-style: none;
+}
+
+/* The strip clips what is past its edge, so its rings are drawn inside. */
+.bb-tab-list:focus-visible,
+.bb-tab-list :focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: calc(-1 * var(--focus-width));
 }
 
 .bb-tab {
   display: flex;
-  align-items: center;
   flex: 0 1 180px;
-  min-inline-size: 72px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: var(--surface);
+  align-items: center;
+  min-inline-size: 84px;
+  color: var(--mute);
+  border-radius: var(--r-row);
 }
 
 .bb-tab[data-active='true'] {
-  border-color: var(--canopus);
-  background: var(--night);
+  color: var(--ink);
+  background: var(--hover);
 }
 
-.bb-tab > button[role='tab'] {
-  flex: 1;
+/* One page needs no box around its name. */
+.bb-tab:only-child {
+  flex-basis: auto;
+  background: none;
+}
+
+.bb-tab-name {
+  flex: 1 1 auto;
   min-inline-size: 0;
+  min-block-size: 30px;
+  padding-inline: 10px;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  color: inherit;
+  font: 500 var(--t-small)/18px var(--font);
   text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: transparent;
   border: 0;
-  color: inherit;
+  border-radius: inherit;
+}
+
+span.bb-tab-name {
+  line-height: 30px;
+}
+
+button.bb-tab-name:enabled {
+  cursor: pointer;
+}
+
+button.bb-tab-name:hover:enabled {
+  color: var(--ink);
 }
 
 .bb-tab-close,
 .bb-tab-new {
-  flex: none;
-  background: transparent;
-  border: 0;
-  color: var(--muted);
+  inline-size: 26px;
+  min-block-size: 26px;
 }
 
 .bb-bar {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: var(--s-1);
+  gap: 2px;
   min-inline-size: 0;
+  padding: 4px 6px;
+}
+
+.bb-bar > .btn-icon {
+  inline-size: 30px;
+  min-block-size: 30px;
 }
 
 .bb-url {
-  flex: 1;
+  flex: 1 1 auto;
   min-inline-size: 0;
-  block-size: var(--control-h);
-  padding-inline: var(--s-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: var(--night);
-  color: var(--canopus);
-  font: 400 12px/1.4 var(--f-body);
+  min-block-size: 30px;
+  margin-inline: 4px;
+  padding-inline: 10px;
+  color: var(--ink);
+  font: 400 var(--t-small)/18px var(--font);
+  text-overflow: ellipsis;
+  background: var(--side);
+  border: 1px solid var(--control);
+  border-radius: var(--r-row);
 }
 
+/* While the bot drives, the address only says where it is. */
 .bb-url[readonly] {
-  color: var(--muted);
+  padding-inline: 4px;
+  color: var(--ink-2);
+  background: transparent;
+  border-color: transparent;
 }
 
-.bb-ask {
-  display: inline-flex;
+.browser-frame {
+  flex: 1 0 auto;
+  min-block-size: 240px;
+  block-size: min(60vh, 520px);
+  background: var(--bg);
+}
+
+/* ---------- Who drives ---------- */
+
+.browser-drive,
+.browser-foot {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+}
+
+.browser-status {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.bb-badge {
+  display: block;
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.bb-badge[data-control='person'] {
+  color: var(--sun);
+}
+
+.browser-step {
+  display: block;
+  color: var(--ink);
+}
+
+.browser-actions {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--s-2);
 }
 
-.bb-hidden {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
+.browser-error {
+  margin: 0;
+  color: var(--bad);
+  font: 400 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
 }
 
-.bb-hidden .bb-hidden-note {
-  flex: 1;
+.browser-ask {
+  margin: 0;
+  color: var(--ink);
+  font: 400 var(--t-ui)/20px var(--font);
+}
+
+.browser-foot {
+  padding-block-start: var(--s-1);
+}
+
+.browser-foot > .browser-actions {
+  gap: 0;
+  margin-inline-end: -11px;
+}
+
+.bb-whose {
+  flex: 1 1 12rem;
+  margin: 0;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+@container (max-width: 340px) {
+  .browser-drive > .browser-actions {
+    flex: 1 1 100%;
+  }
+
+  .browser-drive > .browser-actions > .btn {
+    flex: 1 1 auto;
+  }
 }

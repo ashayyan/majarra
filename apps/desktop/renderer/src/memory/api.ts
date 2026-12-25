@@ -79,13 +79,13 @@ export function pinMemory(bridge: MajarraBridge, id: string, pinned: boolean): P
   });
 }
 
-export function addMemory(bridge: MajarraBridge, scope: MemoryScope, text: string): Promise<MemoryResult<MemoryFact>> {
-  return call(bridge, 'memory.add', { ...scope, text }, factIn);
+export function addMemory(bridge: MajarraBridge, scope: MemoryScope, text: string, secretOk?: true): Promise<MemoryResult<MemoryFact>> {
+  return call(bridge, 'memory.add', { ...scope, text, ...(secretOk && { secretOk }) }, factIn);
 }
 
 /** An edit supersedes: resolves the new fact; the old one is kept as an earlier version. */
-export function updateMemory(bridge: MajarraBridge, id: string, text: string): Promise<MemoryResult<MemoryFact>> {
-  return call(bridge, 'memory.update', { id, text }, factIn);
+export function updateMemory(bridge: MajarraBridge, id: string, text: string, secretOk?: true): Promise<MemoryResult<MemoryFact>> {
+  return call(bridge, 'memory.update', { id, text, ...(secretOk && { secretOk }) }, factIn);
 }
 
 /** Deletes the fact and every earlier version. Nothing to forget reads as NOT_FOUND. */

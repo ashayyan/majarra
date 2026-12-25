@@ -7,21 +7,15 @@ import { z } from 'zod';
  */
 
 /**
- * The models Settings offers, best first for Arabic and English (see docs/trials/T12-voice.md):
- * - whisper-turbo: Whisper large-v3-turbo, int8. Detects the language itself, so mixed Arabic
- *   and English works. The default.
- * - cohere-transcribe: Cohere Transcribe (14 languages), int8. The lowest Arabic error rate of
- *   the open models, but about 2.7 GB and told which language to expect.
- * - whisper-small: Whisper small, int8. Lighter, for slow PCs; weak on Arabic.
+ * The models Settings offers, best first (see docs/trials/T12-voice.md):
+ * - whisper-turbo: Whisper large-v3-turbo, int8. Detects the language itself. The default.
+ * - cohere-transcribe: Cohere Transcribe, int8. A stronger model, but about 2.7 GB, and told
+ *   to expect English.
+ * - whisper-small: Whisper small, int8. Lighter, for slow PCs; less accurate.
  */
 export const VOICE_MODEL_IDS = Object.freeze(['whisper-turbo', 'cohere-transcribe', 'whisper-small'] as const);
 export const voiceModelIdSchema = z.enum(VOICE_MODEL_IDS);
 export type VoiceModelId = z.output<typeof voiceModelIdSchema>;
-
-/** The language a model that needs one is told to expect. Whisper models detect it themselves. */
-export const VOICE_LANGUAGES = Object.freeze(['ar', 'en'] as const);
-export const voiceLanguageSchema = z.enum(VOICE_LANGUAGES);
-export type VoiceLanguage = z.output<typeof voiceLanguageSchema>;
 
 /** Samples are mono 32-bit floats at this rate; the renderer records at it. */
 export const VOICE_SAMPLE_RATE = 16_000;
@@ -33,10 +27,10 @@ export const VOICE_MIN_SAMPLES = VOICE_SAMPLE_RATE / 10;
 /** Longest transcript returned; 30 seconds of speech is far shorter. */
 export const VOICE_TEXT_MAX = 4000;
 
-export const voiceSettingSchema = z.strictObject({
+/** Not strict: a setting saved by an older version also has a `language`, which is dropped on load. */
+export const voiceSettingSchema = z.object({
   on: z.boolean(),
   model: voiceModelIdSchema,
-  language: voiceLanguageSchema,
 });
 export type VoiceSetting = z.output<typeof voiceSettingSchema>;
 
@@ -51,8 +45,6 @@ export const voiceModelViewSchema = z.strictObject({
   available: z.boolean(),
   /** Downloaded and checked against its pinned hashes. */
   installed: z.boolean(),
-  /** Uses the language setting instead of detecting the language. */
-  needsLanguage: z.boolean(),
 });
 export type VoiceModelView = z.output<typeof voiceModelViewSchema>;
 
@@ -74,7 +66,7 @@ export type VoiceDownload = z.output<typeof voiceDownloadSchema>;
  * on, the speech engine loaded on this PC and the chosen model is installed.
  */
 export const voiceStatusSchema = z.strictObject({
-  setting: voiceSettingSchema,
+  setting: voiceSettingSchema.strict(),
   /** False where the speech engine is not shipped for this PC or failed to load. */
   engine: z.boolean(),
   models: z.array(voiceModelViewSchema).max(VOICE_MODEL_IDS.length),
@@ -108,7 +100,7 @@ export type VoiceErrorCode = (typeof VOICE_ERROR_CODES)[number];
 
 export const voiceRequestSchemas = {
   'voice.status': z.strictObject({}),
-  'voice.set': voiceSettingSchema,
+  'voice.set': voiceSettingSchema.strict(),
   /** Starts the download of a model; voice.status shows its progress. */
   'voice.download': z.strictObject({ model: voiceModelIdSchema }),
   'voice.cancelDownload': z.strictObject({}),

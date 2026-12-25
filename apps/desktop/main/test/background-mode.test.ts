@@ -10,7 +10,8 @@ import {
   type TrayLike,
   type TrayMenuItem,
 } from '../src/background-mode.js';
-import { trayStrings } from '../src/tray-strings.js';
+import type { Mark } from '../src/icon-art.js';
+import { TRAY_WORDS } from '../src/tray-strings.js';
 
 /** P5-B6: keep working when the window is closed, a tray icon, and starting with the computer. */
 
@@ -25,14 +26,18 @@ function fakeSettings(start: BackgroundSettings = { keepWorking: false, startAtL
   };
 }
 
-function fakeTray(): TrayLike & { tooltip: string; menus: TrayMenuItem[][]; destroyed: boolean; clicks: Map<string, () => void> } {
+function fakeTray(): TrayLike & { tooltip: string; menus: TrayMenuItem[][]; images: unknown[]; destroyed: boolean; clicks: Map<string, () => void> } {
   const tray = {
     tooltip: '',
     menus: [] as TrayMenuItem[][],
+    images: [] as unknown[],
     destroyed: false,
     clicks: new Map<string, () => void>(),
     setToolTip: (text: string) => {
       tray.tooltip = text;
+    },
+    setImage: (image: unknown) => {
+      tray.images.push(image);
     },
     setContextMenu: (menu: unknown) => {
       tray.menus.push(menu as TrayMenuItem[]);
@@ -70,18 +75,18 @@ function fakeWindow() {
 function setup(start?: BackgroundSettings, loginItem: LoginItemKind = 'windows', extra: Partial<BackgroundModeOptions> = {}) {
   const trays: ReturnType<typeof fakeTray>[] = [];
   let paused = false;
-  const activity = vi.fn(() => ({ chats: 0, routines: 0 }));
+  const activity = vi.fn(() => ({ chats: 0, routines: 0, waiting: 0 }));
   const options = {
     settings: fakeSettings(start, loginItem),
     setLoginItem: vi.fn(),
     where: { kind: loginItem, execPath: 'C:\\Majarra\\Majarra.exe', defaultApp: false },
+    trayImage: (mark: Mark) => mark,
     makeTray: () => {
       const tray = fakeTray();
       trays.push(tray);
       return tray;
     },
     buildMenu: (items: TrayMenuItem[]) => items,
-    words: () => trayStrings('en'),
     activity,
     routines: {
       paused: () => paused,
@@ -202,7 +207,7 @@ describe('the tray icon (P5-B6)', () => {
     expect(trays).toHaveLength(0);
     mode.set({ keepWorking: true, startAtLogin: false });
     expect(trays).toHaveLength(1);
-    expect(trays[0]?.tooltip).toBe(trayStrings('en').tooltip);
+    expect(trays[0]?.tooltip).toBe(TRAY_WORDS.tooltip.rest);
     mode.set({ keepWorking: true, startAtLogin: false });
     expect(trays).toHaveLength(1);
     mode.set({ keepWorking: false, startAtLogin: false });
@@ -233,7 +238,7 @@ describe('the tray icon (P5-B6)', () => {
     expect(options.showWindow).toHaveBeenCalledTimes(2);
 
     // Three busy threads, one of them a routine's.
-    activity.mockReturnValue({ chats: 3, routines: 1 });
+    activity.mockReturnValue({ chats: 3, routines: 1, waiting: 0 });
     mode.refresh();
     menu = tray.menus.at(-1) ?? [];
     expect(labels(menu)).toContain('Chats running: 2');
@@ -252,13 +257,53 @@ describe('the tray icon (P5-B6)', () => {
     expect(options.quit).toHaveBeenCalledTimes(1);
   });
 
-  it('builds the menu in Arabic too, with Latin digits', () => {
+  it('changes its icon and its words with what goes on, and only then', () => {
+    const { mode, options, trays, activity } = setup({ keepWorking: true, startAtLogin: false });
+    mode.start();
+    const tray = trays[0];
+    if (!tray) throw new Error('no tray');
+    expect(tray.images).toEqual(['rest']);
+    mode.refresh();
+    expect(tray.images).toEqual(['rest']);
+
+    activity.mockReturnValue({ chats: 2, routines: 0, waiting: 0 });
+    mode.refresh();
+    expect(tray.images).toEqual(['rest', 'working']);
+    expect(tray.tooltip).toBe('Majarra is working');
+
+    // A question comes before the work around it.
+    activity.mockReturnValue({ chats: 2, routines: 0, waiting: 1 });
+    mode.refresh();
+    expect(tray.images.at(-1)).toBe('needs-you');
+    expect(tray.tooltip).toBe('Majarra needs you');
+    const menu = tray.menus.at(-1) ?? [];
+    expect(labels(menu)).toContain('Chats waiting for you: 1');
+    click(menu, 'Chats waiting for you: 1');
+    expect(options.showWindow).toHaveBeenCalledTimes(1);
+
+    activity.mockReturnValue({ chats: 0, routines: 0, waiting: 0 });
+    options.routines.pauseAll();
+    mode.refresh();
+    expect(tray.images.at(-1)).toBe('paused');
+    expect(tray.tooltip).toBe('Majarra, routines are paused');
+  });
+
+  it('keeps its menu when the icon cannot change', () => {
+    const { mode, trays } = setup({ keepWorking: true, startAtLogin: false }, 'windows', {
+      trayImage: () => {
+        throw new Error('no picture');
+      },
+    });
+    mode.start();
+    expect(labels(trays[0]?.menus.at(-1) ?? [])).toContain('Quit Majarra');
+  });
+
+  it('lists what runs, and offers to resume while paused', () => {
     const items = trayMenuItems(
-      { chats: 3, routines: 0, paused: true },
-      trayStrings('ar'),
+      { chats: 3, routines: 0, waiting: 0, paused: true },
       { open: () => undefined, pause: () => undefined, resume: () => undefined, quit: () => undefined },
     );
-    expect(labels(items)).toEqual(['افتح مجرة', '—', 'المحادثات الجارية: 3', '—', 'استأنف المهام المجدولة', '—', 'أنهِ مجرة']);
+    expect(labels(items)).toEqual(['Open Majarra', '—', 'Chats running: 3', '—', 'Resume routines', '—', 'Quit Majarra']);
   });
 
   it('never throws when the tray cannot be made, and logs it', () => {

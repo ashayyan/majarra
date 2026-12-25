@@ -1,57 +1,58 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { expectEasedMotion, expectFocusRing, expectLogicalSides, read, rulesOf, sheet } from './styleSheet';
 
-// Vitest blanks CSS imports, so the brand rules are checked on the stylesheet itself (as memoryStyles).
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-const css = read('src/styles/bots.css').replace(/\/\*[\s\S]*?\*\//g, '');
-const rule = (selector: string) => {
-  const at = css.indexOf(`${selector} {`);
-  return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
-};
+const css = sheet('bots.css');
+const rule = (selector: string) => rulesOf(css, selector);
 
-describe('P2-F2 bot editor styles (BRAND.md §5-§7)', () => {
+describe('editor page and bot editor styles', () => {
   it('is loaded by the app', () => {
     expect(read('src/main.tsx')).toContain("import './styles/bots.css'");
   });
 
   it('uses logical sides only', () => {
-    expect(css).not.toMatch(
-      /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m,
-    );
+    expectLogicalSides(css);
   });
 
-  it('moves only in steps, mirrors in RTL, and holds still under reduced motion', () => {
-    const animations = [...css.matchAll(/animation:\s*([^;]+);/g)].map((m) => m[1] ?? '');
-    expect(animations.length).toBeGreaterThan(0);
-    for (const a of animations) expect(a === 'none' || /steps\(/.test(a), a).toBe(true);
-    expect(css).not.toMatch(/transition:/);
-    expect(rule("[dir='rtl'] .bot-hero-planet")).toMatch(/animation-name:\s*bot-arrive-rtl/);
+  it('eases in, and holds still under reduced motion', () => {
+    expect(rule('.bot-hero-planet')).toMatch(/animation:\s*bot-arrive/);
+    expectEasedMotion(css);
     expect(rule(".bot-hero-planet[data-motion='still']")).toMatch(/animation:\s*none/);
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*\.bot-hero-planet\s*{\s*animation:\s*none/);
   });
 
-  it('gives every control the 4px gold focus ring', () => {
-    for (const sel of [
-      '.orbit-chat:focus-visible',
-      '.planet-choice:focus-visible',
-      '.chip:has(input:focus-visible)',
-      '.bot-input:focus-visible',
-    ]) {
-      const at = css.indexOf(sel);
-      expect(at, sel).toBeGreaterThanOrEqual(0);
-      expect(css.slice(at, css.indexOf('}', at)), sel).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
-    }
+  it('shows the focus on every kind of choice, and on the name', () => {
+    for (const sel of ['.planet-choice:focus-visible', '.choice:has(input:focus-visible)', '.choice-row:has(input:focus-visible)', '.bot-pack-file:has(input:focus-visible)', '.editor-name:focus-visible']) expectFocusRing(css, sel);
   });
 
-  it('marks choices in gold and keeps ember for Just do it and delete', () => {
-    expect(rule(".planet-choice[aria-checked='true']")).toMatch(/var\(--gold\)/);
-    expect(rule('.bot-warning')).toMatch(/var\(--ember\)/);
-    expect(rule('.bot-delete')).toMatch(/color:\s*var\(--ember\)/);
+  it('marks a pick with a check as well as a fill, so it never rests on shade alone', () => {
+    expect(rule('.choice:has(input:checked)')).toMatch(/background:\s*var\(--press\)/);
+    expect(rule('.choice:has(input:checked)')).not.toMatch(/box-shadow|outline|border/);
+    expect(rule('.choice-check')).toMatch(/opacity:\s*0/);
+    expect(rule('.choice:has(input:checked) .choice-check')).toMatch(/opacity:\s*1/);
+    // The same room picked or not, so nothing beside it moves.
+    const sides = (sel: string) => (/padding-inline:\s*([\d px]+);/.exec(rule(sel))?.[1] ?? '').split(' ').map((v) => Number.parseInt(v));
+    const [start = 0, end = start] = sides('.choice');
+    const [pickedStart = 0, pickedEnd = pickedStart] = sides('.choice:has(input:checked)');
+    expect(pickedStart + pickedEnd).toBe(start + end);
+    // A planet has no room for a check beside it, so its pick has an edge.
+    expect(rule(".planet-choice[aria-checked='true']")).toMatch(/box-shadow:\s*inset 0 0 0 1\.5px var\(--ink\)/);
   });
 
-  it('has square pixel corners and no smooth blur', () => {
-    expect(css).not.toMatch(/border-radius:\s*[1-9]/);
-    expect(css).not.toMatch(/blur\(/);
+  it('something to put right keeps its red edge under the pointer, empty and with the focus', () => {
+    expect(css).toMatch(/\.editor-name\[aria-invalid='true'\]:is\(:hover, :placeholder-shown, :focus-visible, \*\)\s*{\s*border-color:\s*var\(--bad\)/);
+  });
+
+  it('keeps the radio under its answer, so a pointer and a screen reader find it where it is drawn', () => {
+    expect(rule('.choice > input')).toMatch(/inset:\s*0/);
+    expect(rule('.choice > input')).not.toMatch(/display:\s*none|visibility/);
+  });
+
+  it('draws no frame around a part: rules divide the page, nothing is a card', () => {
+    for (const sel of ['.editor-part', '.editor-more', '.bot-hero', '.choice-row']) expect(rule(sel), sel).not.toMatch(/border:|box-shadow|(?:^|;)\s*background:/);
+    expect(rule('.editor-part')).toMatch(/border-block-start:\s*1px solid var\(--line\)/);
+  });
+
+  it('is the whole window on a narrow one', () => {
+    expect(css).toMatch(/@media \(max-width: 760px\)\s*{\s*\.editor\s*{[^}]*inline-size:\s*100vw/);
   });
 });

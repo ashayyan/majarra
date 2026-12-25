@@ -24,7 +24,7 @@ let nextId = 1;
 function entry(kind: AuditEntry['kind'], summary: string, extra: Partial<AuditEntry> = {}): AuditEntry {
   return { id: nextId++, at: at(0, 9), kind, threadId: null, runId: null, botId: null, roomId: null, summary, ...extra };
 }
-const say = (e: AuditEntry, locale: 'ar' | 'en') => lineText(describeEntry(e, locale), locale);
+const say = (e: AuditEntry) => lineText(describeEntry(e));
 
 describe('logbook filters', () => {
   it('maps each kind filter to the kinds main is asked for', () => {
@@ -59,7 +59,7 @@ describe('logbook list', () => {
     expect(mergeEntries([c, b, a], [live])[0]).toBe(live);
   });
 
-  it('groups by local day in the order given, and names today and yesterday in both languages', () => {
+  it('groups by local day in the order given, and names today and yesterday', () => {
     const list = [
       entry('tool_call', 'x', { at: at(0, 17) }),
       entry('tool_call', 'x', { at: at(0, 8) }),
@@ -74,97 +74,90 @@ describe('logbook list', () => {
       ['2026-12-07', 1],
       ['', 1],
     ]);
-    expect(days.map((d) => dayLabel(d.day, 'en', NOW))).toEqual(['Today', 'Yesterday', 'Mon 7 Dec', 'Date not recorded']);
-    expect(days.map((d) => dayLabel(d.day, 'ar', NOW)).slice(0, 2)).toEqual(['اليوم', 'أمس']);
-    expect(dayLabel('2026-12-07', 'ar', NOW)).toMatch(/ديسمبر/);
+    expect(days.map((d) => dayLabel(d.day, NOW))).toEqual(['Today', 'Yesterday', 'Mon 7 Dec', 'Date not recorded']);
   });
 });
 
 describe('logbook words', () => {
-  it('reads the shapes main writes into plain English and Arabic', () => {
-    const cases: [AuditEntry, string, string][] = [
-      [entry('tool_call', 'Bash: git status'), 'Used Bash', 'استخدم Bash'],
-      [entry('approval_decision', 'Bash: approved by user'), 'You allowed Bash', 'سمحت بـ Bash'],
-      [entry('approval_decision', 'Write: denied by user'), 'You said no to Write', 'رفضت Write'],
-      [entry('approval_decision', 'Bash: denied by timeout'), 'Bash was declined: no answer in time', 'رُفضت Bash: لم يصل رد في الوقت'],
-      [entry('approval_decision', 'Edit: approved by policy'), "Edit went ahead under the bot's approval level", 'مضت Edit وفق مستوى موافقة البوت'],
-      [entry('run_stop', 'kill switch: 3 running'), 'You stopped everything (3 running)', 'أوقفت كل شيء (التشغيلات الجارية: 3)'],
-      [entry('run_stop', 'stopped: cap'), 'Stopped at the daily cap', 'توقّف عند الحد اليومي'],
-      [entry('run_stop', 'cancelled'), 'You stopped this run', 'أوقفت هذا التشغيل'],
-      [entry('secret_put', 'openai'), 'Saved the key openai', 'حفظت المفتاح openai'],
-      [entry('secret_delete', 'openai'), 'Removed the key openai', 'حذفت المفتاح openai'],
-      [entry('bot_change', 'created: الباحث'), 'Added the planet الباحث', 'أضفت الكوكب الباحث'],
-      [entry('bot_change', 'updated: Rawi (name, rolePrompt, mystery)'), 'Changed Rawi: name, role, mystery', 'عدّلت Rawi: الاسم، الدور، mystery'],
-      [entry('bot_change', 'archived'), 'Archived a planet; its chats are kept', 'أرشفت كوكبًا، ومحادثاته باقية'],
-      [entry('room_change', 'created: Launch'), 'Drew the constellation Launch', 'رسمت الكوكبة Launch'],
-      [entry('room_change', 'deleted'), 'Removed a constellation', 'حذفت كوكبة'],
-      [entry('routine_change', 'deleted: Morning brief'), 'Removed the scheduled task Morning brief', 'حذفت المهمة المجدولة Morning brief'],
-      [entry('routine_run', 'ملخص: done (catch_up)'), 'ملخص: finished, catching up a missed time', 'ملخص: اكتملت، تعوّض موعدًا فاتها'],
+  it('reads the shapes main writes into plain English', () => {
+    const cases: [AuditEntry, string][] = [
+      [entry('tool_call', 'Bash: git status'), 'Ran a command'],
+      [entry('approval_decision', 'Bash: approved by user'), 'You allowed a command'],
+      [entry('approval_decision', 'Write: denied by user'), 'You said no to a change to a file'],
+      [entry('approval_decision', 'Bash: denied by timeout'), 'No answer in time, so a command was declined'],
+      [entry('approval_decision', 'Edit: approved by policy'), "The bot's approval level allowed a change to a file"],
+      [entry('run_stop', 'kill switch: 3 running'), 'You stopped everything (3 running)'],
+      [entry('run_stop', 'stopped: cap'), 'Stopped at the daily cap for all bots'],
+      [entry('run_stop', 'cancelled'), 'You stopped this run'],
+      [entry('secret_put', 'openai'), 'Saved the key openai'],
+      [entry('secret_delete', 'openai'), 'Removed the key openai'],
+      [entry('bot_change', 'created: Researcher'), 'Added the bot Researcher'],
+      [entry('bot_change', 'updated: Rawi (name, rolePrompt, mystery)'), 'Changed Rawi: name, role, mystery'],
+      [entry('bot_change', 'archived'), 'Archived a bot; its chats are kept'],
+      [entry('room_change', 'created: Launch'), 'Added the room Launch'],
+      [entry('room_change', 'deleted'), 'Deleted a room'],
+      [entry('routine_change', 'deleted: Morning brief'), 'Deleted the routine Morning brief'],
+      [entry('routine_run', 'Summary: done (catch_up)'), 'Summary: finished, catching up a missed time'],
     ];
-    for (const [e, en, ar] of cases) {
-      expect(say(e, 'en'), e.summary).toBe(en);
-      expect(say(e, 'ar'), e.summary).toBe(ar);
-    }
+    for (const [e, words] of cases) expect(say(e), e.summary).toBe(words);
   });
 
-  it('says each step of a goal-mode job in words, in both languages', () => {
-    const cases: [string, string, string][] = [
-      ['Build the site: started', 'Started working on Build the site', 'بدأ العمل على Build the site'],
-      ['Build the site: planned 4 steps', 'Build the site: planned 4 steps', 'Build the site: وضع خطة عدد خطواتها 4'],
-      ['Build the site: planned 1 step', 'Build the site: planned 1 step', 'Build the site: وضع خطة من خطوة واحدة'],
-      ['Build the site: step 2 passed', 'Build the site: step 2 passed its check', 'Build the site: اجتازت الخطوة 2 فحصها'],
-      ['Build the site: step 3 failed', "Build the site: step 3 didn't pass its check", 'Build the site: لم تجتز الخطوة 3 فحصها'],
-      ['Build the site: blocked (payment)', 'Build the site: waiting on you for a payment', 'Build the site: ينتظرك من أجل دفعة'],
-      ['Build the site: blocked (stuck)', 'Build the site: waiting on you for a step that keeps failing', 'Build the site: ينتظرك من أجل خطوة تتعثّر'],
-      ['Build the site: blocked (run_check)', 'Build the site: waiting on you for permission to run a workspace script', 'Build the site: ينتظرك من أجل إذن بتشغيل سكربت من مساحة العمل'],
-      ['Build the site: answered', 'Build the site: your answer came in, so it went on', 'Build the site: وصل ردّك فتابع العمل'],
-      ['Build the site: done', 'Build the site: done, every step proven', 'Build the site: اكتمل، وكل خطوة مثبتة'],
-      ['Build the site: failed', 'Build the site: ended without finishing', 'Build the site: انتهى دون أن يكتمل'],
-      ['Fix: it: cancelled', 'Fix: it: stopped', 'Fix: it: توقّف'],
+  it('says each step of a goal-mode job in words', () => {
+    const cases: [string, string][] = [
+      ['Build the site: started', 'Started working on Build the site'],
+      ['Build the site: planned 4 steps', 'Build the site: planned 4 steps'],
+      ['Build the site: planned 1 step', 'Build the site: planned 1 step'],
+      ['Build the site: step 2 passed', 'Build the site: step 2 passed its check'],
+      ['Build the site: step 3 failed', "Build the site: step 3 didn't pass its check"],
+      ['Build the site: blocked (payment)', 'Build the site: needs you for a payment'],
+      ['Build the site: blocked (stuck)', 'Build the site: needs you for a step that keeps failing'],
+      ['Build the site: blocked (run_check)', 'Build the site: needs you for permission to run a workspace script'],
+      ['Build the site: answered', 'Build the site: your answer came in, so it went on'],
+      ['Build the site: done', 'Build the site: done'],
+      ['Build the site: failed', 'Build the site: ended without finishing'],
+      ['Fix: it: cancelled', 'Fix: it: stopped'],
     ];
-    for (const [summary, en, ar] of cases) {
+    for (const [summary, words] of cases) {
       const e = entry('job_change', summary);
-      expect(say(e, 'en'), summary).toBe(en);
-      expect(say(e, 'ar'), summary).toBe(ar);
-      expect(describeEntry(e, 'en').tag).toBe('logTagJob');
+      expect(say(e), summary).toBe(words);
+      expect(describeEntry(e).tag).toBe('logTagJob');
     }
     for (const odd of ['Build: blocked (mystery)', 'Build: step two passed', 'no event here']) {
-      expect(describeEntry(entry('job_change', odd), 'en').template, odd).toBe('logRaw');
+      expect(describeEntry(entry('job_change', odd)).template, odd).toBe('logRaw');
     }
   });
 
-  it('keeps a tool target as engine text under the line, and a refusal code as detail', () => {
-    const tool = describeEntry(entry('tool_call', 'Bash: git push https://‹secret:github-token›@github.com/o/r'), 'en');
+  it("keeps the tool's own name and its target as engine text under the line, and a refusal code as detail", () => {
+    const tool = describeEntry(entry('tool_call', 'Bash: git push https://‹secret:github-token›@github.com/o/r'));
     expect(tool.icon).toBe('shell');
-    expect(tool.parts.tool).toEqual({ text: 'Bash', ltr: true });
-    expect(tool.detail).toBe('git push https://‹secret:github-token›@github.com/o/r');
-    expect(describeEntry(entry('tool_call', 'Read: a.md'), 'en').icon).toBe('file');
-    const refused = describeEntry(entry('routine_run', 'Brief: refused (schedule, ROOM_CAP_REACHED)'), 'ar');
+    expect(lineText(tool)).toBe('Ran a command');
+    expect(describeEntry(entry('approval_decision', 'Bash: approved by user')).detail).toBe('Bash');
+    expect(tool.detail).toBe('Bash: git push https://‹secret:github-token›@github.com/o/r');
+    expect(describeEntry(entry('tool_call', 'Read: a.md')).icon).toBe('file');
+    const refused = describeEntry(entry('routine_run', 'Brief: refused (schedule, ROOM_CAP_REACHED)'));
     expect(refused.detail).toBe('ROOM_CAP_REACHED');
-    expect(lineText(refused, 'ar')).toBe('Brief: لم تبدأ، في موعدها');
+    expect(lineText(refused)).toBe("Brief: didn't start, on time");
   });
 
   it('shows anything else exactly as main wrote it, never a guess', () => {
     for (const s of ['stopped: something new', 'Bash: maybe by user', 'odd: shape (x']) {
       const kind = s.startsWith('stopped') ? 'run_stop' : s.startsWith('Bash') ? 'approval_decision' : 'routine_run';
-      const words = describeEntry(entry(kind, s), 'ar');
+      const words = describeEntry(entry(kind, s));
       expect(words.template).toBe('logRaw');
-      expect(lineText(words, 'ar')).toBe(s);
+      expect(lineText(words)).toBe(s);
     }
   });
 
-  it('describes every kind of the sample log in both languages without raw fallbacks', () => {
+  it('describes every kind of the sample log without raw fallbacks', () => {
     for (const e of sampleAudit(NOW).map((x, i) => ({ ...x, id: i + 1 }))) {
-      for (const locale of ['ar', 'en'] as const) {
-        const words = describeEntry(e, locale);
-        expect(words.template, e.summary).not.toBe('logRaw');
-        expect(lineText(words, locale)).not.toMatch(/\{\w+\}/);
-      }
+      const words = describeEntry(e);
+      expect(words.template, e.summary).not.toBe('logRaw');
+      expect(lineText(words)).not.toMatch(/\{\w+\}/);
     }
   });
 });
 
-describe('on the road now', () => {
+describe('happening now', () => {
   const ev = (e: Record<string, unknown>) => e as unknown as RunEvent;
   it('keeps each run’s latest step, newest first, until its result or error', () => {
     let steps: readonly LiveStep[] = [];

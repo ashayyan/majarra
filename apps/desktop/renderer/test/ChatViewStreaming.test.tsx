@@ -6,7 +6,7 @@ import { ChatView } from '../src/chat/ChatView';
 import type { MajarraBridge, ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { parseMarkdown } from '../src/messages/markdown';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
 
@@ -25,9 +25,9 @@ const emit = (bridge: MockBridge, runId: string, event: Record<string, unknown>)
 /** Let one animation frame run, with React's work flushed. */
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 
-async function sendPrompt(text = 'سؤال') {
+async function sendPrompt(text = 'question') {
   const user = userEvent.setup();
-  await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
+  await user.click(screen.getByRole('textbox', { name: en.chatPromptLabel }));
   await user.keyboard(`${text}{Enter}`);
 }
 
@@ -40,48 +40,48 @@ describe('ChatView streaming (P1.5-F1)', () => {
         <ChatView bridge={bridge} threadId={THREAD.id} />
       </Profiler>,
     );
-    await screen.findByText(ar.chatEmptyTitle);
+    await screen.findByText(en.chatEmptyTitle);
     await sendPrompt();
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
     await nextFrame();
 
     const before = commits;
     // Each delta is its own IPC message, so each gets its own act (React work flushed after each).
-    for (let seq = 0; seq < 200; seq++) act(() => emit(bridge, 'run-1', { type: 'text_delta', seq, text: 'ب' }));
+    for (let seq = 0; seq < 200; seq++) act(() => emit(bridge, 'run-1', { type: 'text_delta', seq, text: 'b' }));
     expect(commits).toBe(before);
-    expect(screen.queryByText('ب'.repeat(200))).not.toBeInTheDocument();
+    expect(screen.queryByText('b'.repeat(200))).not.toBeInTheDocument();
 
     await nextFrame();
     expect(commits).toBe(before + 1);
-    expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('ب'.repeat(200));
+    expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('b'.repeat(200));
   });
 
   it('shows the end of a run at once, with every delta before it', async () => {
     const { bridge } = spiedBridge();
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await screen.findByText(ar.chatEmptyTitle);
+    await screen.findByText(en.chatEmptyTitle);
     await sendPrompt();
     act(() => {
-      emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: 'تم ' });
-      emit(bridge, 'run-1', { type: 'text_delta', seq: 1, text: 'الرد.' });
+      emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: 'Reply ' });
+      emit(bridge, 'run-1', { type: 'text_delta', seq: 1, text: 'done.' });
       emit(bridge, 'run-1', { type: 'result', seq: 2, status: 'completed' });
     });
     const last = screen.getAllByRole('article').at(-1);
-    expect(last).toHaveTextContent('تم الرد.');
+    expect(last).toHaveTextContent('Reply done.');
     expect(last).toHaveAttribute('aria-busy', 'false');
   });
 
   it('reports the first painted text of a run once, and again for the next run', async () => {
     const { bridge, paints } = spiedBridge();
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await screen.findByText(ar.chatEmptyTitle);
+    await screen.findByText(en.chatEmptyTitle);
     await sendPrompt();
 
-    act(() => emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: 'أول' }));
+    act(() => emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: 'first' }));
     await nextFrame();
     await waitFor(() => expect(paints()).toEqual([{ runId: 'run-1' }]));
     for (let seq = 1; seq < 5; seq++) {
-      act(() => emit(bridge, 'run-1', { type: 'text_delta', seq, text: ' ثم' }));
+      act(() => emit(bridge, 'run-1', { type: 'text_delta', seq, text: ' then' }));
       await nextFrame();
     }
     act(() => emit(bridge, 'run-1', { type: 'result', seq: 5, status: 'completed' }));
@@ -89,8 +89,8 @@ describe('ChatView streaming (P1.5-F1)', () => {
     await nextFrame();
     expect(paints()).toEqual([{ runId: 'run-1' }]);
 
-    await sendPrompt('ثانية');
-    act(() => emit(bridge, 'run-2', { type: 'text_delta', seq: 0, text: 'رد ثاني' }));
+    await sendPrompt('second');
+    act(() => emit(bridge, 'run-2', { type: 'text_delta', seq: 0, text: 'second reply' }));
     await nextFrame();
     await waitFor(() => expect(paints()).toEqual([{ runId: 'run-1' }, { runId: 'run-2' }]));
   });
@@ -98,7 +98,7 @@ describe('ChatView streaming (P1.5-F1)', () => {
   it('never reports a paint for a run with no text', async () => {
     const { bridge, paints } = spiedBridge();
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await screen.findByText(ar.chatEmptyTitle);
+    await screen.findByText(en.chatEmptyTitle);
     await sendPrompt();
     act(() => {
       emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: '' });
@@ -115,10 +115,10 @@ describe('ChatView streaming (P1.5-F1)', () => {
   it('renders a long streamed reply the same as the finished message', async () => {
     const { bridge } = spiedBridge();
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await screen.findByText(ar.chatEmptyTitle);
+    await screen.findByText(en.chatEmptyTitle);
     await sendPrompt();
     const text = Array.from({ length: 30 }, (_, i) =>
-      i % 3 === 0 ? `## قسم ${i}\nفقرة **${i}** مع Visual Studio.` : i % 3 === 1 ? `- بند ${i}\n- item ${i}` : `\`\`\`ts\nconst x${i} = 1;\n\nlet y;\n\`\`\``,
+      i % 3 === 0 ? `## Part ${i}\nParagraph **${i}** with Visual Studio.` : i % 3 === 1 ? `- point ${i}\n- item ${i}` : `\`\`\`ts\nconst x${i} = 1;\n\nlet y;\n\`\`\``,
     ).join('\n\n');
     let seq = 0;
     for (let at = 0; at < text.length; at += 9) {

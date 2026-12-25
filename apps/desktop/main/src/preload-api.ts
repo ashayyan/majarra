@@ -4,6 +4,12 @@ import {
   AUDIT_APPENDED_CHANNEL,
   DEEP_LINK_CHANNEL,
   UPDATES_CHANGED_CHANNEL,
+  BOARD_CHANGED_CHANNEL,
+  FILES_CHANGED_CHANNEL,
+  TEAM_UPDATED_CHANNEL,
+  THREAD_CHANGED_CHANNEL,
+  SIDE_EVENT_CHANNEL,
+  TOOL_OUTPUT_CHANNEL,
   IPC_CHANNEL_NAMES,
   JOB_UPDATED_CHANNEL,
   MAX_CLIPBOARD_TEXT,
@@ -27,7 +33,13 @@ export type SubscribeFn = (
     | typeof JOB_UPDATED_CHANNEL
     | typeof ASK_BAR_DRAFT_CHANNEL
     | typeof DEEP_LINK_CHANNEL
-    | typeof UPDATES_CHANGED_CHANNEL,
+    | typeof UPDATES_CHANGED_CHANNEL
+    | typeof BOARD_CHANGED_CHANNEL
+    | typeof FILES_CHANGED_CHANNEL
+    | typeof TEAM_UPDATED_CHANNEL
+    | typeof THREAD_CHANGED_CHANNEL
+    | typeof SIDE_EVENT_CHANNEL
+    | typeof TOOL_OUTPUT_CHANNEL,
   handler: (payload: unknown) => void,
 ) => () => void;
 
@@ -86,9 +98,21 @@ export interface RendererApi {
    * every change (checking, downloading, ready to restart). Returns an unsubscribe.
    */
   onUpdatesChanged(listener: (payload: unknown) => void): () => void;
+  /** Receive board.changed payloads ({ boardId, rev, by, threadId, tileId }): a board changed, by the person or a bot. Returns an unsubscribe. */
+  onBoardChanged(listener: (payload: unknown) => void): () => void;
+  /** Receive files.changed payloads: an open book's new state, or word that the library changed. Returns an unsubscribe. */
+  onFilesChanged(listener: (payload: unknown) => void): () => void;
+  /** Receive team.updated payloads: how a chat's team and helpers stand now, as team.live answers it. Returns an unsubscribe. */
+  onTeamUpdated(listener: (payload: unknown) => void): () => void;
+  /** Receive thread.changed payloads ({ threadId, what }): read that part of the chat again. Returns an unsubscribe. */
+  onThreadChanged(listener: (payload: unknown) => void): () => void;
+  /** Receive side.event payloads: a side question's answer as it is written, in seq order. Returns an unsubscribe. */
+  onSideEvent(listener: (payload: unknown) => void): () => void;
+  /** Receive run.toolOutput payloads: a piece of a running command's output, masked and never stored. Returns an unsubscribe. */
+  onToolOutput(listener: (payload: unknown) => void): () => void;
   /**
    * Copy plain text to the system clipboard through main. Resolves true when it was copied,
-   * false otherwise (never rejects). Text must be 1..8192 characters.
+   * false otherwise (never rejects). Text must be 1 to MAX_CLIPBOARD_TEXT characters.
    */
   copyText(text: string): Promise<boolean>;
 }
@@ -115,6 +139,12 @@ export function createRendererApi(invoke: InvokeFn, subscribe: SubscribeFn, copy
     onAskBarDraft: (listener: (payload: unknown) => void) => listen(subscribe, ASK_BAR_DRAFT_CHANNEL, listener),
     onDeepLink: (listener: (payload: unknown) => void) => listen(subscribe, DEEP_LINK_CHANNEL, listener),
     onUpdatesChanged: (listener: (payload: unknown) => void) => listen(subscribe, UPDATES_CHANGED_CHANNEL, listener),
+    onBoardChanged: (listener: (payload: unknown) => void) => listen(subscribe, BOARD_CHANGED_CHANNEL, listener),
+    onFilesChanged: (listener: (payload: unknown) => void) => listen(subscribe, FILES_CHANGED_CHANNEL, listener),
+    onTeamUpdated: (listener: (payload: unknown) => void) => listen(subscribe, TEAM_UPDATED_CHANNEL, listener),
+    onThreadChanged: (listener: (payload: unknown) => void) => listen(subscribe, THREAD_CHANGED_CHANNEL, listener),
+    onSideEvent: (listener: (payload: unknown) => void) => listen(subscribe, SIDE_EVENT_CHANNEL, listener),
+    onToolOutput: (listener: (payload: unknown) => void) => listen(subscribe, TOOL_OUTPUT_CHANNEL, listener),
     copyText: async (text: string): Promise<boolean> => {
       if (typeof text !== 'string' || text.length === 0 || text.length > MAX_CLIPBOARD_TEXT) return false;
       try {

@@ -1,5 +1,5 @@
 import { isIP } from 'node:net';
-import { isPublicAddress } from '../jobs/site-check.js';
+import { hostOf, isPublicAddress } from '../jobs/site-check.js';
 
 /**
  * Where the bots' browser may go (P11-B9). Checked on every navigation and redirect, before the
@@ -66,13 +66,13 @@ export function botAddressProblem(raw: string): string | null {
   }
   if (url.protocol !== 'https:') return 'is not an https address';
   if (url.username !== '' || url.password !== '') return 'has a user name in it';
-  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const host = hostOf(url);
   if (isIP(host) !== 0) {
     if (!isPublicAddress(host)) return 'points to a private address';
     return networkRules.allow.length > 0 ? 'is not on the allowed sites in your network rules' : null;
   }
   if (LOCAL_NAME.test(host) || !host.includes('.')) return 'is not a public address';
-  return networkProblem(host.toLowerCase());
+  return networkProblem(host);
 }
 
 function networkProblem(host: string): string | null {

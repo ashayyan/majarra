@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { secretOk } from './paste.js';
 
 /**
  * Memory IPC (P2-B3). A fact is scoped to the user (every bot sees it) or to one bot. The
@@ -30,11 +31,11 @@ export const memoryRequestSchemas = {
   ]),
   // A fact the person typed.
   'memory.add': z.discriminatedUnion('scope', [
-    z.strictObject({ scope: z.literal('user'), text: factText }),
-    z.strictObject({ scope: z.literal('bot'), botId, text: factText }),
+    z.strictObject({ scope: z.literal('user'), text: factText, secretOk }),
+    z.strictObject({ scope: z.literal('bot'), botId, text: factText, secretOk }),
   ]),
   // Edit = supersede: a new fact replaces the current one; the old one is kept, hidden.
-  'memory.update': z.strictObject({ id: factId, text: factText }),
+  'memory.update': z.strictObject({ id: factId, text: factText, secretOk }),
   // P8-B1: always read (pinned) or kept in the searchable archive.
   'memory.pin': z.strictObject({ id: factId, pinned: z.boolean() }),
   // Privacy: delete the fact and its earlier versions, search index included.

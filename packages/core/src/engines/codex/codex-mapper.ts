@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { EngineErrorCode, EngineEventBody } from '@majarra/shared';
 import type { CodexPlanSnapshot, CodexRateWindow } from './codex-state.js';
+import type { EngineAccess } from '../types.js';
 import type { TokenUsageBreakdown } from './protocol.js';
 
 /** Pure mapping from app-server messages to Majarra's engine events (P3-B1, ADR 0004). */
@@ -14,10 +15,13 @@ const MAX_ERROR = 2_000;
 const MAX_NAME = 200;
 const MAX_VERSION = 64;
 
-/** Stable hash of the role text: a different value starts a new Codex thread. */
-export function codexFingerprint(instructions: string | undefined): string {
+/**
+ * Stable hash of the role text, what the turn may touch and a folder other than the engine's own: a
+ * different value starts a new Codex thread.
+ */
+export function codexFingerprint(instructions: string | undefined, access?: EngineAccess, cwd?: string): string {
   return createHash('sha256')
-    .update(instructions ?? '')
+    .update(access === undefined && cwd === undefined ? (instructions ?? '') : JSON.stringify([access ?? null, cwd ?? null, instructions ?? '']))
     .digest('hex')
     .slice(0, 32);
 }
@@ -199,9 +203,31 @@ export interface ToolInfo {
   readonly risk: 'low' | 'medium' | 'high';
 }
 
-function filePaths(changes: unknown): { path: string }[] {
-  if (!Array.isArray(changes)) return [];
-  return changes.flatMap((c) => (isRecord(c) && typeof c['path'] === 'string' ? [{ path: c['path'] }] : []));
+/** One file of a change: `kind` is Codex's own word for it, or 'move' for the place an updated file goes to. */
+interface ChangedFile {
+  readonly path: string;
+  readonly kind?: string;
+}
+
+/** Every file a change touches, the target of a move as a file of its own, so each one is judged and shown. */
+function changedFiles(changes: unknown): { files: ChangedFile[]; summary: string } {
+  const files: ChangedFile[] = [];
+  const edited: string[] = [];
+  const said: string[] = [];
+  for (const change of Array.isArray(changes) ? changes : []) {
+    const path = isRecord(change) ? str(change['path']) : undefined;
+    if (!isRecord(change) || path === undefined) continue;
+    const update = isRecord(change['kind']) ? change['kind'] : { type: change['kind'] };
+    const kind = str(update['type']);
+    const target = str(update['move_path']);
+    files.push({ path, ...(kind !== undefined && { kind: kind.slice(0, 32) }) });
+    if (target !== undefined) files.push({ path: target, kind: 'move' });
+    if (kind === 'delete') said.push(`Delete ${path}`);
+    else if (target !== undefined) said.push(`Move ${path} to ${target}`);
+    else edited.push(path);
+  }
+  if (edited.length > 0) said.unshift(`Edit ${edited.join(', ')}`);
+  return { files, summary: said.join('. ') || 'Edit files' };
 }
 
 /**
@@ -220,14 +246,8 @@ export function toolOfItem(item: unknown): ToolInfo | null {
       return { toolCallId: id, name: 'shell', input: { command, ...(cwd !== undefined && { cwd }) }, summary: `Run: ${command}`.slice(0, MAX_SUMMARY), risk: 'high' };
     }
     case 'fileChange': {
-      const changes = filePaths(item['changes']);
-      return {
-        toolCallId: id,
-        name: 'edit_file',
-        input: { changes },
-        summary: `Edit ${changes.map((c) => c.path).join(', ') || 'files'}`.slice(0, MAX_SUMMARY),
-        risk: 'high',
-      };
+      const { files, summary } = changedFiles(item['changes']);
+      return { toolCallId: id, name: 'edit_file', input: { changes: files }, summary: summary.slice(0, MAX_SUMMARY), risk: 'high' };
     }
     case 'mcpToolCall': {
       const server = str(item['server']) ?? 'unknown';

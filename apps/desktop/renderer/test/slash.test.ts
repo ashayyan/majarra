@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { filterSlash, findSlash, matchMode, readSlash, slashQuery, typingModel, unescapeSlash } from '../src/chat/slash';
 
 describe('slash commands: reading the box (composer audit)', () => {
-  it('reads a command and its words, by name or by an Arabic or English alias', () => {
+  it('reads a command and its words, by name or by an alias', () => {
     expect(readSlash('/model sonnet')).toEqual({ command: 'model', arg: 'sonnet' });
     expect(readSlash('  /NEW  ')).toEqual({ command: 'new', arg: '' });
     expect(readSlash('/clear')).toEqual({ command: 'new', arg: '' });
-    expect(readSlash('/مهارات')).toEqual({ command: 'skills', arg: '' });
-    expect(readSlash('/نموذج opus')).toEqual({ command: 'model', arg: 'opus' });
+    expect(readSlash('/skill')).toEqual({ command: 'skills', arg: '' });
+    expect(readSlash('/permissions full')).toEqual({ command: 'mode', arg: 'full' });
     expect(readSlash('/?')).toEqual({ command: 'help', arg: '' });
   });
 
@@ -32,17 +32,17 @@ describe('slash commands: reading the box (composer audit)', () => {
     expect(typingModel('/model opus')).toBe(false);
   });
 
-  it('filters by name first, then by what a command does, in either language', () => {
-    expect(filterSlash('').map((c) => c.name)).toEqual(['model', 'mode', 'new', 'attach', 'skills', 'help']);
+  it('filters by name first, then by what a command does', () => {
+    expect(filterSlash('').map((c) => c.name)).toEqual(['model', 'effort', 'mode', 'plan', 'side', 'compact', 'new', 'attach', 'skills', 'help']);
     expect(filterSlash('mo').map((c) => c.name)).toEqual(['model', 'mode']);
-    expect(filterSlash('مها').map((c) => c.name)).toEqual(['skills']);
+    expect(filterSlash('ski').map((c) => c.name)).toEqual(['skills']);
     expect(filterSlash('shortcut').map((c) => c.name)).toEqual(['help']);
-    expect(filterSlash('محادثة جديدة').map((c) => c.name)).toEqual(['new']);
+    expect(filterSlash('new chat').map((c) => c.name)).toEqual(['new']);
     expect(filterSlash('zzz')).toEqual([]);
-    expect(findSlash('إرفاق')?.name).toBe('attach');
+    expect(findSlash('file')?.name).toBe('attach');
   });
 
-  it('reads a mode by id, a short word or its name in either language', () => {
+  it('reads a mode by id, a short word or its name', () => {
     expect(matchMode('always')).toBe('ask_always');
     expect(matchMode('risky')).toBe('ask_risky');
     expect(matchMode('full')).toBe('full_access');

@@ -341,10 +341,10 @@ export function tokenExpired(tokens: OAuthTokens, now: number, marginMs = 60_000
 }
 
 /** The page the browser shows once the answer has arrived; no script, nothing from the request. */
-const DONE_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Majarra</title></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:48px">
-<p>You're signed in. You can close this tab and go back to Majarra.</p><p dir="rtl" lang="ar">تم تسجيل الدخول. يمكنك إغلاق هذا التبويب والعودة إلى مجرة.</p></body></html>`;
-const FAIL_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Majarra</title></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:48px">
-<p>The sign-in didn't finish. Go back to Majarra to try again.</p><p dir="rtl" lang="ar">لم يكتمل تسجيل الدخول. عد إلى مجرة لتحاول مرة أخرى.</p></body></html>`;
+const DONE_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Majarra</title></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:48px">
+<p>You're signed in. You can close this tab and go back to Majarra.</p></body></html>`;
+const FAIL_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Majarra</title></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:48px">
+<p>The sign-in didn't finish. Go back to Majarra to try again.</p></body></html>`;
 
 export interface LoopbackRedirect {
   /** http://127.0.0.1:<port>/callback, or http://localhost:<port>/callback when asked for. */

@@ -6,7 +6,6 @@ import {
   type BotFilesListResponse,
   type BotFilesRepickResponse,
   type BotFileView,
-  type Locale,
 } from '@majarra/shared';
 import { lstat, readFile } from 'node:fs/promises';
 import type { Logger } from './log.js';
@@ -30,7 +29,6 @@ export interface BotFileDialogOptions {
 export interface BotFileServiceDeps {
   store: Pick<BotFiles, 'list' | 'add' | 'repoint' | 'remove' | 'botOfNewChat'>;
   showOpenDialog: (options: BotFileDialogOptions) => Promise<{ canceled: boolean; filePaths: string[] }>;
-  locale: () => Locale;
   defaultDir: () => string;
   fs?: BotFileFs;
   /** Counts only: never a name, a path or any text. */
@@ -46,14 +44,10 @@ export interface BotFileService {
   forNewChat(threadId: string): Promise<UntrustedContext | null>;
 }
 
-const WORDS: Readonly<Record<Locale, { add: string; repick: string; button: string }>> = Object.freeze({
-  ar: { add: 'ملفات يتذكرها البوت', repick: 'اختر الملف من جديد', button: 'اختر' },
-  en: { add: 'Files this bot remembers', repick: 'Pick the file again', button: 'Choose' },
-});
+const WORDS = Object.freeze({ add: 'Files this bot remembers', repick: 'Pick the file again', button: 'Choose' });
 
 export function createBotFileService(deps: BotFileServiceDeps): BotFileService {
   const fs: BotFileFs = deps.fs ?? { lstat, readFile };
-  const words = () => WORDS[deps.locale()] ?? WORDS.en;
 
   const view = async (botId: string): Promise<BotFileView[]> =>
     Promise.all(deps.store.list(botId).map(async (f) => ({ id: f.id, name: f.name, missing: !(await botFileThere(f.path, fs)) })));
@@ -76,8 +70,8 @@ export function createBotFileService(deps: BotFileServiceDeps): BotFileService {
 
     add: async (botId) => {
       const answer = await deps.showOpenDialog({
-        title: words().add,
-        buttonLabel: words().button,
+        title: WORDS.add,
+        buttonLabel: WORDS.button,
         defaultPath: deps.defaultDir(),
         properties: ['openFile', 'multiSelections'],
       });
@@ -101,7 +95,7 @@ export function createBotFileService(deps: BotFileServiceDeps): BotFileService {
     repick: async (botId, id) => {
       // An unknown file (or bot) opens no dialog.
       if (!deps.store.list(botId).some((f) => f.id === id)) throw new BotStoreError('BOT_NOT_FOUND');
-      const answer = await deps.showOpenDialog({ title: words().repick, buttonLabel: words().button, defaultPath: deps.defaultDir(), properties: ['openFile'] });
+      const answer = await deps.showOpenDialog({ title: WORDS.repick, buttonLabel: WORDS.button, defaultPath: deps.defaultDir(), properties: ['openFile'] });
       let refused: BotFileRefusalReason | null = null;
       const [filePath] = answer.canceled ? [] : answer.filePaths;
       if (filePath !== undefined) {

@@ -1,7 +1,11 @@
 import { useEffect, useId, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
 import { useT, type MessageKey } from '../i18n';
+import { LineIcon, type LineIconName } from '../icons/LineIcon';
+import { RowMenu } from '../states/RowMenu';
+import { EmptyNote, LoadError } from '../states/Blocks';
 import {
   draftSkill,
   getSkillBody,
@@ -19,6 +23,7 @@ import {
 import { ClaudeImport } from './ClaudeImport';
 import { PROBLEM_TEXT } from './problem-text';
 import { recordedDraft, setRecordedDraft, useRecordedDraft } from './recorded-draft';
+import { skillTitle } from './skillTitle';
 
 type ListState = { state: 'loading' } | { state: 'error' } | { state: 'ready'; skills: SkillView[] };
 type View =
@@ -127,7 +132,7 @@ export function SkillsSection({
     const result = await draftSkill(bridge, instructions);
     setBusy(false);
     if (!result.ok || result.value === null) {
-      setProblem(result.ok ? 'skillProblemSteps' : 'skillDraftError');
+      setProblem(result.ok ? 'skillProblemSteps' : result.code === HELD ? 'skillProblemSecret' : 'skillDraftError');
       return;
     }
     setView({ kind: 'edit', isNew: true, ...result.value });
@@ -160,7 +165,7 @@ export function SkillsSection({
       return;
     }
     if (view.kind === 'edit' && view.recorded) setRecordedDraft(null);
-    setStatus(fillTemplate(t('skillSaved'), { name: result.value.saved.name }));
+    setStatus(fillTemplate(t('skillSaved'), { name: skillTitle(result.value.saved.name) }));
     setView({ kind: 'list' });
     setReload((n) => n + 1);
   };
@@ -173,7 +178,7 @@ export function SkillsSection({
       setProblem('skillRemoveError');
       return;
     }
-    setStatus(fillTemplate(t('skillRemoved'), { name }));
+    setStatus(fillTemplate(t('skillRemoved'), { name: skillTitle(name) }));
     setView({ kind: 'list' });
     setReload((n) => n + 1);
   };
@@ -187,7 +192,7 @@ export function SkillsSection({
       setProblem('skillUndoError');
       return;
     }
-    setStatus(fillTemplate(t('skillUndone'), { name: skill.name, version: String(result.value.version) }));
+    setStatus(fillTemplate(t('skillUndone'), { name: skillTitle(skill.name), version: String(result.value.version) }));
     setReload((n) => n + 1);
   };
 
@@ -200,21 +205,21 @@ export function SkillsSection({
       setProblem('skillRestoreError');
       return;
     }
-    setStatus(fillTemplate(t('skillRestored'), { name: skill.name }));
+    setStatus(fillTemplate(t('skillRestored'), { name: skillTitle(skill.name) }));
     setReload((n) => n + 1);
   };
 
   return (
     <section className="skills-section" aria-labelledby={headingId}>
-      <h3 id={headingId} className="skills-title">
+      <h3 id={headingId} className="catalogue-title">
         {t('skillsTitle')}
       </h3>
-      <p className="muted small">{t(botId === null ? 'skillsHintShared' : 'skillsHintBot')}</p>
+      <p className="app-part-intro">{t(botId === null ? 'skillsHintShared' : 'skillsHintBot')}</p>
       <p className="skills-status" aria-live="polite">
         {status}
       </p>
       {problem !== null && (
-        <p role="alert" className="skills-problem">
+        <p role="alert" className="connections-error">
           {t(problem)}
         </p>
       )}
@@ -222,82 +227,70 @@ export function SkillsSection({
       {view.kind === 'list' && (
         <>
           {/* Dec 17 tidy-up: the list of skills lives in the Skills pop-up only; here, a way to it. */}
-          {onOpenSkills ? (
-            <p className="skills-elsewhere muted small">
-              {t('skillsLiveInPopup')}{' '}
-              <button type="button" className="btn btn-ghost btn-small" onClick={onOpenSkills}>
-                {t('skillsOpenPopup')}
-              </button>
-            </p>
-          ) : (
+          {!onOpenSkills && (
             <>
-            {list.state === 'loading' && <p className="muted small">{t('skillsLoading')}</p>}
-            {list.state === 'error' && (
-              <p className="muted small">
-                {t('skillsListError')}{' '}
-                <button type="button" className="btn btn-ghost btn-small" onClick={() => setReload((n) => n + 1)}>
-                  {t('retry')}
-                </button>
-              </p>
-            )}
-            {list.state === 'ready' && shown.length === 0 && <p className="muted small">{t('skillsEmpty')}</p>}
-            {shown.length > 0 && (
-              <ul className="skills-list" aria-label={t('skillsTitle')}>
-                {shown.map((skill) => (
-                  <li key={skill.name} className="skills-item">
-                    <div className="skills-item-text">
-                      <span className="skills-name" dir="ltr">
-                        {skill.name}
-                      </span>
-                      <span className="skills-description">{skill.description}</span>
-                      <span className="muted small">
-                        {fillTemplate(t('skillMeta'), { version: String(skill.version), uses: String(skill.uses) })}
-                      </span>
-                      {skill.idle !== 'active' && <span className="muted small">{t(skill.idle === 'due' ? 'skillIdleDue' : 'skillIdleStale')}</span>}
-                    </div>
-                    <div className="skills-actions">
-                      <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void edit(skill)}>
-                        {t('skillEdit')}
-                      </button>
-                      {skill.version > 1 && bridge.channels.includes('skills.undo') && (
-                        <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void undo(skill)}>
-                          {t('skillUndo')}
+              {list.state === 'loading' && <p className="connections-empty">{t('skillsLoading')}</p>}
+              {list.state === 'error' && (
+                <LoadError onRetry={() => setReload((n) => n + 1)}>{t('skillsListError')}</LoadError>
+              )}
+              {list.state === 'ready' && shown.length === 0 && <EmptyNote icon="spark">{t('skillsEmpty')}</EmptyNote>}
+              {shown.length > 0 && (
+                <ul className="app-rows" aria-label={t('skillsTitle')}>
+                  {shown.map((skill) => (
+                    <li key={skill.name} className="app-row" data-plain>
+                      <div className="app-words">
+                        <span className="connection-name skills-name">{skillTitle(skill.name)}</span>
+                        <span className="app-state">{skill.description}</span>
+                        <span className="app-state">{fillTemplate(t('skillMeta'), { version: String(skill.version), uses: String(skill.uses) })}</span>
+                        {skill.idle !== 'active' && <span className="app-state">{t(skill.idle === 'due' ? 'skillIdleDue' : 'skillIdleStale')}</span>}
+                      </div>
+                      <div className="app-end">
+                        <button type="button" className="btn btn-small" disabled={busy} aria-label={fillTemplate(t('skillsEditLabel'), { name: skillTitle(skill.name) })} onClick={() => void edit(skill)}>
+                          {t('skillEdit')}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-small"
-                        disabled={busy}
-                        onClick={() => {
-                          setProblem(null);
-                          setView({ kind: 'confirm', name: skill.name });
-                        }}
-                      >
-                        {t('skillRemove')}
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+                        <RowMenu
+                          label={fillTemplate(t('moreFor'), { name: skillTitle(skill.name) })}
+                          items={[
+                            ...(skill.version > 1 && bridge.channels.includes('skills.undo')
+                              ? [{ id: 'undo', label: t('skillUndo'), icon: 'undo' as const, disabled: busy, run: () => void undo(skill) }]
+                              : []),
+                            {
+                              id: 'remove',
+                              label: t('skillRemove'),
+                              icon: 'trash',
+                              bad: true,
+                              disabled: busy,
+                              run: () => {
+                                setProblem(null);
+                                setView({ kind: 'confirm', name: skill.name });
+                              },
+                            },
+                          ]}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </>
           )}
-          <button
-            type="button"
-            className="btn btn-ghost btn-small"
-            disabled={busy}
-            onClick={() => {
-              setProblem(null);
-              setView({ kind: 'write', instructions: '' });
-            }}
-          >
-            {t('skillNew')}
-          </button>
-          {onRecord && onTry && bridge.channels.includes('recording.start') && (
-            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void record()}>
-              {t('skillRecord')}
-            </button>
-          )}
+          <div className="skills-start">
+            {/* Dec 17 tidy-up: the list of skills lives in the Skills pop-up only; here, a way to it. */}
+            {onOpenSkills && <StartRow icon="spark" label={t('skillsOpenPopup')} hint={t('skillsLiveInPopup')} onPress={onOpenSkills} />}
+            <StartRow
+              icon="plus"
+              label={t('skillNew')}
+              hint={t('skillNewHint')}
+              disabled={busy}
+              onPress={() => {
+                setProblem(null);
+                setView({ kind: 'write', instructions: '' });
+              }}
+            />
+            {onRecord && onTry && bridge.channels.includes('recording.start') && (
+              <StartRow icon="play" label={t('skillRecord')} hint={t('skillRecordHint')} disabled={busy} onPress={() => void record()} />
+            )}
+          </div>
           {bridge.channels.includes('skills.importPick') && (
             <ClaudeImport
               bridge={bridge}
@@ -310,24 +303,25 @@ export function SkillsSection({
             />
           )}
           {!onOpenSkills && archived.length > 0 && (
-            <details className="skills-archived">
-              <summary>{fillTemplate(t('skillArchivedTitle'), { count: String(archived.length) })}</summary>
-              <p className="muted small">{t('skillArchivedHint')}</p>
-              <ul className="skills-list">
+            <details className="setup-fold">
+              <summary>
+                <LineIcon name="chevron" className="setup-fold-mark" />
+                {fillTemplate(t('skillArchivedTitle'), { count: String(archived.length) })}
+              </summary>
+              <p className="field-hint">{t('skillArchivedHint')}</p>
+              <ul className="app-rows">
                 {archived.map((skill) => (
-                  <li key={skill.name} className="skills-item">
-                    <div className="skills-item-text">
-                      <span className="skills-name" dir="ltr">
-                        {skill.name}
-                      </span>
-                      <span className="skills-description">{skill.description}</span>
+                  <li key={skill.name} className="app-row" data-plain data-off>
+                    <div className="app-words">
+                      <span className="connection-name skills-name">{skillTitle(skill.name)}</span>
+                      <span className="app-state">{skill.description}</span>
                     </div>
-                    <div className="skills-actions">
+                    <div className="app-end">
                       <button
                         type="button"
-                        className="btn btn-ghost btn-small"
+                        className="btn btn-small"
                         disabled={busy}
-                        aria-label={fillTemplate(t('skillRestoreLabel'), { name: skill.name })}
+                        aria-label={fillTemplate(t('skillRestoreLabel'), { name: skillTitle(skill.name) })}
                         onClick={() => void restore(skill)}
                       >
                         {t('skillRestore')}
@@ -349,20 +343,25 @@ export function SkillsSection({
             if (view.instructions.trim() !== '') void draft(view.instructions);
           }}
         >
-          <label htmlFor={writeId}>{t('skillWriteLabel')}</label>
-          <textarea
-            id={writeId}
-            rows={6}
-            maxLength={SKILL_BODY_LIMIT}
-            value={view.instructions}
-            placeholder={t('skillWritePlaceholder')}
-            onChange={(e) => setView({ kind: 'write', instructions: e.target.value })}
-          />
-          <div className="skills-actions">
+          <div className="field-group">
+            <label className="field-label" htmlFor={writeId}>
+              {t('skillWriteLabel')}
+            </label>
+            <textarea
+              id={writeId}
+              className="field"
+              rows={6}
+              maxLength={SKILL_BODY_LIMIT}
+              value={view.instructions}
+              placeholder={t('skillWritePlaceholder')}
+              onChange={(e) => setView({ kind: 'write', instructions: e.target.value })}
+            />
+          </div>
+          <div className="app-ask">
             <button type="submit" className="btn btn-primary btn-small" disabled={busy || view.instructions.trim() === ''}>
               {t('skillDraft')}
             </button>
-            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={back}>
+            <button type="button" className="btn btn-small" disabled={busy} onClick={back}>
               {t('memoryCancel')}
             </button>
           </div>
@@ -377,36 +376,50 @@ export function SkillsSection({
             void save(view);
           }}
         >
-          <p className="muted small">{t(view.isNew ? 'skillDraftNote' : 'skillEditNote')}</p>
+          <p className="field-hint">{t(view.isNew ? 'skillDraftNote' : 'skillEditNote')}</p>
           {view.recorded && recordedHere !== null && recordedHere.secret > 0 && (
-            <p className="muted small">{fillTemplate(t('skillRecordedSecret'), { count: String(recordedHere.secret) })}</p>
+            <p className="field-hint">{fillTemplate(t('skillRecordedSecret'), { count: String(recordedHere.secret) })}</p>
           )}
-          {view.recorded && recordedHere !== null && !recordedHere.tried && <p className="muted small">{t('skillTryFirst')}</p>}
-          <label htmlFor={nameId}>{t('skillNameLabel')}</label>
-          <input
-            id={nameId}
-            dir="ltr"
-            value={view.name}
-            readOnly={!view.isNew}
-            maxLength={64}
-            onChange={(e) => setView({ ...view, name: e.target.value })}
-          />
-          <label htmlFor={descriptionId}>{t('skillDescriptionLabel')}</label>
-          <input
-            id={descriptionId}
-            value={view.description}
-            maxLength={SKILL_DESCRIPTION_LIMIT}
-            onChange={(e) => setView({ ...view, description: e.target.value })}
-          />
-          <label htmlFor={bodyId}>{t('skillStepsLabel')}</label>
-          <textarea
-            id={bodyId}
-            rows={8}
-            value={view.body}
-            maxLength={SKILL_BODY_LIMIT}
-            onChange={(e) => setView({ ...view, body: e.target.value })}
-          />
-          <div className="skills-actions">
+          {view.recorded && recordedHere !== null && !recordedHere.tried && <p className="field-hint">{t('skillTryFirst')}</p>}
+          <div className="field-group">
+            <label className="field-label" htmlFor={nameId}>
+              {t('skillNameLabel')}
+            </label>
+            <input
+              id={nameId}
+              className="field"
+              value={view.name}
+              readOnly={!view.isNew}
+              maxLength={64}
+              onChange={(e) => setView({ ...view, name: e.target.value })}
+            />
+          </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor={descriptionId}>
+              {t('skillDescriptionLabel')}
+            </label>
+            <input
+              id={descriptionId}
+              className="field"
+              value={view.description}
+              maxLength={SKILL_DESCRIPTION_LIMIT}
+              onChange={(e) => setView({ ...view, description: e.target.value })}
+            />
+          </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor={bodyId}>
+              {t('skillStepsLabel')}
+            </label>
+            <textarea
+              id={bodyId}
+              className="field"
+              rows={8}
+              value={view.body}
+              maxLength={SKILL_BODY_LIMIT}
+              onChange={(e) => setView({ ...view, body: e.target.value })}
+            />
+          </div>
+          <div className="app-ask">
             <button
               type="submit"
               className="btn btn-primary btn-small"
@@ -417,7 +430,7 @@ export function SkillsSection({
             {view.recorded && recordedHere !== null && recordedHere.tried && onRoutine && (
               <button
                 type="button"
-                className="btn btn-ghost btn-small"
+                className="btn btn-small"
                 disabled={busy}
                 onClick={() => {
                   setRecordedDraft({ ...recordedHere, name: view.name, description: view.description, body: view.body });
@@ -428,11 +441,11 @@ export function SkillsSection({
               </button>
             )}
             {view.recorded && recordedHere !== null && onTry && (
-              <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => tryIt(view)}>
+              <button type="button" className="btn btn-small" disabled={busy} onClick={() => tryIt(view)}>
                 {t('skillTry')}
               </button>
             )}
-            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={back}>
+            <button type="button" className="btn btn-small" disabled={busy} onClick={back}>
               {t('memoryCancel')}
             </button>
           </div>
@@ -440,18 +453,32 @@ export function SkillsSection({
       )}
 
       {view.kind === 'confirm' && (
-        <div className="skills-confirm" role="group" aria-label={t('skillRemove')}>
-          <p>{fillTemplate(t('skillRemoveQuestion'), { name: view.name })}</p>
-          <div className="skills-actions">
-            <button type="button" className="btn btn-ember btn-small" disabled={busy} onClick={() => void remove(view.name)}>
+        <div className="confirm" role="group" aria-label={t('skillRemove')}>
+          <p>{fillTemplate(t('skillRemoveQuestion'), { name: skillTitle(view.name) })}</p>
+          <div className="app-ask">
+            <button type="button" className="btn btn-bad-fill btn-small" disabled={busy} onClick={() => void remove(view.name)}>
               {t('skillRemove')}
             </button>
-            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={back}>
+            <button type="button" className="btn btn-small" disabled={busy} onClick={back}>
               {t('skillKeep')}
             </button>
           </div>
         </div>
       )}
     </section>
+  );
+}
+
+/** One way to begin, as a row: what it is called and what happens. */
+function StartRow({ icon, label, hint, disabled, onPress }: { icon: LineIconName; label: string; hint: string; disabled?: boolean; onPress: () => void }) {
+  const hintId = useId();
+  return (
+    <button type="button" className="row" aria-describedby={hintId} disabled={disabled} onClick={onPress}>
+      <LineIcon name={icon} />
+      <span className="row-text">
+        <b>{label}</b>{' '}
+        <small id={hintId}>{hint}</small>
+      </span>
+    </button>
   );
 }

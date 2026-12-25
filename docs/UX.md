@@ -3,8 +3,8 @@
 Owner: Frontend (design lead). Status: accepted 2026-12-11 (Ahmad delegated design calls overnight). Brand source of truth:
 [`BRAND.md`](./BRAND.md) + `docs/brand/brand-board.html`. This doc turns the brand into screens and behaviour.
 
-> **2026-12-14:** design v2 is proposed in [`DESIGN.md`](./DESIGN.md) and [`STYLE.md`](./STYLE.md). It replaces §2 (app shell),
-> the header KPI and the three-column layout below; §1 principles 5–7 and §4 states stay.
+> **2026-12-24:** the look, the shell and the layout below are history. What holds now is in [`DESIGN.md`](./DESIGN.md),
+> [`STYLE.md`](./STYLE.md) and [`BRAND.md`](./BRAND.md). §1 principle 7 (keyboard) still stands.
 
 **Problem (screenshot 2026-12-11):** the app shell is plain cards, a textarea and a list. None of the brand's character
 (Suhail, planets, orbits, comet, Sadu, pixel KPIs) is in the product. It reads as a generic AI chat. Goal: someone who
@@ -23,16 +23,15 @@ sees one screenshot knows it is Majarra.
 4. **Suhail is the voice of the app**, not a chatbot. Empty states, errors, onboarding, approvals and summaries speak in
    Suhail's voice: result first, short, no emoji, no exclamation marks. Bots speak in their own tone.
 5. **Safe looks calm.** Approvals are a clear card with the exact command, risk in words, Deny focused. The kill switch
-   ("Stop all bots" / «أوقف كل البوتات») is always one click/hotkey away in the header.
-6. **Bilingual, mirrored.** Every layout is logical-property CSS; Arabic RTL and English LTR are both first-class (D21).
-   Comet and orbit directions follow reading direction.
-7. **Keyboard first.** `Ctrl+K` command palette, `Ctrl+1..9` threads, `Ctrl+Tab`/`Ctrl+Shift+Tab` next/previous chat, `Ctrl+N` new chat, `Ctrl+L` message box, `Ctrl+Shift+G` changes (chats with a git copy), `Ctrl+/` shortcuts sheet, `Esc` cancels a run, `Ctrl+Shift+.` stops all. Keys match the physical key (`event.code`), so the Arabic layout works the same; no key sends, pays or approves.
+   ("Stop all bots") is always one click/hotkey away in the header.
+6. **English, dark.** One language, left to right, and one theme. Layout is logical-property CSS.
+7. **Keyboard first.** `Ctrl+K` command palette, `Ctrl+1..9` threads, `Ctrl+Tab`/`Ctrl+Shift+Tab` next/previous chat, `Ctrl+N` new chat, `Ctrl+L` message box, `Ctrl+Shift+G` changes (chats with a git copy), `Ctrl+/` shortcuts sheet, `Esc` cancels a run, `Ctrl+Shift+.` stops all. Keys match the physical key (`event.code`), so every keyboard layout works the same; no key sends, pays or approves.
 
 ## 2. App shell (≥ 1024 px)
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ [Suhail mark] مجرة MAJARRA   │ today: 12.4K tokens · $0.31 [▮▮▮▯▯]  │ ⌘K │ ■ Stop all │
+│ [Suhail mark] MAJARRA        │ today: 12.4K tokens · $0.31 [▮▮▮▯▯]  │ ⌘K │ ■ Stop all │
 ├───────────────┬──────────────────────────────────────────────┬───────────────┤
 │ GALAXY RAIL   │  THREAD                                       │ RUN PANEL     │
 │ (sun + orbit) │  header: planet + bot name + engine + model   │ (collapsible) │
@@ -65,17 +64,17 @@ sees one screenshot knows it is Majarra.
 | Approval | Exact command (LTR block), risk in words, Approve / Deny, Deny focused, "always for this bot" option later | Gold ring around the planet = waiting for you |
 | Usage | KPI tiles, pixel bar chart, per bot/engine/day, numbers table | Jersey 10 numbers, gold bar for today |
 | Bot editor (Phase 2) | Name, planet colour, role, engine, model, tone, budget, approval level | Planet preview spins once on save |
-| Command palette | Jump to thread/bot, new thread, switch model, toggle language/theme, stop all | Pixel frame, instant (no animation) |
+| Command palette | Jump to thread/bot, new thread, switch model, stop all | Pixel frame, instant (no animation) |
 
 ## 4. Empty, loading and error states (Suhail's voice)
 
-| State | English | Arabic |
-|---|---|---|
-| No threads | Nothing here yet. Write the first message below. | ما فيه محادثات بعد. اكتب أول رسالة تحت. |
-| No bots | You have no bots yet. Suhail can make a starter team for you. | ما عندك بوتات بعد. سهيل يقدر يجهز لك فريق بداية. |
-| Engine not signed in | Claude Code is installed but not signed in. Run this in a terminal, then come back. | Claude Code مثبت بس ما سجلت دخول. شغّل هذا الأمر في الطرفية وارجع. |
-| Run failed | The bot stopped: the engine ran out of quota. Try again after 14:00 or switch engine. | البوت وقف: خلصت حصة المحرك. جرّب بعد ٢:٠٠ أو غيّر المحرك. |
-| Cap reached | Researcher hit today's cap ($2.00). It will resume tomorrow, or raise the cap. | الباحث وصل حد اليوم (٢٫٠٠$). يرجع بكرة، أو ارفع الحد. |
+| State | English |
+|---|---|
+| No threads | Nothing here yet. Write the first message below. |
+| No bots | You have no bots yet. Suhail can make a starter team for you. |
+| Engine not signed in | Claude Code is installed but not signed in. Run this in a terminal, then come back. |
+| Run failed | The bot stopped: the engine ran out of quota. Try again after 14:00 or switch engine. |
+| Cap reached | Researcher hit today's cap ($2.00). It will resume tomorrow, or raise the cap. |
 
 Loading never shows a spinner: a skeleton row with a stepped shimmer (4 frames), and the planet pulse.
 
@@ -94,8 +93,8 @@ Loading never shows a spinner: a skeleton row with a stepped shimmer (4 frames),
 3. **UX-3 Thread polish**: message chips (tokens, cost, latency), pixel caret, collapsed tool rows, run state line.
 4. **UX-4 Run panel / Activity view** from `run.event` stream.
 5. **UX-5 Command palette** (`Ctrl+K`) + keymap.
-6. **UX-6 Empty/error states** in Suhail's voice, both languages.
-7. **UX-7 Visual snapshot refresh** (P0-Q3 baselines updated deliberately, both themes, 360 + 1280, both languages).
+6. **UX-6 Empty/error states** in Suhail's voice.
+7. **UX-7 Visual snapshot refresh** (P0-Q3 baselines updated deliberately, 360 + 1280).
 
 Skills: `frontend-design` + BRAND.md for app screens; `design-taste-frontend` (taste-skill, anti-slop) for the landing page
 (P5-F3) and as a review lens; `web-design-guidelines` and `accessibility` to review every UX PR.

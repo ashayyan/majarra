@@ -41,7 +41,6 @@ function deps(paths: string[], store = new AttachmentStore(), extra: Partial<Att
     fileSize: async (p: string) => (p.endsWith('.png') ? PNG.byteLength : 5),
     readFile: async (p: string) => (p.endsWith('.png') ? PNG : utf8('hello')),
     store,
-    locale: () => 'ar',
     defaultDir: () => '/home/a',
     thumbnail,
     ...extra,
@@ -72,7 +71,7 @@ describe('attach a folder from main’s dialog (composer audit)', () => {
     const d = deps([root], store);
     const pick = createAttachmentPicker(d);
     const answer = await pick({ folder: true });
-    expect(d.showOpenDialog).toHaveBeenCalledWith(expect.objectContaining({ properties: ['openDirectory'], title: 'إرفاق مجلد' }));
+    expect(d.showOpenDialog).toHaveBeenCalledWith(expect.objectContaining({ properties: ['openDirectory'], title: 'Attach a folder' }));
     expect(answer.files).toEqual([{ id: expect.any(String), name: 'project', kind: 'repo' }]);
     const text = store.read([answer.files[0]?.id ?? '']).text;
     expect(text).toContain('File: project/README.md\n# Project');
@@ -153,7 +152,7 @@ describe('attach channels (composer audit)', () => {
     const drop = vi.fn(async () => ({ files: [], refused: [] }));
     const handlers = createDefaultHandlers({
       appVersion: '0.0.0',
-      attachments: { pick, url, drop, read: () => ({ source: 's', text: 't' }), forget: () => undefined },
+      attachments: { pick, url, drop, read: () => ({ source: 's', text: 't' }), pictures: () => [], forget: () => undefined },
     });
     await handlers['attach.pick']({ folder: true });
     expect(pick).toHaveBeenCalledWith({ folder: true });

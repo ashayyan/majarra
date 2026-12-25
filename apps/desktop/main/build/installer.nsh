@@ -13,7 +13,7 @@
       ${GetParameters} $R0
       ${GetOptions} $R0 "--delete-app-data" $R1
       ${if} ${Errors}
-        MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your Majarra chats, bots, memory and settings from this PC?$\r$\n$\r$\nهل تريد حذف محادثاتك وبوتاتك وذاكرتك وإعداداتك في مجرة من هذا الحاسوب أيضًا؟" IDNO majarraKeepData
+        MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your Majarra chats, bots, memory and settings from this PC?" IDNO majarraKeepData
         RMDir /r "$APPDATA\${APP_FILENAME}"
         !ifdef APP_PRODUCT_FILENAME
           RMDir /r "$APPDATA\${APP_PRODUCT_FILENAME}"

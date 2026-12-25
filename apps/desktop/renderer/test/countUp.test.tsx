@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { useCountUp } from '../src/motion/useCountUp';
-import { ReducedMotionProvider } from '../src/sprites';
+import { ReducedMotionProvider } from '../src/motion/reducedMotion';
 
 // STYLE.md §5: numbers roll to a new value; the first value and reduced motion show at once.
 describe('useCountUp', () => {
@@ -23,18 +23,18 @@ describe('useCountUp', () => {
 });
 
 describe('the in-app Reduce motion setting', () => {
-  it('marks the page still, is kept, and holds the sprites still', async () => {
+  it('marks the page still, is kept, and holds the planets still', async () => {
     const { setMotionStill, readMotionStill } = await import('../src/motion/motionSetting');
-    const { Planet } = await import('../src/sprites');
+    const { Planet } = await import('../src/planets/Planet');
     const { MotionRoot } = await import('../src/motion/MotionRoot');
     const { render } = await import('@testing-library/react');
     setMotionStill(true);
     expect(document.documentElement.dataset['motion']).toBe('still');
     expect(readMotionStill()).toBe(true);
     const { container } = render(createElement(MotionRoot, null, createElement(Planet, { color: 'gold' })));
-    expect(container.querySelector('svg')).toHaveAttribute('data-still', 'true');
+    expect(container.querySelector('.planet')).toHaveAttribute('data-still', 'true');
     act(() => setMotionStill(false));
     expect(document.documentElement.dataset['motion']).toBeUndefined();
-    expect(container.querySelector('svg')).not.toHaveAttribute('data-still');
+    expect(container.querySelector('.planet')).not.toHaveAttribute('data-still');
   });
 });

@@ -6,7 +6,7 @@
  * say so calmly. Other bots, plain threads and background jobs are not affected.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent, RunEventPayload } from '@majarra/shared';
+import type { RunEventPayload, RunPushEvent } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import { BotBudget, BotBudgetReachedError } from '../../src/ledger/bot-budget.js';
@@ -60,7 +60,7 @@ const make = (extra: Partial<OrchestratorOptions> = {}): Orchestrator =>
     ...extra,
   });
 
-const terminal = (runId: string): EngineEvent | undefined =>
+const terminal = (runId: string): RunPushEvent | undefined =>
   pushed.map((p) => p.event).find((e) => e.runId === runId && (e.type === 'result' || e.type === 'error'));
 const runRow = (runId: string) => db.prepare('SELECT status, stopped_by FROM run WHERE id = ?').get(runId);
 const count = (table: string): number => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;

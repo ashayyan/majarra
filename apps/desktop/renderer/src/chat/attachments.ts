@@ -32,7 +32,7 @@ export interface AttachRefusalView {
   reason: (typeof REASONS)[number];
 }
 
-export type AttachPicked = { ok: true; files: AttachedFileView[]; refused: AttachRefusalView[] } | { ok: false };
+export type AttachPicked = { ok: true; files: AttachedFileView[]; refused: AttachRefusalView[] } | { ok: false; /** Main's reason, where it gave one. */ code?: string };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isName = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= NAME_MAX;
@@ -75,14 +75,17 @@ export async function attachDropped(bridge: MajarraBridge, entries: DropEntry[])
   return readPicked(() => bridge.invoke('attach.drop', { entries }));
 }
 
-async function readPicked(ask: () => Promise<unknown>): Promise<AttachPicked> {
+/** What main says of things to attach: those it took, and those it did not with why. */
+export async function readPicked(ask: () => Promise<unknown>): Promise<AttachPicked> {
   let answer: unknown;
   try {
     answer = await ask();
   } catch {
     return { ok: false };
   }
-  if (!isRecord(answer) || answer.ok !== true || !isRecord(answer.data)) return { ok: false };
+  if (!isRecord(answer)) return { ok: false };
+  if (answer.ok !== true) return isRecord(answer.error) && typeof answer.error.code === 'string' ? { ok: false, code: answer.error.code } : { ok: false };
+  if (!isRecord(answer.data)) return { ok: false };
   const { files, refused } = answer.data;
   if (!Array.isArray(files) || !Array.isArray(refused)) return { ok: false };
   return {

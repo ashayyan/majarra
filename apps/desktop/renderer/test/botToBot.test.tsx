@@ -2,19 +2,15 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { createMockBridge, type MockBridgeOptions } from '../src/mockBridge';
 import { BotToBotSection } from '../src/rooms/BotToBotSection';
 import { readBotToBot } from '../src/rooms/botToBot';
 import en from '../src/i18n/en.json';
-import ar from '../src/i18n/ar.json';
 
-const renderSection = (opts: MockBridgeOptions = {}, locale: 'en' | 'ar' = 'en') => {
+const renderSection = (opts: MockBridgeOptions = {}) => {
   const mock = createMockBridge(opts);
   const view = render(
-    <I18nProvider locale={locale}>
-      <BotToBotSection bridge={mock} />
-    </I18nProvider>,
+    <BotToBotSection bridge={mock} />,
   );
   return { mock, view, user: userEvent.setup() };
 };
@@ -37,10 +33,10 @@ describe('P12-H5 bots talking to each other', () => {
     expect(screen.getByText(en.botToBotOffHint)).toBeInTheDocument();
   });
 
-  it('shows in Arabic', async () => {
-    renderSection({ botToBot: false }, 'ar');
-    expect(await screen.findByRole('switch', { name: ar.botToBotLabel })).not.toBeChecked();
-    expect(screen.getByRole('heading', { name: ar.botToBotTitle })).toBeInTheDocument();
+  it('shows a stored off setting as off, under its heading', async () => {
+    renderSection({ botToBot: false });
+    expect(await screen.findByRole('switch', { name: en.botToBotLabel })).not.toBeChecked();
+    expect(screen.getByRole('heading', { name: en.botToBotTitle })).toBeInTheDocument();
   });
 
   it('says so when a save fails, and keeps the old value', async () => {

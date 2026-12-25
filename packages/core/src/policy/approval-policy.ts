@@ -11,6 +11,7 @@ import {
 } from '@majarra/shared';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import { classifyConnectorCall, connectorTool, toolWords, type ConnectorKind } from './connector-policy.js';
+import { ownDataTool, writtenCells } from './own-tools.js';
 
 /**
  * Approval levels (P2-B8): what a bot's stored `approvalLevel` does to a tool call the engine
@@ -49,6 +50,9 @@ import { classifyConnectorCall, connectorTool, toolWords, type ConnectorKind } f
  * (passwords and keys, any path outside the workspace, system changes, agent config, an input we
  * never saw), for a connector send or delete, which cannot be undone, and, once the thread read
  * untrusted content, for every high-risk call, so a page cannot steer a command or a payment.
+ *
+ * Our own data tools (own-tools.ts: a board looked at or drawn on) run at every level but
+ * ask_always, also on a tainted thread: they reach nobody and can be undone.
  *
  * Which actions need a yes (P12-L1, YesRules): after the table above, the person's rule for the
  * call's kind of action (actionClassFor) is applied. 'ask' makes it ask at every level, Full access
@@ -176,7 +180,7 @@ export interface Scanned {
   readonly value: string;
 }
 
-function collectStrings(input: unknown, skipWritten: boolean): Scanned[] {
+function collectStrings(input: unknown, written: ReadonlySet<string> | null): Scanned[] {
   const out: Scanned[] = [];
   const walk = (value: unknown, key: string, depth: number): void => {
     if (out.length >= MAX_STRINGS || depth > MAX_DEPTH) return;
@@ -186,7 +190,7 @@ function collectStrings(input: unknown, skipWritten: boolean): Scanned[] {
       for (const v of value) walk(v, key, depth + 1);
     } else if (typeof value === 'object' && value !== null) {
       for (const [k, v] of Object.entries(value)) {
-        if (skipWritten && WRITTEN_TEXT_KEYS.has(norm(k))) continue;
+        if (written?.has(norm(k)) === true) continue;
         walk(v, k, depth + 1);
       }
     }
@@ -199,9 +203,17 @@ function collectStrings(input: unknown, skipWritten: boolean): Scanned[] {
 const flat = (s: string): string => s.replace(/\\/g, '/').toLowerCase();
 
 const CREDENTIAL_PATTERNS: readonly RegExp[] = [
-  /(^|[/\s"'=:])\.(ssh|gnupg|aws|azure|kube|docker|netrc|pgpass|npmrc|pypirc|git-credentials|claude|codex)([/\s"']|$)/,
+  /(^|[/\s"'=:])\.(ssh|gnupg|aws|azure|kube|docker|netrc|pgpass|npmrc|pypirc|git-credentials|claude|claude\.json|codex|grok|gemini|vault-token|my\.cnf|mylogin\.cnf|terraform\.d|terraformrc|s3cfg|boto|password-store|databrickscfg|snowflake|huggingface)([/\s"']|$)/,
+  /(^|[/\s"'=:])\.cursor\/(auth|cli-config|credentials)\w*\.json\b/,
   /(^|[/\s"'=:])_netrc([\s"']|$)/,
-  /(^|[/\s"'=:])\.config\/(gcloud|gh|hub)([/\s"']|$)/,
+  /(^|[/\s"'=:])\.config\/(gcloud|gh|hub|github-copilot|op|rclone|cursor|doctl|hcloud|configstore|containers\/auth\.json)([/\s"']|$)/,
+  /\/(opencode|crush)\/(auth|mcp-auth)\.json\b/,
+  /\/keyrings([/\s"']|$)|\brclone\.conf\b/,
+  /\/github cli\/hosts\.ya?ml\b|\/etc\/mysql\/debian\.cnf\b/,
+  /(^|\/)(\.config|appdata\/(roaming|local)|application support)\/(bitwarden( cli)?|1password|keepassxc|lastpass|dashlane|nordpass|proton pass|exodus|electrum|atomic|ledger live)([/"']|$)/,
+  /(^|[/\s"'=:])\.(electrum|bitcoin|litecoin|dogecoin|ethereum|bitmonero|exodus)([/\s"']|$)/,
+  /\/etc\/(kubernetes\/([\w-]+\.conf|pki)|wireguard|openvpn|ssl\/private|letsencrypt\/(live|archive|accounts)|krb5\.keytab)([/\s"']|$)/,
+  /\/proc\/[^/\s"']+\/(environ|mem)\b/,
   /(^|[/\s"'=:])\.env(\.[a-z0-9_-]+)?([\s"']|$)/,
   /\bid_(rsa|dsa|ecdsa|ed25519)\b/,
   /\bauthorized_keys\b/,
@@ -298,7 +310,7 @@ const AGENT_CONFIG = /(^|\/)(\.(claude|codex|git|vscode|cursor|mcp\.json)|claude
  * string touches the OS the way SYSTEM_PATTERNS means.
  */
 export const godScan = Object.freeze({
-  strings: (input: unknown): readonly Scanned[] => collectStrings(input, false),
+  strings: (input: unknown, without: ReadonlySet<string> | null = null): readonly Scanned[] => collectStrings(input, without),
   isShell: (tool: string): boolean => isShellTool(tool),
   isWrite: (tool: string): boolean => isWriteTool(tool),
   isCommandKey: (key: string): boolean => COMMAND_KEY.test(key),
@@ -312,9 +324,10 @@ export const godScan = Object.freeze({
 /** The first floor this call hits, or null. */
 export function floorFor(call: ApprovalCall, workspaceDirs: readonly string[]): FloorReason | null {
   if (call.input === undefined) return 'unknown_input';
+  if (ownDataTool(call.tool)) return null;
   const shell = isShellTool(call.tool);
   const write = isWriteTool(call.tool);
-  const strings = collectStrings(call.input, write);
+  const strings = collectStrings(call.input, write ? WRITTEN_TEXT_KEYS : writtenCells(call.tool));
   for (const { value } of strings) {
     const f = flat(value);
     if (CREDENTIAL_PATTERNS.some((re) => re.test(f))) return 'credential';
@@ -337,12 +350,13 @@ export function floorFor(call: ApprovalCall, workspaceDirs: readonly string[]): 
 
 /** True when a file tool names at least one path and every one of them is inside the workspace. */
 function writeStaysInside(call: ApprovalCall, workspaceDirs: readonly string[]): boolean {
-  const paths = collectStrings(call.input, true).filter((s) => PATH_KEY.test(s.key) && s.value.trim() !== '');
+  const paths = collectStrings(call.input, WRITTEN_TEXT_KEYS).filter((s) => PATH_KEY.test(s.key) && s.value.trim() !== '');
   return paths.length > 0 && paths.every((s) => isInsideWorkspace(s.value, workspaceDirs));
 }
 
 /** The policy's risk for a call: the engine's label raised by ours (see the file comment). */
 export function riskFor(call: ApprovalCall, workspaceDirs: readonly string[]): PolicyRisk {
+  if (ownDataTool(call.tool)) return 'low';
   const connector = connectorTool(call.tool);
   if (connector) return classifyConnectorCall(connector.name, call.input, call.hints, call.trustHints === true) === 'read' ? 'low' : 'high';
   if (isWriteTool(call.tool) && call.input !== undefined && writeStaysInside(call, workspaceDirs)) return 'medium';
@@ -384,7 +398,42 @@ const SPEND_WORDS = new Set([
   'wire',
   'withdraw',
 ]);
+const NO_COST = /^(meetings?|calls?|calendar|slots?|appointments?|interviews?|demos?|desks?|webhooks?|events?|topics?|channels?|notifications?|newsletters?|pubsub|feeds?|threads?|push|mailing|lists?|emails?|issues?|repos?|repository)$/;
+/**
+ * Tools that pay and do not say so in one word: `send_money`, `book_flight`, `accept_quote`,
+ * `resume_campaign`. Booking a meeting and subscribing to a webhook pay nothing.
+ */
+function paysByName(words: readonly string[]): boolean {
+  const has = (...any: readonly string[]): boolean => any.some((word) => words.includes(word));
+  if (has('send', 'remit', 'move') && has('money', 'funds', 'cash', 'remittance', 'crypto', 'coins', 'transaction', 'tokens')) return true;
+  if (has('remit', 'remittance', 'stake', 'swap', 'invest', 'reorder', 'preorder', 'hire', 'topup', 'recharge', 'pledge')) return true;
+  if (has('top', 'topped') && has('up')) return true;
+  if (has('credits') && has('add', 'buy', 'purchase', 'load')) return true;
+  if (has('trial')) return true;
+  if (has('gift') && has('card', 'cards', 'voucher')) return true;
+  if (has('bid', 'bet') && !has('get', 'list')) return true;
+  if (has('accept', 'approve', 'sign', 'confirm') && has('quote', 'quotes', 'offer', 'estimate', 'bid', 'order', 'cart', 'trip', 'ride', 'fare')) return true;
+  if (has('complete', 'finish', 'finalize', 'submit', 'confirm') && has('cart', 'basket', 'sale', 'trade')) return true;
+  if (has('upgrade', 'renew', 'extend') && has('plan', 'subscription', 'domain', 'membership', 'account', 'licence', 'license', 'lease', 'tier')) return true;
+  if (has('launch', 'resume', 'activate', 'enable', 'unpause', 'start', 'boost', 'promote') && has('campaign', 'campaigns', 'ad', 'ads', 'adset', 'post')) return true;
+  if (has('budget', 'budgets') && has('campaign', 'campaigns', 'ad', 'ads', 'adset')) return true;
+  if (words.some((word) => NO_COST.test(word))) return false;
+  if (has('subscription', 'subscriptions', 'membership', 'autopay')) return true;
+  if (has('book', 'reserve') && !has('create', 'add', 'update', 'edit', 'write')) return true;
+  return has('booking', 'bookings', 'reservation', 'reservations') || (has('request', 'order', 'hail') && has('ride', 'taxi', 'cab'));
+}
 const PUBLISH_WORDS = new Set(['publish', 'tweet', 'retweet', 'broadcast', 'announce']);
+
+const OPEN_WORDS = /^(permissions?|visibility|sharing|acl|acls|collaborators?|publicize)$/;
+const OPEN_KEY = /^(visibility|is_?public|public|access|acl|sharing|share_?with|link_?access|general_?access)$/i;
+/** True when a change decides who can see or open something. */
+function opensToOthers(words: readonly string[], input: unknown): boolean {
+  if (words.some((w) => OPEN_WORDS.test(w))) return true;
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
+  return Object.entries(input).some(([key, value]) =>
+    OPEN_KEY.test(key) ? value === true || (typeof value === 'string' && /public|anyone|everyone|open|link|world|unlisted|internal/i.test(value)) : /^private$/i.test(key) ? value === false : false,
+  );
+}
 
 /** The kind of action a call is, for the person's yes rules (P12-L1), or null when no rule applies. */
 export function actionClassFor(call: ApprovalCall, floor: FloorReason | null): { readonly cls: ActionClass; readonly kind: ConnectorKind | null } | null {
@@ -395,7 +444,8 @@ export function actionClassFor(call: ApprovalCall, floor: FloorReason | null): {
   const kind = classifyConnectorCall(connector.name, call.input, call.hints, call.trustHints === true);
   if (words.some((w) => PASSWORD_WORDS.has(w))) return { cls: 'password', kind };
   if (kind === 'read') return null;
-  if (words.some((w) => SPEND_WORDS.has(w))) return { cls: 'spend', kind };
+  if (words.some((w) => SPEND_WORDS.has(w)) || (kind !== 'destructive' && paysByName(words))) return { cls: 'spend', kind };
+  if (opensToOthers(words, call.input) && kind !== 'destructive') return { cls: 'publish', kind };
   if (words.some((w) => PUBLISH_WORDS.has(w)) && (kind === 'send' || kind === 'write')) return { cls: 'publish', kind };
   if (kind === 'send') return { cls: 'send', kind };
   if (kind === 'destructive') return { cls: 'delete', kind };
@@ -438,6 +488,7 @@ export function decideApproval(context: ApprovalContext, call: ApprovalCall): Ap
 function levelVerdict(context: ApprovalContext, call: ApprovalCall, floor: FloorReason | null): ApprovalVerdict {
   const risk = riskFor(call, context.workspaceDirs);
   const ask: ApprovalVerdict = { action: 'ask', risk, floor };
+  if (ownDataTool(call.tool) && floor === null && context.level !== 'ask_always') return { action: 'allow', risk, floor };
   if (context.level === 'full_access') {
     if (floor !== null) return ask;
     const connector = connectorTool(call.tool);

@@ -1,10 +1,17 @@
+import type { BoardResponses } from './board.js';
+import type { ChatEssentialsResponses } from './chat-essentials.js';
+import type { GodModeResponses } from './god-mode.js';
+import type { LibraryResponses } from './library.js';
+import type { TeamEffort } from './model-team.js';
+import type { ModelToolsResponses } from './model-tools.js';
+import type { SheetResponses } from './sheets.js';
+import type { OrchestraResponses, ReplyWhy } from './team-live.js';
 import type { ApiEngineId, Bot, BotDeleteResponse, BotDraft, BotListResponse, ChatMode } from './bot.js';
 import type { BotPackExportResponse, BotPackImportResponse, BotPackPreview, BotTemplatesResponse } from './bot-pack.js';
 import type { Room, RoomDeleteResponse, RoomListResponse, RoomOwner } from './room.js';
 import type { BotFilesAddResponse, BotFilesListResponse, BotFilesRepickResponse } from './bot-files.js';
 import type { RecordingStartResponse, RecordingStopResponse } from './recording.js';
 import type { BotSessionsListResponse, BotSessionsSignOutResponse } from './bot-sessions.js';
-import type { PipelineStartResponse } from './pipeline.js';
 import type { ModelTeamResponses } from './model-team.js';
 import type { MachineResponses } from './machine.js';
 import type { AuditExportResponse, AuditListResponse } from './audit.js';
@@ -38,7 +45,6 @@ import type { TrophiesEquipResponse, TrophiesSeenResponse, TrophyState } from '.
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserActResponse, BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
-import type { GodModeState } from './god-mode.js';
 import type { DeepLinkPayload } from './deep-link.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
@@ -47,7 +53,7 @@ import type {
   SecretListResponse,
   SecretPutResponse,
 } from './secret.js';
-import type { BackgroundSettingsView, BotToBotSetting, LocaleResponse, NotificationSettings, OnboardingState, TokenSavings } from './settings.js';
+import type { BackgroundSettingsView, BotToBotSetting, NotificationSettings, OnboardingState, TokenSavings } from './settings.js';
 import type { AutoReviewSetting, YesRules } from './yes-rules.js';
 import type { AddAskRuleResponse, AllowRulesResponse, AlwaysOfferResponse, RemoveAllowRuleResponse } from './always-allow.js';
 import type { PrivateCheckResponse } from './public-check.js';
@@ -100,7 +106,7 @@ import type {
 } from './terminal.js';
 import type { AttachPickResponse } from './attachments.js';
 import type { ChatToolsResponse, FileViewOpenResponse, FileViewSaveResponse, VizFrameResponse } from './composer.js';
-import type { DocumentsGetResponse, DocumentsKeepResponse, DocumentsListResponse } from './documents.js';
+import type { DocumentsGetResponse, DocumentsKeepResponse } from './documents.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
 import type {
   UsageBotsResponse,
@@ -135,6 +141,16 @@ export interface ThreadSummary {
   model?: string;
   /** Set on a helper's chat (P8-B5): the chat whose bot handed it this part; absent otherwise. */
   parentThreadId?: string;
+  /** The chat's own engine and thinking level; absent keeps the bot's. */
+  engine?: string;
+  effort?: TeamEffort;
+  pinnedAt?: string;
+  archivedAt?: string;
+  planMode?: true;
+  /** The team this chat works with. */
+  teamId?: string;
+  /** The chat and message this one was made from (Try again, Fork from here, edit). */
+  forkedFrom?: { threadId: string; messageId: string };
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
@@ -154,12 +170,18 @@ export interface ThreadMessage {
    * run, which read it at its next step without stopping. Absent on every other message.
    */
   steering?: true;
+  /** A task another bot gave the bot of this chat: stored as the person's message, and not theirs. Absent on every other. */
+  fromBot?: true;
+  /** Why this reply came from another model or bot than the chat's own; absent otherwise. */
+  why?: ReplyWhy;
 }
 
 export interface ThreadDetail extends ThreadSummary {
   messages: ThreadMessage[];
   /** Older messages exist before this page (P1.5-F2). Always false for a whole thread. */
   hasMore: boolean;
+  /** Newer messages exist after this page: only on a page opened with `around`. */
+  newer?: true;
   /**
    * The thread's newest run ended in an error: its code from the run row (never the engine's
    * words) and whether it left text behind. Absent otherwise, and on an older page.
@@ -205,11 +227,14 @@ export interface CancelRunResponse {
 /** What thread.fork made (P7-B1): the new chat and the person's message stored in it. */
 export interface ThreadForkResponse {
   thread: ThreadSummary;
-  message: ThreadMessage;
+  /** null when the request had no text: nothing was sent. */
+  message: ThreadMessage | null;
 }
 
 /** What each channel's handler resolves to, so main and renderer agree on response shapes. */
-export interface IpcResponses extends ModelTeamResponses, MachineResponses {
+export interface IpcResponses
+  extends ModelTeamResponses, MachineResponses, OrchestraResponses, BoardResponses, SheetResponses, LibraryResponses, ChatEssentialsResponses, ModelToolsResponses, GodModeResponses {
+  'settings.addNeverRule': AddAskRuleResponse;
   'app.ping': AppPingResponse;
   'engine.detect': EngineDetectResult;
   'engine.installed': EngineInstalledResponse;
@@ -221,8 +246,6 @@ export interface IpcResponses extends ModelTeamResponses, MachineResponses {
   'thread.setModel': ThreadSummary;
   'thread.setMode': ThreadSummary;
   'approval.decide': ApprovalDecideResponse;
-  'settings.getLocale': LocaleResponse;
-  'settings.setLocale': LocaleResponse;
   'settings.getYesRules': YesRules;
   'settings.setYesRules': YesRules;
   'settings.getAutoReview': AutoReviewSetting;
@@ -327,7 +350,6 @@ export interface IpcResponses extends ModelTeamResponses, MachineResponses {
   'attach.pick': AttachPickResponse;
   'attach.url': AttachPickResponse;
   'attach.drop': AttachPickResponse;
-  'documents.list': DocumentsListResponse;
   'documents.get': DocumentsGetResponse;
   'documents.keep': DocumentsKeepResponse;
   'documents.discard': { discarded: true };
@@ -340,7 +362,6 @@ export interface IpcResponses extends ModelTeamResponses, MachineResponses {
   'botFiles.remove': BotFilesListResponse;
   'recording.start': RecordingStartResponse;
   'recording.stop': RecordingStopResponse;
-  'pipeline.start': PipelineStartResponse;
   'bot.list': BotListResponse;
   'bot.get': Bot | null;
   'bot.create': Bot;
@@ -467,9 +488,6 @@ export interface IpcResponses extends ModelTeamResponses, MachineResponses {
   'pc.setApps': BotPcAppsView;
   'pc.start': PcState;
   'pc.stop': PcState;
-  'godMode.get': GodModeState;
-  'godMode.enable': GodModeState;
-  'godMode.stop': GodModeState;
   'askBar.get': AskBarState;
   'askBar.set': AskBarState;
   'askBar.item': { item: AskBarItem | null };

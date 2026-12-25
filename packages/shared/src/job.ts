@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { secretOk } from './paste.js';
 
 /**
  * Goal mode (P11-B1, P11-B2): the checklist a bot plans for a goal, the evidence that proves each
@@ -16,6 +17,8 @@ export const JOB_ITEM_BY = ['self', 'helpers'] as const;
 export const JOB_ITEM_TITLE_MAX = 300;
 export const BLOCK_QUESTION_MAX = 500;
 export const BLOCK_PREPARED_MAX = 2000;
+/** Longest name or web address of who a purchase is paid to. */
+export const JOB_SELLER_MAX = 100;
 /** Names of checks the app registers (`tests`, `build`…), never a command line. */
 export const CHECK_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 /** Longest text a site check looks for on the page. */
@@ -97,8 +100,8 @@ export const evidenceSchema = z.discriminatedUnion('kind', [
    */
   z.strictObject({ kind: z.literal('queue'), queue: z.string().regex(CHECK_NAME), hours: waitHours }),
   /**
-   * P12-O1: a Word, PowerPoint or PDF file in the workspace that opens as one (its parts are all
-   * there), and shows `contains` when given.
+   * P12-O1: a Word, PowerPoint, PDF or Excel file in the workspace that opens as one (its parts are
+   * all there), and shows `contains` when given.
    */
   z.strictObject({
     kind: z.literal('document'),
@@ -106,7 +109,7 @@ export const evidenceSchema = z.discriminatedUnion('kind', [
       .string()
       .min(5)
       .max(500)
-      .refine((p) => /\.(docx|pptx|pdf)$/i.test(p), 'a .docx, .pptx or .pdf file'),
+      .refine((p) => /\.(docx|pptx|pdf|xlsx|xlsm)$/i.test(p), 'a .docx, .pptx, .pdf, .xlsx or .xlsm file'),
     contains: z.string().trim().min(1).max(SITE_CONTAINS_MAX).optional(),
   }),
 ]);
@@ -129,6 +132,8 @@ const planItemSchema = z.strictObject({
   parent: z.number().int().min(0).max(JOB_ITEMS_MAX - 1).optional(),
   /** Agents (2026-12-19): the bot does the step itself, or hands it to helpers with its delegate tool. */
   by: z.enum(JOB_ITEM_BY).optional(),
+  /** God mode: the earlier steps this one needs done first, by index. Left out: it needs none. */
+  after: z.array(z.number().int().min(0).max(JOB_ITEMS_MAX - 1)).max(20).optional(),
 });
 
 /** How many tasks above a step: 0 for a top-level task. Assumes every parent comes earlier. */
@@ -149,6 +154,7 @@ export const planSchema = z
         ctx.addIssue({ code: 'custom', path: [index, 'parent'], message: 'a subtask comes after its task' });
         return;
       }
+      if (item.after?.some((n) => n >= index)) ctx.addIssue({ code: 'custom', path: [index, 'after'], message: 'a step waits for earlier steps only' });
       if (planDepth(plan, index) >= JOB_TREE_DEPTH_MAX) {
         ctx.addIssue({ code: 'custom', path: [index, 'parent'], message: `at most ${JOB_TREE_DEPTH_MAX} levels` });
       }
@@ -167,7 +173,7 @@ export type JobPlan = z.infer<typeof planSchema>;
  * with what the bot got ready in `prepared`. `clarify` (P12-B11) holds, in `questions`, the few
  * questions the bot asked before planning; the plan is made once the person answered them.
  */
-export const BLOCK_KINDS = ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase', 'clarify'] as const;
+export const BLOCK_KINDS = ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase', 'clarify', 'secret', 'parked', 'god_over'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
 /** What the bot may say it is blocked on: everything but the runner's own kinds. */
@@ -178,9 +184,10 @@ export const botBlockSchema = z.strictObject({
   prepared: z.string().max(BLOCK_PREPARED_MAX).optional(),
   /**
    * God mode (2026-12-17): a payment block's exact total, so God mode can count it against its cap
-   * and let it through. Without it the purchase waits for the person's yes as before.
+   * and let it through. Without it the purchase waits for the person's yes as before. `seller` is the
+   * shop's web address or the name of the app that is paid: a yes over the cap holds only for it.
    */
-  total: z.strictObject({ amount: z.number().finite().min(0).max(1_000_000), currency: z.string().regex(/^[A-Za-z]{3}$/) }).optional(),
+  total: z.strictObject({ amount: z.number().finite().min(0).max(1_000_000), currency: z.string().regex(/^[A-Za-z]{3}$/), seller: z.string().trim().min(1).max(JOB_SELLER_MAX).optional() }).optional(),
 });
 export type BotBlock = z.infer<typeof botBlockSchema>;
 
@@ -214,6 +221,9 @@ export const JOB_DETAIL_MAX = 500;
 export const JOB_STATUSES = ['planning', 'running', 'blocked', 'done', 'failed', 'cancelled'] as const;
 export type JobStatusName = (typeof JOB_STATUSES)[number];
 export const JOB_ITEM_STATUSES = ['open', 'done', 'failed'] as const;
+/** What a parked step needs. 'step': a command or action the judge parked. */
+export const PARKED_KINDS = ['login', 'captcha', 'payment', 'secret', 'connect', 'decision', 'stuck', 'step'] as const;
+export type ParkedKind = (typeof PARKED_KINDS)[number];
 
 const jobRef = z.string().min(1).max(128);
 
@@ -236,6 +246,10 @@ export const jobItemViewSchema = z.strictObject({
   parent: z.number().int().min(0).max(JOB_ITEMS_MAX).optional(),
   /** Agents (2026-12-19): planned for the bot itself or for helpers. */
   by: z.enum(JOB_ITEM_BY).optional(),
+  /** God mode: the steps this one waits for, by position; absent when none. */
+  after: z.array(z.number().int().min(0).max(JOB_ITEMS_MAX)).max(20).optional(),
+  /** God mode: parked until the person does their part; absent otherwise. */
+  parked: z.strictObject({ kind: z.enum(PARKED_KINDS), text: z.string().max(300) }).optional(),
 });
 export type JobItemView = z.infer<typeof jobItemViewSchema>;
 
@@ -292,6 +306,11 @@ export const jobViewSchema = z.strictObject({
 });
 export type JobView = z.infer<typeof jobViewSchema>;
 
+/** Most tries a goal can ask for on one step; past that, no limit is the honest word. */
+export const JOB_TRIES_MAX = 1000;
+export const jobTriesSchema = z.union([z.number().int().min(1).max(JOB_TRIES_MAX), z.literal('no_limit')]);
+export type JobTries = z.infer<typeof jobTriesSchema>;
+
 export const jobRequestSchemas = {
   // Start goal mode on a thread: one unfinished job per thread (JOB_OPEN otherwise).
   'job.start': z.strictObject({
@@ -304,6 +323,9 @@ export const jobRequestSchemas = {
      * it stops only to ask what only the person can do, at a plan limit or budget, or when stopped.
      */
     persist: z.boolean().optional(),
+    /** How often one step is tried before the job asks. Left out: 3, and 10 in Goal mode and in God mode. */
+    tries: jobTriesSchema.optional(),
+    secretOk,
   }),
   // The thread's newest job, finished or not; null when it never had one.
   'job.get': z.strictObject({ threadId: z.uuid() }),
@@ -318,6 +340,9 @@ export const jobRequestSchemas = {
      * purchase go through; anything else refuses it.
      */
     approve: z.boolean().optional(),
+    /** God mode: answer this one parked step while the others go on. */
+    position: z.number().int().min(0).max(JOB_ITEMS_MAX).optional(),
+    secretOk,
   }),
   // Stop the job and its running turn; cancelled false when it had already ended.
   'job.cancel': z.strictObject({ jobId: jobRef }),

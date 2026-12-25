@@ -14,8 +14,8 @@
  * - none: well-known apps whose company had no server of its own in the registry on 2026-12-16
  *   (third-party wrappers do not count). The tile says "Not available yet" and offers nothing.
  *
- * Brand names are proper nouns and stay as written in both languages; each purpose line is an
- * i18n key (galApp…) in ar.json and en.json.
+ * Brand names are proper nouns and stay as written; each purpose line is an
+ * i18n key (galApp…) in en.json.
  */
 import type { MessageKey } from '../../i18n';
 

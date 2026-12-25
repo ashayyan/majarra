@@ -3,7 +3,6 @@ import { githubRemoteUrl, openGithubPullRequest, type ShareSource, type Worktree
 import {
   GITHUB_PULL_URL_PATTERN,
   WORKTREE_ASK_TTL_MS,
-  type Locale,
   type WorktreeAskProblem,
   type WorktreeAskRequest,
   type WorktreeAskResponse,
@@ -41,19 +40,14 @@ export interface FolderDialogAnswer {
   filePaths: string[];
 }
 
-const WORDS: Readonly<Record<Locale, { title: string; button: string }>> = Object.freeze({
-  ar: { title: 'اختر مجلد المشروع (مستودع git)', button: 'اختر' },
-  en: { title: 'Choose the project folder (a git repository)', button: 'Choose' },
-});
+const WORDS = Object.freeze({ title: 'Choose the project folder (a git repository)', button: 'Choose' });
 
 /** Main's folder picker: the one folder the person chose, or null when they closed it. */
 export function createFolderPicker(deps: {
   showOpenDialog: (options: FolderDialogOptions) => Promise<FolderDialogAnswer>;
-  locale: () => Locale;
 }): () => Promise<string | null> {
   return async () => {
-    const words = WORDS[deps.locale()] ?? WORDS.en;
-    const answer = await deps.showOpenDialog({ title: words.title, buttonLabel: words.button, properties: ['openDirectory'] });
+    const answer = await deps.showOpenDialog({ title: WORDS.title, buttonLabel: WORDS.button, properties: ['openDirectory'] });
     return answer.canceled ? null : (answer.filePaths[0] ?? null);
   };
 }

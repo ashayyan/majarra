@@ -49,16 +49,18 @@ const setup = (extra: { rooms?: RoomStore } = {}) => {
   const claude = new Recording('claude', true);
   const codex = new Recording('codex');
   const copilot = new Recording('copilot');
-  const engine = new EngineRouter({ defaultEngine: 'claude', engines: { claude, codex, copilot } });
+  const openai = new Recording('openai');
+  const engine = new EngineRouter({ defaultEngine: 'claude', engines: { claude, codex, copilot, openai } });
   const orch = new Orchestrator({
     db,
     threads,
     engine,
     onEvent: () => undefined,
     threadConfigFor: (id) => bots.threadConfig(id),
+    threadChoiceFor: (id) => threads.choice(id),
     ...(extra.rooms && { roomFor: (id: string) => extra.rooms?.routing(id) }),
   });
-  return { claude, codex, copilot, orch };
+  return { claude, codex, copilot, openai, orch };
 };
 
 const replies = (threadId: string): string[] =>
@@ -81,18 +83,18 @@ describe('switching a thread to another engine mid-thread (P3-Q1)', () => {
       orch.forgetBot(bot.id); // as bot.update does in main
     };
 
-    await orch.send({ threadId, text: 'اسمي سلمى' }).done;
-    await orch.send({ threadId, text: 'وماذا بعد؟' }).done;
+    await orch.send({ threadId, text: 'My name is Salma' }).done;
+    await orch.send({ threadId, text: 'What comes next?' }).done;
     switchTo('codex');
-    await orch.send({ threadId, text: 'هل تذكر اسمي؟' }).done;
+    await orch.send({ threadId, text: 'Do you remember my name?' }).done;
     switchTo('claude');
-    await orch.send({ threadId, text: 'وأنت يا كلود؟' }).done;
+    await orch.send({ threadId, text: 'And you, Claude?' }).done;
 
     const r = replies(threadId);
     const turns: [string, string][] = [
-      ['اسمي سلمى', r[0] ?? ''],
-      ['وماذا بعد؟', r[1] ?? ''],
-      ['هل تذكر اسمي؟', r[2] ?? ''],
+      ['My name is Salma', r[0] ?? ''],
+      ['What comes next?', r[1] ?? ''],
+      ['Do you remember my name?', r[2] ?? ''],
     ];
     expect(r).toEqual([
       fakeRecallText([]),
@@ -159,7 +161,7 @@ describe('switching a thread to another engine mid-thread (P3-Q1)', () => {
       threadChoiceFor: (id) => threads.choice(id),
     });
     await orch.send({ threadId, text: 'first' }).done;
-    threads.setModel(threadId, 'sonnet');
+    threads.setChoice(threadId, { model: 'sonnet' });
     orch.forgetThread(threadId); // as thread.setModel does in main
     await orch.send({ threadId, text: 'second' }).done;
 
@@ -168,6 +170,32 @@ describe('switching a thread to another engine mid-thread (P3-Q1)', () => {
     expect(claude.runs.map((run) => run.model ?? null)).toEqual([null, 'sonnet']);
     expect(db.prepare('SELECT model FROM run ORDER BY started_at, rowid').all()).toEqual([{ model: null }, { model: 'sonnet' }]);
     expect(db.prepare('SELECT model FROM usage_event ORDER BY created_at, rowid').all()).toEqual([{ model: null }, { model: 'sonnet' }]);
+  });
+
+  it("a bot's chat moved to an API engine and back starts from the history each time; its other chats stay", async () => {
+    const bot = bots.create({ name: 'R', avatar: 'oasis', engine: 'claude' });
+    const [threadId, other] = [threads.create({ title: 't', botId: bot.id }).id, threads.create({ title: 'o', botId: bot.id }).id];
+    const { claude, openai, orch } = setup();
+    const move = (engine: string | null): void => {
+      threads.setChoice(threadId, { model: null, engine });
+      orch.forgetThread(threadId); // as thread.setModel does in main
+    };
+    await orch.send({ threadId, text: 'one' }).done;
+    // A reply that is being written keeps the engine it started on.
+    const live = orch.send({ threadId, text: 'two' });
+    move('openai');
+    await live.done;
+    await orch.send({ threadId, text: 'three' }).done;
+    await orch.send({ threadId: other, text: 'elsewhere' }).done;
+    move(null);
+    await orch.send({ threadId, text: 'four' }).done;
+
+    const r = replies(threadId);
+    expect(openai.runs.map((run) => run.prompt)).toEqual(['three']);
+    expect(openai.runs[0]?.history).toEqual(said(['one', r[0] ?? ''], ['two', r[1] ?? '']));
+    expect(r[3]).toBe(fakeRecallText(said(['one', r[0] ?? ''], ['two', r[1] ?? ''], ['three', r[2] ?? ''])));
+    expect(claude.runs.map((run) => [run.prompt, run.fresh === true])).toEqual([['one', false], ['two', false], ['elsewhere', false], ['four', true]]);
+    expect(openai.runs[0]?.fresh).toBe(true);
   });
 
   it('in a room, each member is judged by its own last turn, so members on different engines stay warm', async () => {

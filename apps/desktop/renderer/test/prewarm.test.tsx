@@ -43,8 +43,8 @@ describe('ChatView prewarm', () => {
     await waitFor(() => expect(bridge.prewarmed).toEqual([THREAD.id]));
     // Typing right after opening stays inside the window: no second call.
     const user = userEvent.setup();
-    await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
-    await user.keyboard('هلا');
+    await user.click(screen.getByRole('textbox', { name: 'Your message' }));
+    await user.keyboard('hey');
     await new Promise((r) => setTimeout(r, 500));
     expect(bridge.prewarmed).toEqual([THREAD.id]);
   });
@@ -53,9 +53,9 @@ describe('ChatView prewarm', () => {
     const bridge = createMockBridge({ threads: [], reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={null} />);
     const user = userEvent.setup();
-    const box = screen.getByRole('textbox', { name: 'رسالتك' });
+    const box = screen.getByRole('textbox', { name: 'Your message' });
     await user.click(box);
-    await user.keyboard('أول');
+    await user.keyboard('first');
     await new Promise((r) => setTimeout(r, 500));
     expect(bridge.prewarmed).toEqual([]);
 
@@ -63,12 +63,12 @@ describe('ChatView prewarm', () => {
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
     const id = bridge.sent[0]?.threadId as string;
     // The run is live: typing the next prompt warms nothing.
-    await user.keyboard('ثاني');
+    await user.keyboard('second');
     await new Promise((r) => setTimeout(r, 500));
     expect(bridge.prewarmed).toEqual([]);
 
     act(() => {
-      bridge.emit({ threadId: id, event: { runId: 'r1', seq: 0, type: 'text_delta', text: 'تم' } });
+      bridge.emit({ threadId: id, event: { runId: 'r1', seq: 0, type: 'text_delta', text: 'done' } });
       bridge.emit({ threadId: id, event: { runId: 'r1', seq: 1, type: 'result', status: 'completed' } });
     });
     await user.keyboard('!');
@@ -78,7 +78,7 @@ describe('ChatView prewarm', () => {
   it('says nothing when main refuses the prewarm', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', fail: { 'engine.prewarm': 'INTERNAL' } });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent('نجيب'));
+    await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent('Loading'));
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

@@ -3,6 +3,7 @@ import { ASK_BAR_ACCELERATOR_MAX, type AskBarView, type MajarraBridge } from '..
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { chordLabel, getAskBar, setAskBar, splitPointApps } from './api';
+import { LoadError } from '../states/Blocks';
 
 /**
  * "Ask bar" settings (P12-B1): turn the hotkey on or off and choose its keys. When another app
@@ -22,7 +23,7 @@ const NOTICE_WORDS: Record<Exclude<Notice, null>, MessageKey> = {
   invalid: 'askBarChordInvalid',
 };
 
-/** A message with one {chord} slot, the keys kept left to right inside Arabic text. */
+/** A message with one {chord} slot, the keys as key caps. */
 function WithChord({ template, chord }: { template: string; chord: string }) {
   const at = template.indexOf('{chord}');
   if (at < 0) return <>{template}</>;
@@ -89,12 +90,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone ask-bar-settings" aria-label={t('askBarSettingsTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('askBarSettingsLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchView()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void fetchView()}>{t('askBarSettingsLoadFailed')}</LoadError>
       </section>
     );
   }
@@ -168,7 +164,6 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
           <input
             id={ids.chord}
             className="connections-input"
-            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             maxLength={ASK_BAR_ACCELERATOR_MAX}
@@ -180,7 +175,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
               if (notice === 'invalid') setNotice(null);
             }}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy || unchanged}>
+          <button type="submit" className="btn" disabled={busy || unchanged}>
             {t('askBarSave')}
           </button>
         </div>
@@ -202,7 +197,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
             {offer !== null ? <WithChord template={t('askBarOffer')} chord={offer} /> : t('askBarNoOffer')}
           </p>
           {offer !== null && (
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void save({ enabled: true, accelerator: offer })}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void save({ enabled: true, accelerator: offer })}>
               <WithChord template={t('askBarUseOffer')} chord={offer} />
             </button>
           )}
@@ -239,7 +234,6 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
           <textarea
             id={ids.apps}
             className="connections-input ask-bar-apps"
-            dir="ltr"
             rows={3}
             autoComplete="off"
             spellCheck={false}
@@ -250,7 +244,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
           <p id={ids.appsHint} className="field-hint">
             {view.pointApps.length === 0 ? t('askBarPointNoApps') : t('askBarPointAppsHint')}
           </p>
-          <button type="submit" className="btn btn-ghost" disabled={busy || appsUnchanged}>
+          <button type="submit" className="btn" disabled={busy || appsUnchanged}>
             {t('askBarPointAppsSave')}
           </button>
         </form>

@@ -7,7 +7,7 @@
  * routine scope (P5-B1) plugs in through the same SpendingCapSource; here a test-only one.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent, RunEventPayload, SpendingCapFigures } from '@majarra/shared';
+import type { RunEventPayload, RunPushEvent, SpendingCapFigures } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import { BotBudget, BotBudgetReachedError } from '../../src/ledger/bot-budget.js';
@@ -72,7 +72,7 @@ const make = (extra: Partial<OrchestratorOptions> = {}): Orchestrator =>
     ...extra,
   });
 
-const terminal = (runId: string): EngineEvent | undefined =>
+const terminal = (runId: string): RunPushEvent | undefined =>
   pushed.map((p) => p.event).find((e) => e.runId === runId && (e.type === 'result' || e.type === 'error'));
 const runs = () => db.prepare('SELECT id, bot_id, status, stopped_by FROM run ORDER BY rowid').all() as {
   id: string;

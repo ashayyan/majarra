@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { CuratorCards } from '../src/settings/CuratorCards';
 import { LearnedSection } from '../src/settings/LearnedSection';
 import { readSkill } from '../src/skills/api';
@@ -30,9 +29,7 @@ describe('curator suggestions in What Majarra learned (P8-B4)', () => {
     const { bridge, invoke } = bridgeFor({ skills: SEED });
     const user = userEvent.setup();
     render(
-      <I18nProvider locale="en">
-        <CuratorCards bridge={bridge} />
-      </I18nProvider>,
+      <CuratorCards bridge={bridge} />,
     );
     const list = await screen.findByRole('list', { name: "Skills you haven't used lately" });
     const card = within(list).getByTestId('curator-card');
@@ -52,12 +49,10 @@ describe('curator suggestions in What Majarra learned (P8-B4)', () => {
     const { bridge, invoke } = bridgeFor({ skills: SEED });
     const user = userEvent.setup();
     render(
-      <I18nProvider locale="ar">
-        <CuratorCards bridge={bridge} />
-      </I18nProvider>,
+      <CuratorCards bridge={bridge} />,
     );
     const card = await screen.findByTestId('curator-card');
-    await user.click(within(card).getByRole('button', { name: 'ليس الآن' }));
+    await user.click(within(card).getByRole('button', { name: 'Not now' }));
     expect(called(invoke, 'skills.keepActive')[0]?.[1]).toEqual({ name: 'monthly-close', botId: null });
     expect(called(invoke, 'skills.archive')).toHaveLength(0);
     await waitFor(() => expect(screen.queryByTestId('curator-card')).toBeNull());
@@ -66,18 +61,14 @@ describe('curator suggestions in What Majarra learned (P8-B4)', () => {
   it('shows nothing without suggestions or without the channel, and the learned section says nothing waits only when both are empty', async () => {
     const empty = bridgeFor({ skills: [] });
     const { container } = render(
-      <I18nProvider locale="en">
-        <CuratorCards bridge={empty.bridge} />
-      </I18nProvider>,
+      <CuratorCards bridge={empty.bridge} />,
     );
     await waitFor(() => expect(called(empty.invoke, 'skills.curator')).toHaveLength(1));
     expect(container).toBeEmptyDOMElement();
 
     const both = bridgeFor({ skills: SEED, learn: { proposals: [] } });
     render(
-      <I18nProvider locale="en">
-        <LearnedSection bridge={both.bridge} />
-      </I18nProvider>,
+      <LearnedSection bridge={both.bridge} />,
     );
     await screen.findByText('Unused skill: monthly-close');
     // The curator's count reaches the section one render later; on a slow runner that render can lag.
@@ -85,13 +76,11 @@ describe('curator suggestions in What Majarra learned (P8-B4)', () => {
   });
 });
 
-function skills(botId: string | null, options: MockBridgeOptions, locale: Locale = 'en') {
+function skills(botId: string | null, options: MockBridgeOptions) {
   const { bridge, invoke } = bridgeFor(options);
   const user = userEvent.setup();
   render(
-    <I18nProvider locale={locale}>
-      <SkillsSection bridge={bridge} botId={botId} />
-    </I18nProvider>,
+    <SkillsSection bridge={bridge} botId={botId} />,
   );
   return { user, invoke };
 }
@@ -107,23 +96,31 @@ describe('skills list: stale marks, undo and the archive (P8-B4)', () => {
   it('undo goes back one version, and is offered only after a change', async () => {
     const { user, invoke } = skills(null, { skills: SEED });
     const list = await screen.findByRole('list', { name: 'Skills' });
-    const undo = within(list).getAllByRole('button', { name: 'Undo last change' });
-    expect(undo).toHaveLength(1);
-    await user.click(within(list).getByRole('button', { name: 'Undo last change' }));
+    let offered = 0;
+    for (const more of within(list).getAllByRole('button', { name: /^More for / })) {
+      await user.click(more);
+      offered += within(list).queryAllByRole('menuitem', { name: 'Undo last change' }).length;
+      await user.keyboard('{Escape}');
+    }
+    expect(offered).toBe(1);
+    await user.click(within(list).getByRole('button', { name: 'More for Invoice' }));
+    await user.click(within(list).getByRole('menuitem', { name: 'Undo last change' }));
     expect(called(invoke, 'skills.undo')[0]?.[1]).toEqual({ name: 'invoice', botId: null });
-    expect(await screen.findByText('invoice is back to version 1.')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo last change' })).toBeNull());
+    expect(await screen.findByText('Invoice is back to version 1.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More for Invoice' }));
+    expect(screen.queryByRole('menuitem', { name: 'Undo last change' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Remove' })).toBeInTheDocument();
   });
 
   it('lists archived skills behind a disclosure and brings one back', async () => {
-    const { user, invoke } = skills(null, { skills: SEED }, 'en');
+    const { user, invoke } = skills(null, { skills: SEED });
     const list = await screen.findByRole('list', { name: 'Skills' });
-    expect(within(list).queryByText('old-greeting')).toBeNull();
+    expect(within(list).queryByText('Old greeting')).toBeNull();
     await user.click(await screen.findByText('Archived skills (1)'));
-    await user.click(screen.getByRole('button', { name: 'Bring back old-greeting' }));
+    await user.click(screen.getByRole('button', { name: 'Bring back Old greeting' }));
     expect(called(invoke, 'skills.unarchive')[0]?.[1]).toEqual({ name: 'old-greeting', botId: null });
-    expect(await screen.findByText('old-greeting is back in your skills.')).toBeInTheDocument();
-    expect(await within(await screen.findByRole('list', { name: 'Skills' })).findByText('old-greeting')).toBeInTheDocument();
+    expect(await screen.findByText('Old greeting is back in your skills.')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('list', { name: 'Skills' })).findByText('Old greeting')).toBeInTheDocument();
     expect(screen.queryByText(/Archived skills/)).toBeNull();
   });
 

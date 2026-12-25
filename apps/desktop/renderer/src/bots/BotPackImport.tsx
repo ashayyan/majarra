@@ -1,9 +1,10 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { BOT_PACK_TEXT_MAX, type BotPackPreview, type BotSummary, type BotTemplate, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
-import { pluralKey } from '../i18n/plural';
-import { Planet } from '../sprites';
+import { useT, type MessageKey } from '../i18n';
+import { pluralKey, type PluralKeys } from '../i18n/plural';
+import { LineIcon } from '../icons/LineIcon';
+import { Planet } from '../planets/Planet';
 import { SuhailNote } from '../states/SuhailNote';
 import { importBotPack, listBotTemplates, previewBotPack } from './api';
 
@@ -22,7 +23,7 @@ export function packErrorKey(code: string): MessageKey {
   }
 }
 
-/** P12-B14: each built-in template's name and line, in the person's language. */
+/** P12-B14: each built-in template's name and line. */
 const TEMPLATE_TEXT: Readonly<Record<string, { name: MessageKey; line: MessageKey }>> = {
   'sales-outbound': { name: 'botTemplateSales', line: 'botTemplateSalesLine' },
   'talent-scout': { name: 'botTemplateTalent', line: 'botTemplateTalentLine' },
@@ -34,18 +35,14 @@ const TEMPLATE_TEXT: Readonly<Record<string, { name: MessageKey; line: MessageKe
   'finance-ops': { name: 'botTemplateFinance', line: 'botTemplateFinanceLine' },
 };
 
-const COUNT = {
-  one: 'botPackCountOne',
-  two: 'botPackCountTwo',
-  few: 'botPackCountFew',
-  many: 'botPackCountMany',
-  other: 'botPackCountOther',
-} as const;
+const COUNT: PluralKeys = { one: 'botPackCountOne', other: 'botPackCountOther' };
 
 interface BotPackImportProps {
   bridge: MajarraBridge;
   /** The pack's bots were created; the owner closes the sheet and re-reads the list. */
   onImported: (title: string, bots: BotSummary[]) => void;
+  /** Stands before the button that opens this part, in the same line. */
+  before?: ReactNode;
 }
 
 /**
@@ -53,9 +50,8 @@ interface BotPackImportProps {
  * add its bots. Nothing is created before Add; every bot starts at Ask every time, whatever the
  * pack says, and gets no PC app until the person allows one.
  */
-export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
+export function BotPackImport({ bridge, onImported, before }: BotPackImportProps) {
   const t = useT();
-  const locale = useLocale();
   const ids = { section: useId(), text: useId(), file: useId(), hint: useId(), title: useId(), templates: useId() };
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -64,7 +60,7 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
   const [note, setNote] = useState<MessageKey | null>(null);
   /** P12-B14: the app's templates, read once the section opens; null until then or on failure. */
   const [templates, setTemplates] = useState<BotTemplate[] | null>(null);
-  /** The template the text came from, so its name shows in the person's language. */
+  /** The template the text came from, so its name shows. */
   const [templateId, setTemplateId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -122,35 +118,39 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
     const words = templateId === null ? undefined : TEMPLATE_TEXT[templateId];
     return words && p.tier === 'checked' ? t(words.name) : p.title;
   };
-  const count = preview ? fillTemplate(t(pluralKey(locale, preview.bots.length, COUNT)), { count: String(preview.bots.length) }) : '';
+  const count = preview ? fillTemplate(t(pluralKey(preview.bots.length, COUNT)), { count: String(preview.bots.length) }) : '';
   const tooMany = preview !== null && preview.bots.length > preview.room;
 
   return (
-    <div className="bot-field bot-pack">
-      <button
-        type="button"
-        className="btn btn-ghost btn-small bot-pack-toggle"
-        aria-expanded={open}
-        aria-controls={ids.section}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {t('botPackImportOpen')}
-      </button>
+    <div className="bot-pack">
+      <div className="editor-actions">
+        {before}
+        <button
+          type="button"
+          className="btn btn-small btn-quiet"
+          aria-expanded={open}
+          aria-controls={open ? ids.section : undefined}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {t('botPackImportOpen')}
+          <LineIcon name={open ? 'down' : 'chevron'} size={14} />
+        </button>
+      </div>
       {open && (
         <div id={ids.section} className="bot-pack-body">
           {templates !== null && templates.length > 0 && (
-            <div className="bot-templates" role="group" aria-labelledby={ids.templates}>
+            <div className="field-group" role="group" aria-labelledby={ids.templates}>
               <p id={ids.templates} className="field-label">
                 {t('botTemplatesLabel')}
               </p>
-              <ul className="bot-template-list">
+              <ul className="rows bot-templates">
                 {templates.map((tpl) => {
                   const words = TEMPLATE_TEXT[tpl.id];
                   return (
                     <li key={tpl.id}>
                       <button
                         type="button"
-                        className="btn btn-ghost btn-small bot-template"
+                        className="row"
                         disabled={busy}
                         onClick={() => {
                           change(tpl.text);
@@ -158,8 +158,10 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
                           void check(tpl.text);
                         }}
                       >
-                        <span className="bot-template-name">{words ? t(words.name) : tpl.title}</span>
-                        {words && <span className="field-hint bot-template-line">{t(words.line)}</span>}
+                        <span className="row-text">
+                          <span>{words ? t(words.name) : tpl.title}</span>
+                          {words && <span>{t(words.line)}</span>}
+                        </span>
                       </button>
                     </li>
                   );
@@ -167,36 +169,42 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
               </ul>
             </div>
           )}
-          <label htmlFor={ids.text} className="field-label">
-            {t('botPackTextLabel')}
-          </label>
-          <textarea
-            id={ids.text}
-            className="memory-input bot-pack-text"
-            dir="ltr"
-            rows={3}
-            spellCheck={false}
-            maxLength={BOT_PACK_TEXT_MAX}
-            value={text}
-            aria-describedby={ids.hint}
-            onChange={(e) => change(e.target.value)}
-          />
-          <p id={ids.hint} className="field-hint">
-            {t('botPackTextHint')}
-          </p>
-          <div className="bot-field-row">
-            <label htmlFor={ids.file} className="field-hint bot-pack-file">
+          <div className="field-group">
+            <label htmlFor={ids.text} className="field-label">
+              {t('botPackTextLabel')}
+            </label>
+            <textarea
+              id={ids.text}
+              className="field bot-pack-text"
+              rows={3}
+              spellCheck={false}
+              maxLength={BOT_PACK_TEXT_MAX}
+              value={text}
+              aria-describedby={ids.hint}
+              onChange={(e) => change(e.target.value)}
+            />
+            <p id={ids.hint} className="field-hint">
+              {t('botPackTextHint')}
+            </p>
+          </div>
+          <div className="editor-actions">
+            <label htmlFor={ids.file} className="btn btn-small bot-pack-file">
               {t('botPackFileLabel')}
               <input
                 id={ids.file}
                 type="file"
+                className="sr-only"
                 accept=".json,application/json"
-                onChange={(e) => void readFile(e.target.files?.[0])}
+                onChange={(e) => {
+                  void readFile(e.target.files?.[0]);
+                  // The same file can be opened again after a change to it.
+                  e.target.value = '';
+                }}
               />
             </label>
             <button
               type="button"
-              className="btn btn-ghost btn-small"
+              className="btn btn-small"
               disabled={busy || text.trim() === ''}
               aria-busy={(busy && !preview) || undefined}
               onClick={() => void check()}
@@ -207,9 +215,9 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
 
           {preview && (
             <section className="bot-pack-preview" aria-labelledby={ids.title} role="region">
-              <h3 id={ids.title} className="bot-pack-title" dir="auto">
+              <h4 id={ids.title} className="bot-pack-title" dir="auto">
                 {shownTitle(preview)}
-              </h3>
+              </h4>
               <p className="field-hint" data-tier={preview.tier}>
                 {t(preview.tier === 'checked' ? 'botPackChecked' : 'botPackCommunity')}
               </p>
@@ -218,31 +226,27 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
                 {preview.bots.map((b, i) => (
                   <li key={i} className="bot-pack-bot">
                     <span aria-hidden="true">
-                      <Planet color={b.avatar} scale={2} reducedMotion />
+                      <Planet color={b.avatar} size={44} reducedMotion />
                     </span>
-                    <span dir="auto" className="bot-pack-name">
-                      {b.name}
-                    </span>
-                    {(b.description || b.rolePrompt) && (
-                      <span dir="auto" className="field-hint bot-pack-about">
-                        {(b.description || b.rolePrompt).slice(0, 160)}
+                    <span>
+                      <span dir="auto" className="bot-pack-name">
+                        {b.name}
                       </span>
-                    )}
+                      {(b.description || b.rolePrompt) && (
+                        <span dir="auto" className="field-hint bot-pack-about">
+                          {(b.description || b.rolePrompt).slice(0, 160)}
+                        </span>
+                      )}
+                    </span>
                   </li>
                 ))}
               </ul>
-              {preview.apps.length > 0 && (
-                <p className="field-hint">
-                  {fillTemplate(t('botPackApps'), { apps: preview.apps.join(', ') })}
-                </p>
-              )}
+              {preview.apps.length > 0 && <p className="field-hint">{fillTemplate(t('botPackApps'), { apps: preview.apps.join(', ') })}</p>}
               <p className="field-hint">{t('botPackAskAlways')}</p>
-              {tooMany && (
-                <p className="field-error">{fillTemplate(t('botPackNoRoom'), { room: String(preview.room) })}</p>
-              )}
+              {tooMany && <p className="field-error">{fillTemplate(t('botPackNoRoom'), { room: String(preview.room) })}</p>}
               <button
                 type="button"
-                className="btn btn-primary btn-small"
+                className="btn btn-small"
                 aria-disabled={busy || tooMany || undefined}
                 aria-busy={busy || undefined}
                 onClick={() => void add()}

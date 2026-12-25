@@ -4,19 +4,16 @@ import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
 import { SlackSection } from '../src/connections/SlackSection';
 import { getSlack, normalizeOwnerId, pasteSlackToken, readSlackView } from '../src/connections/slackApi';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge } from '../src/mockBridge';
 
 // P12-I1: bots in Slack.
 const VIEW = { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off' as const, failure: null };
 
-function renderSlack(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderSlack(bridge: MajarraBridge) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <SlackSection bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -81,8 +78,8 @@ describe('P12-I1 slack section', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
-  it('reads in Arabic', async () => {
-    renderSlack(createMockBridge({ slack: VIEW }), 'ar');
-    expect(await screen.findByRole('button', { name: 'لصق رمز التطبيق' })).toBeInTheDocument();
+  it('offers to paste the app token', async () => {
+    renderSlack(createMockBridge({ slack: VIEW }));
+    expect(await screen.findByRole('button', { name: 'Paste app token' })).toBeInTheDocument();
   });
 });

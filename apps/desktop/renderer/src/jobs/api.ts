@@ -25,6 +25,7 @@ import {
   JOB_ITEM_STATUSES,
   JOB_ITEM_TITLE_MAX,
   JOB_STATUSES,
+  PARKED_KINDS,
   HELPERS_PARALLEL_MAX,
   HELPERS_PER_TASK_MAX,
   type BridgeChannel,
@@ -112,8 +113,15 @@ function readBlock(raw: unknown): JobBlock | null {
   };
 }
 
-function readItem(raw: unknown): JobItemView | null {
-  if (!isRecord(raw) || !hasOnly(raw, ['position', 'title', 'evidence', 'status', 'attempts', 'lastFailure', 'proof', 'needs', 'pays', 'waiting', 'parent', 'by'])) return null;
+/** The steps a step waits for, by position. */
+const readSteps = (v: unknown): number[] | null => (Array.isArray(v) && v.length <= JOB_ITEMS_MAX && v.every((p) => isCount(p) && p <= JOB_ITEMS_MAX) ? [...(v as number[])] : null);
+
+/** What a parked step needs from the person. */
+const readParked = (raw: unknown): NonNullable<JobItemView['parked']> | null =>
+  isRecord(raw) && hasOnly(raw, ['kind', 'text']) && oneOf(PARKED_KINDS, raw.kind) && isText(raw.text, 300) ? { kind: raw.kind, text: raw.text } : null;
+
+export function readItem(raw: unknown): JobItemView | null {
+  if (!isRecord(raw) || !hasOnly(raw, ['position', 'title', 'evidence', 'status', 'attempts', 'lastFailure', 'proof', 'needs', 'pays', 'waiting', 'parent', 'by', 'after', 'parked'])) return null;
   const { position, title, status, attempts, lastFailure, proof, parent, by } = raw;
   // Agents (2026-12-19): a task its subtasks prove has no evidence of its own.
   const evidence = raw.evidence === null ? null : readEvidence(raw.evidence);
@@ -125,6 +133,9 @@ function readItem(raw: unknown): JobItemView | null {
   if (raw.waiting !== undefined && raw.waiting !== true) return null;
   if (parent !== undefined && (!isCount(parent) || parent > JOB_ITEMS_MAX)) return null;
   if (by !== undefined && !oneOf(JOB_ITEM_BY, by)) return null;
+  const after = raw.after === undefined ? undefined : readSteps(raw.after);
+  const parked = raw.parked === undefined ? undefined : readParked(raw.parked);
+  if (after === null || parked === null) return null;
   return {
     position,
     title,
@@ -138,6 +149,8 @@ function readItem(raw: unknown): JobItemView | null {
     ...(raw.waiting === true && { waiting: true as const }),
     ...(parent !== undefined && { parent }),
     ...(by !== undefined && { by }),
+    ...(after !== undefined && { after }),
+    ...(parked !== undefined && { parked }),
   };
 }
 

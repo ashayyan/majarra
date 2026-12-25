@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { BotEditor, type BotEditorDone } from '../src/bots/BotEditor';
 import { createMockBridge, FULL_SKY_BOTS, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BotSummary, BridgeChannel, MajarraBridge } from '../src/bridge';
+import en from '../src/i18n/en.json';
 
 function must<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('missing test value');
@@ -19,13 +19,12 @@ function Harness(props: {
   bridge: MajarraBridge;
   bot: BotSummary | null;
   bots: readonly BotSummary[];
-  locale: Locale;
   onDone: (done: BotEditorDone) => void;
   onNewChat: (bot: BotSummary) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <I18nProvider locale={props.locale}>
+    <>
       <button type="button" onClick={() => setOpen(true)}>
         opener
       </button>
@@ -39,12 +38,12 @@ function Harness(props: {
           onNewChat={props.onNewChat}
         />
       )}
-    </I18nProvider>
+    </>
   );
 }
 
 async function openEditor(
-  opts: { bot?: BotSummary | null; bots?: readonly BotSummary[]; locale?: Locale; mock?: MockBridgeOptions } = {},
+  opts: { bot?: BotSummary | null; bots?: readonly BotSummary[]; mock?: MockBridgeOptions } = {},
 ) {
   const bots = opts.bots ?? SAMPLE_BOTS;
   const mock = createMockBridge({ bots, ...opts.mock });
@@ -58,7 +57,6 @@ async function openEditor(
       bridge={bridge}
       bot={opts.bot ?? null}
       bots={bots}
-      locale={opts.locale ?? 'en'}
       onDone={onDone}
       onNewChat={onNewChat}
     />,
@@ -72,11 +70,11 @@ const calls = (invoke: ReturnType<typeof vi.fn>, channel: string) =>
   invoke.mock.calls.filter(([c]) => c === channel).map(([, p]) => p as Record<string, unknown>);
 
 describe('P2-F2 bot editor: create', () => {
-  it('is a modal dialog named for a new planet, says how full the sky is, and starts in the name box', async () => {
+  it('is a modal dialog for a new bot, says how many there are, and starts in the name box', async () => {
     const { dialog } = await openEditor();
     expect(dialog).toHaveAttribute('aria-modal', 'true');
-    expect(dialog).toHaveAccessibleName('Name a new planet');
-    expect(within(dialog).getByText('3 of 8 planets in your sky')).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleName(en.botEditorNew);
+    expect(within(dialog).getByText('3 of 8 bots')).toBeInTheDocument();
     const name = within(dialog).getByRole('textbox', { name: 'Name' });
     expect(name).toHaveFocus();
     expect(name).toHaveAttribute('dir', 'auto');
@@ -87,35 +85,32 @@ describe('P2-F2 bot editor: create', () => {
 
   it('creates the bot with every field, then closes and gives focus back', async () => {
     const { user, dialog, invoke, onDone } = await openEditor();
-    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'المترجم');
-    expect(within(dialog).getByText('7 / 40')).toBeInTheDocument();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Translator');
+    expect(within(dialog).getByText('10 / 40')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('radio', { name: 'Ember' }));
     await user.type(within(dialog).getByRole('textbox', { name: 'Role' }), 'Translate between Arabic and English.');
     await user.click(within(dialog).getByRole('radio', { name: 'Sonnet' }));
     await user.click(within(dialog).getByRole('radio', { name: /Ask every time/ }));
-    await user.click(within(dialog).getByRole('radio', { name: 'Daily cap' }));
-    expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveFocus();
-    await user.keyboard('3.5');
     await user.click(within(dialog).getByRole('radio', { name: 'Brief' }));
     await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
 
     expect(calls(invoke, 'bot.create')).toEqual([
       {
-        name: 'المترجم',
+        name: 'Translator',
         avatar: 'ember',
         rolePrompt: 'Translate between Arabic and English.',
         description: '',
         engine: 'claude',
         model: 'sonnet',
         approvalLevel: 'ask_always',
-        budgetDaily: 3.5,
+        budgetDaily: null,
         tone: 'brief',
         fallbacks: [],
         lightModel: null,
         skipFullPlan: false,
       },
     ]);
-    expect(onDone).toHaveBeenCalledWith({ kind: 'created', bot: expect.objectContaining({ name: 'المترجم' }) });
+    expect(onDone).toHaveBeenCalledWith({ kind: 'created', bot: expect.objectContaining({ name: 'Translator' }) });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus();
   });
@@ -149,7 +144,6 @@ describe('P2-F2 bot editor: create', () => {
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Coder');
     await user.click(within(dialog).getByRole('radio', { name: 'Another model' }));
     const model = within(dialog).getByRole('textbox', { name: 'Model name' });
-    expect(model).toHaveAttribute('dir', 'ltr');
     await user.type(model, '-p');
     await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
     expect(calls(invoke, 'bot.create')).toHaveLength(0);
@@ -189,18 +183,40 @@ describe('P2-F2 bot editor: create', () => {
   });
 
   it('sorts the engines into coding tools, model APIs and models on this PC', async () => {
-    const { dialog } = await openEditor({ mock: { installedEngines: ['copilot', 'opencode'] } });
+    const { dialog } = await openEditor({ mock: { installedEngines: ['copilot', 'opencode'], accounts: [] } });
     const engines = within(dialog).getByRole('group', { name: 'Runs on' });
     const names = (group: string) =>
       within(within(engines).getByRole('group', { name: group }))
         .getAllByRole('radio')
         .map((r) => r.closest('label')?.textContent);
     await within(engines).findByRole('radio', { name: 'OpenCode' });
-    expect(names('Coding tools on this PC')).toEqual(['Claude Code', 'Codex', 'GitHub Copilot', 'OpenCode']);
+    // The one the bot starts on stands over the fold; the rest are sorted under More engines.
+    expect(names('Coding tools on this PC')).toEqual(['Codex', 'GitHub Copilot', 'OpenCode']);
     expect(names('Model APIs, with your own key')).toContain('Anthropic API');
     expect(names('Model APIs, with your own key')).not.toContain('Ollama');
     expect(names('Models on this PC')).toEqual(['Ollama', 'LM Studio']);
     expect(names('Coding agents in the cloud')).toEqual(['Devin']);
+  });
+
+  it('shows the engines that are signed in, and folds the rest under More engines', async () => {
+    const plan = { planName: null, limitPercent: 100, capUsd: null, capTokens: null, ownProfile: false, needsSignIn: false, usage: { percent: null, source: 'none' as const, resetsAt: null, monthUsd: 0, monthTokens: 0 } };
+    const accounts = [
+      { ...plan, accountId: 'a1', kind: 'codex_plan' as const, engine: 'codex', company: 'OpenAI', label: 'Codex' },
+      { ...plan, accountId: 'a2', kind: 'api_key' as const, engine: 'groq', company: 'Groq', label: 'Groq', needsSignIn: true },
+    ];
+    const { user, dialog } = await openEditor({ mock: { accounts } });
+    const engines = within(dialog).getByRole('group', { name: en.botGroupRuns });
+    const folded = (name: string) => within(engines).getByRole('radio', { name }).closest('details');
+    await waitFor(() => expect(folded('Codex')).toBeNull());
+    expect(folded('Claude Code')).toBeNull();
+    // Signed out, so it waits with the rest.
+    expect(folded('Groq')).not.toBeNull();
+    expect(folded('Groq')).not.toHaveAttribute('open');
+    await user.click(within(engines).getByText(en.botEngineMore));
+    await user.click(within(engines).getByRole('radio', { name: 'Groq' }));
+    // The pick stays where it was pressed, and the fold says it when closed.
+    expect(within(engines).getByRole('radio', { name: 'Groq' })).toHaveFocus();
+    expect(within(engines).getByText(en.botEngineMorePicked.replace('{engine}', 'Groq'))).toBeInTheDocument();
   });
 
   it('a bot can run on Devin, which picks its own model, and says where Devin runs and who bills it', async () => {
@@ -247,11 +263,11 @@ describe('P2-F2 bot editor: create', () => {
     expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'codex', model: 'gpt-5.1-codex' });
   });
 
-  it('names the engine choice in Arabic', async () => {
-    const { dialog } = await openEditor({ locale: 'ar' });
-    const engines = within(dialog).getByRole('group', { name: 'يعمل على' });
-    expect(within(engines).getByRole('radio', { name: 'Codex' }).closest('label')).toHaveAttribute('lang', 'en');
-    expect(within(engines).getByRole('group', { name: 'أدوات البرمجة على هذا الجهاز' })).toBeInTheDocument();
+  it('names the engine choices and groups the tools on this computer', async () => {
+    const { dialog } = await openEditor({ mock: { accounts: [] } });
+    const engines = within(dialog).getByRole('group', { name: en.botGroupRuns });
+    expect(within(engines).getByRole('radio', { name: 'Codex' })).toBeInTheDocument();
+    expect(within(engines).getByRole('group', { name: en.botEngineGroupTools })).toBeInTheDocument();
   });
 
   it('explains each approval level, and warns honestly about Just do it', async () => {
@@ -261,7 +277,7 @@ describe('P2-F2 bot editor: create', () => {
     const just = within(dialog).getByRole('radio', { name: /Just do it/ });
     await user.click(just);
     expect(just).toHaveAccessibleDescription(
-      "It won't wait for you on most steps. Pick this only for a bot you trust with your files and apps. Stop all bots still halts it.",
+      "It won't wait for you on most steps. Pick this only for a bot you trust with your files and apps. Stop all still halts it.",
     );
     expect(within(dialog).getByText(/Commands, passwords and keys, anything outside its folder/)).toBeInTheDocument();
   });
@@ -389,10 +405,10 @@ describe('P3-B12 bot editor: spread work across my plans', () => {
     expect(within(dialog).queryByRole('checkbox', { name: OPTION })).toBeNull();
   });
 
-  it('reads in Arabic', async () => {
-    const { user, dialog } = await openEditor({ locale: 'ar' });
-    await user.click(within(dialog).getByRole('button', { name: 'أضف احتياطيًا' }));
-    expect(within(dialog).getByRole('checkbox', { name: 'إذا نفدت سعة خطته، استخدم احتياطيًا فورًا' })).not.toBeChecked();
+  it('a new backup is not set to be used at once', async () => {
+    const { user, dialog } = await openEditor({});
+    await user.click(within(dialog).getByRole('button', { name: en.botFallbackAdd }));
+    expect(within(dialog).getByRole('checkbox', { name: en.botSkipFullPlanLabel })).not.toBeChecked();
   });
 });
 
@@ -439,78 +455,136 @@ describe('P3-B7 bot editor: light model', () => {
   });
 });
 
-describe('P3-F1 bot editor: per-run cost', () => {
+describe('bot editor: a plan has limits, a key has money', () => {
   const ENGINES = [
     { engine: 'claude', model: 'claude-opus-4-5', runs: 2, costedRuns: 2, costUsd: 0.5, costEstimated: false },
-    { engine: 'claude', model: 'claude-sonnet-4-5', runs: 4, costedRuns: 4, costUsd: 0.2, costEstimated: false },
-    { engine: 'codex', model: 'gpt-5-codex', runs: 3, costedRuns: 0, costUsd: 0, costEstimated: false },
+    { engine: 'openai', model: 'gpt-5', runs: 1, costedRuns: 1, costUsd: 0.36, costEstimated: false },
     { engine: 'openai', model: 'gpt-5-mini', runs: 5, costedRuns: 4, costUsd: 0.04, costEstimated: true },
   ];
-  const cost = (dialog: HTMLElement) => within(dialog).getByTestId('run-cost');
+  const RESETS = Date.now() + 3_600_000;
+  const plan = (over: object) => ({ engine: 'claude' as const, usedPercent: 62, windowMins: 300, resetsAt: RESETS, reportedAt: RESETS - 1, limitedAt: null, limitedUntil: null, full: false, ...over });
+  const usage = (plans: ReturnType<typeof plan>[]) => ({ usage: { runs: {}, daily: () => [], engines: () => ENGINES, plans: () => plans } });
+  const engine = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, name: string) =>
+    user.click(within(within(dialog).getByRole('group', { name: en.botGroupRuns })).getByRole('radio', { name }));
+  const cap = (dialog: HTMLElement) => within(dialog).queryByRole('group', { name: en.botBudgetLabel });
 
-  it('shows what a run on the picked engine and model cost over the last 30 days', async () => {
-    const { user, dialog, invoke } = await openEditor({ mock: { usage: { runs: {}, daily: () => [], engines: () => ENGINES } } });
-    expect(calls(invoke, 'usage.engines')).toEqual([{ days: 30 }]);
-    // Claude Code's default: every Claude model it ran.
-    expect(await within(dialog).findByText('About $0.117 a run, the average of 6 runs in the last 30 days.')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('radio', { name: 'Opus' }));
-    expect(cost(dialog)).toHaveTextContent('About $0.25 a run, the average of 2 runs in the last 30 days.');
-    await user.click(within(dialog).getByRole('radio', { name: 'Haiku' }));
-    expect(cost(dialog)).toHaveTextContent("No runs in the last 30 days, so there's no cost to show yet.");
-    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
-    // Only the runs that reported a cost count, and an estimate says so.
-    await user.click(within(engines).getByRole('radio', { name: 'OpenAI API' }));
-    expect(cost(dialog)).toHaveTextContent('About $0.01 a run, the average of 4 runs in the last 30 days. This is an estimate.');
-    await user.click(within(engines).getByRole('radio', { name: 'Codex' }));
-    expect(cost(dialog)).toHaveTextContent("Your plan covers it: Codex doesn't report a cost per run.");
-    await user.click(within(engines).getByRole('radio', { name: 'Groq' }));
-    expect(cost(dialog)).toHaveTextContent("No runs in the last 30 days. Each run is billed to your key at Groq's prices.");
-    await user.click(within(engines).getByRole('radio', { name: 'Ollama' }));
-    expect(cost(dialog)).toHaveTextContent('Free: it runs on this PC.');
+  it('on a plan it says how much of the plan is used, and never a price or a money cap', async () => {
+    const { user, dialog } = await openEditor({ mock: usage([plan({}), plan({ engine: 'codex', usedPercent: null, resetsAt: null, limitedAt: RESETS - 9_000_000, limitedUntil: RESETS, full: true })]) });
+    const room = () => within(dialog).getByTestId('plan-room');
+    expect(await within(room()).findByText(/62% of this 5-hour window used, resets/)).toBeInTheDocument();
+    expect(room()).toHaveTextContent(en.botPlanCovers);
+    await engine(user, dialog, 'Codex');
+    expect(room()).toHaveTextContent(/Full until/);
+    for (const text of [/\$/, new RegExp(en.botBudgetAmount)]) expect(within(dialog).queryByText(text)).toBeNull();
+    expect(within(dialog).queryByTestId('run-cost')).toBeNull();
+    expect(cap(dialog)).toBeNull();
   });
 
-  it('says it in Arabic with the right number form', async () => {
-    const { dialog } = await openEditor({ locale: 'ar', mock: { usage: { runs: {}, daily: () => [], engines: () => ENGINES.slice(0, 1) } } });
-    expect(await within(dialog).findByText('نحو $0.25 لكل تشغيل، وهو متوسط تشغيلين في آخر 30 يومًا.')).toBeInTheDocument();
+  it('on a plan whose tool has reported nothing it still says that the plan sets the limits', async () => {
+    const { dialog } = await openEditor({ mock: { fail: { 'usage.plans': 'INTERNAL' } } });
+    expect(within(dialog).getByTestId('plan-room')).toHaveTextContent(en.botPlanCovers);
+  });
+
+  it('on a key it shows what a run on the picked model cost, and takes a daily cap', async () => {
+    const { user, dialog, invoke } = await openEditor({ mock: usage([plan({})]) });
+    const cost = () => within(dialog).getByTestId('run-cost');
+    expect(calls(invoke, 'usage.engines')).toEqual([{ days: 30 }]);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Keyed');
+    await engine(user, dialog, 'OpenAI API');
+    // Only the runs that reported a cost count, and an estimate says so.
+    await waitFor(() => expect(cost()).toHaveTextContent('About $0.08 a run, the average of 5 runs in the last 30 days. This is an estimate.'));
+    await user.click(within(dialog).getByRole('radio', { name: 'Another model' }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Model name' }), 'gpt-5');
+    expect(cost()).toHaveTextContent('About $0.36 a run, the average of 1 run in the last 30 days.');
+    expect(within(dialog).queryByTestId('plan-room')).toBeNull();
+    await engine(user, dialog, 'Groq');
+    expect(cost()).toHaveTextContent("No runs in the last 30 days. Each run is billed to your key at Groq's prices.");
+
+    const spending = within(dialog).getByRole('group', { name: en.botBudgetLabel });
+    expect(spending.closest('details')).toBeNull();
+    await user.click(within(spending).getByRole('radio', { name: 'Daily cap' }));
+    expect(within(spending).getByRole('textbox', { name: 'US dollars a day' })).toHaveFocus();
+    await user.keyboard('lots');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(within(spending).getByRole('textbox', { name: 'US dollars a day' })).toHaveFocus();
+    expect(within(spending).getByText(en.botBudgetInvalid)).toBeInTheDocument();
+    expect(calls(invoke, 'bot.create')).toHaveLength(0);
+    await user.keyboard('{Control>}a{/Control}3.5');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'groq', budgetDaily: 3.5 });
+  });
+
+  it('a model on this PC is free and has neither', async () => {
+    const { user, dialog } = await openEditor();
+    await engine(user, dialog, 'Ollama');
+    expect(within(dialog).getByTestId('run-cost')).toHaveTextContent('Free: it runs on this PC.');
+    expect(cap(dialog)).toBeNull();
+    expect(within(dialog).queryByTestId('plan-room')).toBeNull();
+  });
+
+  it('OpenCode has no cap to set, and says where its spending is limited', async () => {
+    const { user, dialog } = await openEditor({ mock: { installedEngines: ['opencode'] } });
+    expect(within(dialog).queryByText(en.openCodeSpending)).toBeNull();
+    await user.click(await within(dialog).findByRole('radio', { name: 'OpenCode' }));
+    expect(cap(dialog)).toBeNull();
+    expect(within(dialog).getByText(en.openCodeSpending)).toBeInTheDocument();
+  });
+
+  it('a backup on a key brings the cap with it, beside the backup', async () => {
+    const { user, dialog } = await openEditor();
+    await user.click(within(dialog).getByRole('button', { name: 'Add a backup' }));
+    expect(cap(dialog)).toBeNull();
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Backup 1' }), 'anthropic');
+    expect(cap(dialog)?.closest('details')).not.toBeNull();
+  });
+
+  it('a cap from before is kept on a plan, said in words, and goes only when the person removes it', async () => {
+    const { user, dialog, invoke } = await openEditor({ bot: RESEARCHER });
+    const kept = () => within(dialog).queryByText(en.botCapKept.replace('{amount}', '2'));
+    expect(kept()).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: en.botCapRemove }));
+    expect(kept()).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(calls(invoke, 'bot.update')).toEqual([{ botId: RESEARCHER.id, budgetDaily: null }]);
+  });
+
+  it('a half-typed cap does not follow the bot to a plan, where nothing could fix it', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mover');
+    await engine(user, dialog, 'Groq');
+    await user.click(within(dialog).getByRole('radio', { name: 'Daily cap' }));
+    await engine(user, dialog, 'Claude Code');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'claude', budgetDaily: null });
   });
 });
 
 describe('P2-F2 bot editor: planet picker', () => {
-  it('is a radio group with one tab stop; arrows follow the reading direction (LTR)', async () => {
+  it('is a radio group with one tab stop; arrows move along it', async () => {
     const { user, dialog } = await openEditor({ bots: [] });
     const group = within(dialog).getByRole('radiogroup', { name: 'Planet' });
     const radios = within(group).getAllByRole('radio');
-    expect(radios.map((r) => r.textContent)).toEqual(['Sky', 'Oasis', 'Rose', 'Gold', 'Ember']);
-    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    expect(radios.map((r) => r.textContent)).toEqual(['Sky', 'Oasis', 'Rose', 'Gold', 'Ember', 'Violet', 'Silver', 'Sulphur']);
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
     await user.click(must(radios[0]));
     await user.keyboard('{ArrowRight}{ArrowRight}');
     expect(within(group).getByRole('radio', { name: 'Rose' })).toHaveFocus();
     expect(within(group).getByRole('radio', { name: 'Rose' })).toHaveAttribute('aria-checked', 'true');
     await user.keyboard('{ArrowLeft}{End}');
-    expect(within(group).getByRole('radio', { name: 'Ember' })).toHaveFocus();
+    expect(within(group).getByRole('radio', { name: 'Sulphur' })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
     expect(within(group).getByRole('radio', { name: 'Sky' })).toHaveFocus();
-  });
-
-  it('reverses the arrows in RTL', async () => {
-    const { user, dialog } = await openEditor({ bots: [], locale: 'ar' });
-    const group = within(dialog).getByRole('radiogroup', { name: 'الكوكب' });
-    await user.click(within(group).getByRole('radio', { name: 'سماوي' }));
-    await user.keyboard('{ArrowLeft}');
-    expect(within(group).getByRole('radio', { name: 'واحة' })).toHaveFocus();
-    await user.keyboard('{ArrowRight}{ArrowRight}');
-    expect(within(group).getByRole('radio', { name: 'جمري' })).toHaveAttribute('aria-checked', 'true');
   });
 });
 
 describe('P2-F2 bot editor: limit', () => {
-  it('at 8 bots says why in Suhail’s voice and does not create', async () => {
+  it('at 8 bots says why and does not create', async () => {
     const { user, dialog, invoke } = await openEditor({ bots: FULL_SKY_BOTS });
-    expect(within(dialog).getByText('8 of 8 planets in your sky')).toBeInTheDocument();
+    expect(within(dialog).getByText('8 of 8 bots')).toBeInTheDocument();
     const create = within(dialog).getByRole('button', { name: 'Create bot' });
     expect(create).toHaveAttribute('aria-disabled', 'true');
     expect(create).toHaveAccessibleDescription(
-      'Your sky holds 8 planets, the most it can. Delete a bot to make room for another.',
+      en.botsFull,
     );
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Ninth');
     await user.click(create);
@@ -521,23 +595,21 @@ describe('P2-F2 bot editor: limit', () => {
     const { user, dialog } = await openEditor({ mock: { fail: { 'bot.create': 'BOT_LIMIT' } } });
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Ninth');
     await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Your sky holds 8 planets');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(en.botsFull);
   });
 });
 
 describe('P2-F2 bot editor: edit and delete', () => {
   it('opens on the bot, its name isolated in the title, and saves only what changed', async () => {
     const { user, dialog, invoke, onDone } = await openEditor({ bot: RESEARCHER });
-    expect(dialog).toHaveAccessibleName('Edit الباحث');
-    expect(within(dialog).getByRole('heading', { level: 2 }).querySelector('bdi')).toHaveTextContent('الباحث');
-    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('الباحث');
+    expect(dialog).toHaveAccessibleName('Edit Researcher');
+    expect(within(dialog).getByRole('heading', { level: 2 }).querySelector('bdi')).toHaveTextContent('Researcher');
+    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('Researcher');
     expect(within(dialog).getByRole('radio', { name: 'Oasis' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveValue('2');
-    expect(within(dialog).getByRole('radio', { name: 'Gulf Arabic (خليجي)' })).toBeChecked();
-    await user.click(within(dialog).getByRole('radio', { name: 'No cap' }));
+    await user.click(within(dialog).getByRole('radio', { name: en.toneDefault }));
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
-    expect(calls(invoke, 'bot.update')).toEqual([{ botId: RESEARCHER.id, budgetDaily: null }]);
-    expect(onDone).toHaveBeenCalledWith({ kind: 'saved', bot: expect.objectContaining({ budgetDaily: null }) });
+    expect(calls(invoke, 'bot.update')).toEqual([{ botId: RESEARCHER.id, tone: null }]);
+    expect(onDone).toHaveBeenCalledWith({ kind: 'saved', bot: expect.objectContaining({ tone: null }) });
   });
 
   it('saving nothing changed just closes, with no call', async () => {
@@ -552,9 +624,9 @@ describe('P2-F2 bot editor: edit and delete', () => {
     const { user, dialog } = await openEditor({ bot: GENERAL });
     const name = within(dialog).getByRole('textbox', { name: 'Name' });
     await user.clear(name);
-    await user.type(name, 'الباحث{Enter}');
+    await user.type(name, 'Researcher{Enter}');
     expect(name).toHaveAttribute('aria-invalid', 'true');
-    expect(within(dialog).getByText('You already have a bot called “الباحث”. Pick another name.')).toBeInTheDocument();
+    expect(within(dialog).getByText('You already have a bot called “Researcher”. Pick another name.')).toBeInTheDocument();
   });
 
   it('asks before deleting, with "Keep it" first, and says chats stay and it leaves rooms', async () => {
@@ -593,7 +665,7 @@ describe('P2-F2 bot editor: edit and delete', () => {
 
   it('starts a new chat with the bot from the sheet', async () => {
     const { user, dialog, onNewChat } = await openEditor({ bot: RESEARCHER });
-    await user.click(within(dialog).getByRole('button', { name: 'New chat with الباحث' }));
+    await user.click(within(dialog).getByRole('button', { name: 'New chat with Researcher' }));
     expect(onNewChat).toHaveBeenCalledWith(RESEARCHER);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -603,7 +675,8 @@ describe('P2-F2 bot editor: edit and delete', () => {
     const close = within(dialog).getByRole('button', { name: /Close/ });
     close.focus();
     await user.keyboard('{Shift>}{Tab}{/Shift}');
-    expect(within(dialog).getByRole('button', { name: 'Delete bot' })).toHaveFocus();
+    // The last control of the page is at the foot, always in sight.
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await user.keyboard('{Tab}');
     expect(close).toHaveFocus();
     await user.keyboard('{Escape}');
@@ -651,7 +724,7 @@ describe('P12-B10 bot editor: draft from your words', () => {
               engine: 'codex',
               approvalLevel: 'ask_always',
               budgetDaily: 4,
-              tone: 'khaleeji',
+              tone: 'brief',
               source: 'model',
             },
           }
@@ -660,7 +733,7 @@ describe('P12-B10 bot editor: draft from your words', () => {
     const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
     const user = userEvent.setup();
     render(
-      <Harness bridge={bridge} bot={null} bots={SAMPLE_BOTS} locale="en" onDone={vi.fn()} onNewChat={vi.fn()} />,
+      <Harness bridge={bridge} bot={null} bots={SAMPLE_BOTS} onDone={vi.fn()} onNewChat={vi.fn()} />,
     );
     await user.click(screen.getByRole('button', { name: 'opener' }));
     const dialog = screen.getByRole('dialog');
@@ -671,10 +744,21 @@ describe('P12-B10 bot editor: draft from your words', () => {
     expect(within(dialog).getByRole('textbox', { name: 'About' })).toHaveValue('I plan trips.');
     expect(within(dialog).getByRole('radio', { name: 'Oasis' })).toHaveAttribute('aria-checked', 'true');
     expect(within(dialog).getByRole('radio', { name: /Ask every time/ })).toBeChecked();
-    expect(within(dialog).getByRole('radio', { name: 'Daily cap' })).toBeChecked();
-    expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveValue('4');
+    // Codex runs on a plan, so the cap the words asked for is said, with a way to take it off.
+    expect(within(dialog).getByText(en.botCapKept.replace('{amount}', '4'))).toBeInTheDocument();
     expect(within(dialog).getByRole('status')).toHaveTextContent('Drafted from your words.');
     expect(calls(invoke, 'bot.create')).toHaveLength(0);
+  });
+
+  it('a name and a planet picked first stay; the rest is filled in', async () => {
+    const { user, dialog } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: en.botNameLabel }), 'Penny');
+    await user.click(within(dialog).getByRole('radio', { name: en.planetViolet }));
+    await user.type(within(dialog).getByRole('textbox', { name: en.botDescribeLabel }), 'Watch my inbox for invoices');
+    await user.click(within(dialog).getByRole('button', { name: en.botDraftIt }));
+    expect(within(dialog).getByRole('textbox', { name: en.botNameLabel })).toHaveValue('Penny');
+    expect(within(dialog).getByRole('radio', { name: en.planetViolet })).toHaveAttribute('aria-checked', 'true');
+    expect(within(dialog).getByRole('textbox', { name: en.botRoleLabel })).toHaveValue('Watch my inbox for invoices');
   });
 
   it('keeps the form and says so when the draft fails', async () => {
@@ -684,14 +768,14 @@ describe('P12-B10 bot editor: draft from your words', () => {
     );
     const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
     const user = userEvent.setup();
-    render(<Harness bridge={bridge} bot={null} bots={SAMPLE_BOTS} locale="ar" onDone={vi.fn()} onNewChat={vi.fn()} />);
+    render(<Harness bridge={bridge} bot={null} bots={SAMPLE_BOTS} onDone={vi.fn()} onNewChat={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'opener' }));
     const dialog = screen.getByRole('dialog');
-    await user.type(within(dialog).getByRole('textbox', { name: 'الاسم' }), 'مساعد');
-    await user.type(within(dialog).getByRole('textbox', { name: 'صف البوت' }), 'يحجز مواعيدي');
-    await user.click(within(dialog).getByRole('button', { name: 'اكتب المسودة' }));
-    expect(within(dialog).getByText('لم أستطع كتابة مسودة هذا البوت. يمكنك ملء النموذج بنفسك.')).toBeInTheDocument();
-    expect(within(dialog).getByRole('textbox', { name: 'الاسم' })).toHaveValue('مساعد');
+    await user.type(within(dialog).getByRole('textbox', { name: en.botNameLabel }), 'Helper');
+    await user.type(within(dialog).getByRole('textbox', { name: en.botDescribeLabel }), 'books my appointments');
+    await user.click(within(dialog).getByRole('button', { name: en.botDraftIt }));
+    expect(within(dialog).getByText(en.botDraftError)).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', { name: en.botNameLabel })).toHaveValue('Helper');
   });
 
   it('is only for a new bot', async () => {
@@ -699,7 +783,7 @@ describe('P12-B10 bot editor: draft from your words', () => {
     expect(within(edit.dialog).queryByRole('textbox', { name: 'Describe the bot' })).toBeNull();
   });
 
-  it('is not offered when the sky is full', async () => {
+  it('is not offered at 8 bots', async () => {
     const { dialog } = await openEditor({ bots: FULL_SKY_BOTS });
     expect(within(dialog).queryByRole('textbox', { name: 'Describe the bot' })).toBeNull();
   });
@@ -780,7 +864,7 @@ describe('P12-B13 bot packs', () => {
     expect(done?.kind).toBe('imported');
     if (done?.kind !== 'imported') return;
     expect(done.title).toBe('Sales team');
-    // "General" is taken in the sky, so it gets a free name; the pack's level is never kept.
+    // "General" is taken, so it gets a free name; the pack's level is never kept.
     expect(done.bots.map((b) => [b.name, b.approvalLevel])).toEqual([
       ['General 2', 'ask_always'],
       ['Closer', 'ask_always'],
@@ -803,7 +887,7 @@ describe('P12-B13 bot packs', () => {
     expect(calls(invoke, 'bot.packImport')).toHaveLength(0);
   });
 
-  it('will not add a pack bigger than the room left in the sky', async () => {
+  it('will not add a pack bigger than the room left', async () => {
     const bots = FULL_SKY_BOTS.slice(0, 7);
     const { user, dialog, invoke } = await openEditor({ bots });
     await user.click(within(dialog).getByRole('button', { name: 'Add bots from a pack' }));
@@ -811,7 +895,7 @@ describe('P12-B13 bot packs', () => {
     await user.paste(PACK);
     await user.click(within(dialog).getByRole('button', { name: 'Check the pack' }));
     const preview = within(dialog).getByRole('region', { name: 'Sales team' });
-    expect(preview).toHaveTextContent('Your sky has room for 1 more.');
+    expect(preview).toHaveTextContent('You have room for 1 more.');
     const add = within(preview).getByRole('button', { name: 'Add these bots' });
     expect(add).toHaveAttribute('aria-disabled', 'true');
     await user.click(add);
@@ -831,21 +915,21 @@ describe('P12-B13 bot packs', () => {
 });
 
 describe('P12-B14 job and industry templates', () => {
-  it('lists the templates in the person’s language; one press checks it as a checked pack, Add makes its bots', async () => {
-    const { user, dialog, invoke, onDone } = await openEditor({ locale: 'ar' });
-    await user.click(within(dialog).getByRole('button', { name: 'أضف بوتات من حزمة' }));
-    const group = await within(dialog).findByRole('group', { name: 'ابدأ من قالب' });
-    await user.click(within(group).getByRole('button', { name: /مدير المكتب/ }));
+  it('lists the job templates; one press checks it as a checked pack, Add makes its bots', async () => {
+    const { user, dialog, invoke, onDone } = await openEditor({});
+    await user.click(within(dialog).getByRole('button', { name: en.botPackImportOpen }));
+    const group = await within(dialog).findByRole('group', { name: en.botTemplatesLabel });
+    await user.click(within(group).getByRole('button', { name: new RegExp(en.botTemplateChief) }));
 
-    const preview = await within(dialog).findByRole('region', { name: 'مدير المكتب' });
-    expect(preview).toHaveTextContent('حزمة موثّقة');
+    const preview = await within(dialog).findByRole('region', { name: en.botTemplateChief });
+    expect(preview).toHaveTextContent(en.botPackChecked);
     expect(preview).toHaveTextContent('gmail, google-calendar');
     expect(calls(invoke, 'bot.packImport')).toHaveLength(0);
 
-    await user.click(within(preview).getByRole('button', { name: 'أضف هذه البوتات' }));
+    await user.click(within(preview).getByRole('button', { name: en.botPackAdd }));
     expect(onDone).toHaveBeenCalledWith({
       kind: 'imported',
-      title: 'مدير المكتب',
+      title: en.botTemplateChief,
       bots: [expect.objectContaining({ name: 'Chief of staff', approvalLevel: 'ask_always' })],
     });
   });

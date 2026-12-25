@@ -47,11 +47,13 @@ describe('yes rules settings (P12-L1)', () => {
 describe('auto review setting (P12-L3)', () => {
   it('is off by default, saves, and reads anything but a stored true as off', () => {
     const dir = dataDir();
-    expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: false });
-    openAutoReviewSettings(dir).set({ enabled: true });
-    expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: true });
+    expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: false, allowLow: false });
+    openAutoReviewSettings(dir).set({ enabled: true, allowLow: false });
+    expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: true, allowLow: false });
+    expect(openAutoReviewSettings(dir).set({ enabled: true, allowLow: true })).toEqual({ enabled: true, allowLow: true });
+    expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: true, allowLow: true });
     expect(JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8')).yesRules).toBeUndefined();
     writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ autoReview: { enabled: 'yes' } }));
-    expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: false });
+    expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: false, allowLow: false });
   });
 });

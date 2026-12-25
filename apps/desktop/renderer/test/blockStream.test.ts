@@ -6,12 +6,12 @@ import { parseMarkdown } from '../src/messages/markdown';
 function longReply(sections: number): string {
   const parts: string[] = [];
   for (let i = 0; i < sections; i++) {
-    switch (i % 5) {
+    switch (i % 6) {
       case 0:
-        parts.push(`## قسم ${i}\nفقرة **${i}** فيها Visual Studio و\`pnpm\`.\nسطر ثاني ${i}.`);
+        parts.push(`## Section ${i}\nParagraph **${i}** has Visual Studio and \`pnpm\`.\nSecond line ${i}.`);
         break;
       case 1:
-        parts.push(`- بند ${i}\n- item ${i}\n1. first ${i}`);
+        parts.push(`- point ${i}\n- item ${i}\n1. first ${i}`);
         break;
       case 2:
         parts.push(`\`\`\`ts\nconst a${i} = 1;\n\n\nconst b${i} = 2;\n\`\`\``);
@@ -19,8 +19,11 @@ function longReply(sections: number): string {
       case 3:
         parts.push(`Plain English ${i}\r\nwith CRLF and [a link](https://example.com/${i}).`);
         break;
+      case 4:
+        parts.push(`> quoted ${i}\n>\n> \`\`\`\n> code ${i}\n> \`\`\`\nafter ${i}`);
+        break;
       default:
-        parts.push(`   \nنص بعد سطر فيه مسافات ${i}`);
+        parts.push(`   \nText after a line of spaces ${i}`);
     }
   }
   return parts.join('\n\n');
@@ -84,34 +87,34 @@ describe('createBlockStream', () => {
     expect(parse.mock.calls.length).toBeLessThanOrEqual(updates.length + finished);
     // The first block's text is never parsed again once later blocks have started.
     const firstBlock = text.slice(0, text.indexOf('\n\n'));
-    const late = inputs.slice(inputs.findIndex((src) => src.startsWith('- بند 1')));
+    const late = inputs.slice(inputs.findIndex((src) => src.startsWith('- point 1')));
     expect(late.some((src) => src.includes(firstBlock))).toBe(false);
   });
 
   it('keeps finished blocks as the same objects from one update to the next', () => {
     const stream = createBlockStream();
-    const first = stream.update('فقرة أولى\n\nثانية');
-    const second = stream.update('فقرة أولى\n\nثانية تكبر');
+    const first = stream.update('First paragraph\n\nSecond');
+    const second = stream.update('First paragraph\n\nSecond grows');
     expect(second[0]).toBe(first[0]);
-    expect(second[1]).toEqual({ kind: 'paragraph', lines: ['ثانية تكبر'] });
+    expect(second[1]).toEqual({ kind: 'paragraph', lines: ['Second grows'] });
   });
 
   it('gives back the same array when the text did not change', () => {
     const stream = createBlockStream();
-    const a = stream.update('سطر\n\nسطر');
-    expect(stream.update('سطر\n\nسطر')).toBe(a);
+    const a = stream.update('Line\n\nLine');
+    expect(stream.update('Line\n\nLine')).toBe(a);
   });
 
   it('starts over when the text is not a continuation', () => {
     const stream = createBlockStream();
-    stream.update('قديم\n\nقديم ثاني');
-    expect(stream.update('جديد\n\n- بند')).toEqual(parseMarkdown('جديد\n\n- بند'));
+    stream.update('Old\n\nOld two');
+    expect(stream.update('New\n\n- point')).toEqual(parseMarkdown('New\n\n- point'));
   });
 
   it('does not close a block on a blank line that has not ended yet', () => {
     const parse = vi.fn(parseMarkdown);
     const stream = createBlockStream(parse);
-    stream.update('```\nكود\n  ');
-    expect(stream.update('```\nكود\n  \n```\n\nبعد')).toEqual(parseMarkdown('```\nكود\n  \n```\n\nبعد'));
+    stream.update('```\ncode\n  ');
+    expect(stream.update('```\ncode\n  \n```\n\nAfter')).toEqual(parseMarkdown('```\ncode\n  \n```\n\nAfter'));
   });
 });

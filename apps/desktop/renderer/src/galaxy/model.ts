@@ -6,9 +6,25 @@
  * typed model as a prop. The default is empty; the plain Vite dev page passes SAMPLE_GALAXY
  * from mockBridge. When the backend lands, a bridge reader fills the same shape.
  */
-import { PLANET_COLORS, type PlanetColor } from '../sprites/art';
+import { BOT_AVATARS } from '../bridge';
+import type { MessageKey } from '../i18n';
+import { pluralKey } from '../i18n/plural';
+import type { PlanetColor } from '../planets/looks';
 
-export type BotState = 'idle' | 'thinking' | 'waiting' | 'error';
+export type BotState = 'idle' | 'thinking' | 'waiting' | 'limit' | 'paused' | 'error';
+
+/** The one word for each state, wherever a bot or its chat shows how it stands. */
+export const STATE_WORD: Readonly<Record<BotState, MessageKey>> = {
+  idle: 'botStateIdle',
+  thinking: 'botStateThinking',
+  waiting: 'botStateWaiting',
+  limit: 'botStateLimit',
+  paused: 'botStatePaused',
+  error: 'botStateError',
+};
+
+/** What a bot waits for the person to do. */
+export type Wait = 'approval' | 'question' | 'signIn' | 'plan';
 
 export interface BotView {
   id: string;
@@ -17,6 +33,10 @@ export interface BotView {
   /** Fixed per bot, so filters never repaint it (BRAND.md §3). */
   color: PlanetColor;
   state: BotState;
+  /** While it waits: for what. */
+  wait?: Wait;
+  /** Helpers at work on parts it handed them: its planet shows one moon for each. */
+  helpers?: number;
 }
 
 export interface RoomView {
@@ -67,10 +87,16 @@ export const EMPTY_GALAXY: GalaxyView = Object.freeze({
   today: Object.freeze({ tokens: 0, costUsd: 0, capUsd: null }),
 });
 
-/** Planet colour for the n-th bot, in brand order sky, oasis, rose, gold, ember. */
+/** Planet colour for the n-th bot, in the order of BOT_AVATARS. */
 export function planetColorFor(index: number): PlanetColor {
-  const n = PLANET_COLORS.length;
-  return PLANET_COLORS[((index % n) + n) % n] ?? 'sky';
+  const n = BOT_AVATARS.length;
+  return BOT_AVATARS[((index % n) + n) % n] ?? 'sky';
+}
+
+/** "2 helpers", said wherever a planet shows them as moons; null while there are none. */
+export function helperWords(bot: Pick<BotView, 'helpers'>, t: (key: MessageKey) => string): string | null {
+  const n = bot.helpers ?? 0;
+  return n === 0 ? null : fillTemplate(t(pluralKey(n, { one: 'galaxyHelpersOne', other: 'galaxyHelpersOther' })), { n: String(n) });
 }
 
 export function roomMembers(room: RoomView, bots: readonly BotView[]): BotView[] {
@@ -81,7 +107,6 @@ export function roomMembers(room: RoomView, bots: readonly BotView[]): BotView[]
   });
 }
 
-// Jersey 10 only has Latin digits, so KPI numbers are Latin in both languages (BRAND.md §4).
 const TOKENS = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
 

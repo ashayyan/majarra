@@ -60,7 +60,7 @@ describe('the brief loop (P12-G4)', () => {
     const make = vi.fn(async () => BRIEF);
     const notify = vi.fn();
     const toPhone = vi.fn();
-    const brief = startBrief({ brief: { make }, settings, notify, toPhone, focus: () => {}, locale: () => 'en', now: () => now, setInterval: () => ({}) });
+    const brief = startBrief({ brief: { make }, settings, notify, toPhone, focus: () => {}, now: () => now, setInterval: () => ({}) });
     return { brief, make, notify, toPhone, settings };
   };
 
@@ -91,14 +91,11 @@ describe('the brief loop (P12-G4)', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it('the notification has counts only, never a title, in both languages', () => {
-    const en = briefAlert(BRIEF, 'en');
-    const ar = briefAlert(BRIEF, 'ar');
-    for (const alert of [en, ar]) {
-      expect(JSON.stringify(alert)).not.toContain('Weekly sync');
-      expect(JSON.stringify(alert)).not.toContain('Report due');
-    }
-    expect(ar.body).toBe('اجتماعات اليوم: 1. بريد بموعد نهائي: 1. مهام تنتظرك: 2.');
+  it('the notification has counts only, never a title', () => {
+    expect(briefAlert(BRIEF)).toEqual({
+      title: 'Your morning brief',
+      body: 'Meetings today: 1. Mail with a deadline: 1. Jobs waiting on you: 2.',
+    });
   });
 });
 

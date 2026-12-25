@@ -3,10 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TerminalPanel, type TerminalScreen, type TerminalScreenFactory } from '../src/code/TerminalPanel';
 import { writeTerminal } from '../src/code/terminal-api';
-import { I18nProvider } from '../src/i18n';
 import type { MajarraBridge } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 /** P7-B6: the coding chat's terminal over the mock bridge, drawn on a fake screen (jsdom has no layout). */
@@ -50,7 +48,7 @@ function spyBridge(): { bridge: MajarraBridge; calls: Calls } {
   return { bridge, calls };
 }
 
-function show(bridge: MajarraBridge, locale: 'ar' | 'en' = 'ar') {
+function show(bridge: MajarraBridge) {
   const screens: FakeScreen[] = [];
   const factory: TerminalScreenFactory = () => {
     const s = new FakeScreen();
@@ -58,9 +56,7 @@ function show(bridge: MajarraBridge, locale: 'ar' | 'en' = 'ar') {
     return s;
   };
   const view = render(
-    <I18nProvider locale={locale}>
-      <TerminalPanel bridge={bridge} threadId={THREAD} onClose={() => view.unmount()} screen={factory} />
-    </I18nProvider>,
+    <TerminalPanel bridge={bridge} threadId={THREAD} onClose={() => view.unmount()} screen={factory} />,
   );
   return { screens, view };
 }
@@ -76,7 +72,6 @@ describe('TerminalPanel (P7-B6)', () => {
     await waitFor(() => expect(screens[0]?.text).toContain('dir'));
     screens[0]?.resize?.(120, 40);
     await waitFor(() => expect(calls.some((c) => c[0] === 'terminal.resize')).toBe(true));
-    expect(screen.getByTestId('terminal-screen').getAttribute('dir')).toBe('ltr');
   });
 
   it('closing the panel ends the shell', async () => {
@@ -84,20 +79,14 @@ describe('TerminalPanel (P7-B6)', () => {
     await bridge.invoke('worktree.create', { threadId: THREAD });
     const { screens } = show(bridge);
     await waitFor(() => expect(screens[0]?.text).toContain('PS sample> '));
-    await userEvent.setup().click(screen.getByRole('button', { name: ar.terminalClose }));
+    await userEvent.setup().click(screen.getByRole('button', { name: en.terminalClose }));
     await waitFor(() => expect(calls.some((c) => c[0] === 'terminal.kill')).toBe(true));
     expect(screens[0]?.disposed).toBe(true);
   });
 
-  it('a chat without a git copy says so in Arabic', async () => {
+  it('a chat without a git copy says so', async () => {
     const { bridge } = spyBridge();
     show(bridge);
-    expect(await screen.findByText(ar.terminalNoWorktree)).toBeTruthy();
-  });
-
-  it('says so in English too', async () => {
-    const { bridge } = spyBridge();
-    show(bridge, 'en');
     expect(await screen.findByText(en.terminalNoWorktree)).toBeTruthy();
   });
 

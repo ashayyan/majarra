@@ -1,0 +1,65 @@
+/* Planets (docs/STYLE.md, "Planets"). The canvas is drawn by planets/engine.ts; .planet-plain is the still picture shown until it
+   can be, and wherever it cannot. This is the one sheet that may use gradients: they are light on a sphere, never decoration. */
+.planet {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  /* A picture keeps its own colours in Windows high contrast. */
+  forced-color-adjust: none;
+}
+
+/* Out of the flow: an empty canvas is 300 by 150 until its first picture. */
+.planet > canvas {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.planet-plain {
+  inline-size: 100%;
+  block-size: 100%;
+  background: center / contain no-repeat;
+}
+
+/* The first picture fades in over the still one, which goes with it. ARRIVE_MS in Planet.tsx is the same. */
+.planet[data-arriving] > canvas {
+  animation: planet-arrive 200ms var(--ease-out);
+}
+
+.planet[data-arriving] > .planet-plain {
+  animation: planet-arrive 200ms var(--ease-out) reverse forwards;
+}
+
+@keyframes planet-arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+.planet[data-state='error'] > .planet-plain {
+  filter: grayscale(1) brightness(0.72);
+}
+
+/* The person's sun (Sun.tsx): a bright disc in its own light. */
+.sun {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  inline-size: var(--sun-size);
+  block-size: var(--sun-size);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffef8 34%, #fff0c4 58%, #ffd978 72%);
+  box-shadow: 0 0 calc(var(--sun-size) * 0.4) rgb(255 207 92 / 60%);
+  forced-color-adjust: none;
+}
+
+.sun[data-glow]::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--sun-size) * -2.3);
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, rgb(255 207 92 / 42%) 18%, rgb(255 200 84 / 13%) 48%, transparent);
+  pointer-events: none;
+}

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openBotToBotSettings } from '../src/bot-to-bot.js';
-import { SETTINGS_FILE_NAME } from '../src/locale.js';
+import { SETTINGS_FILE_NAME } from '../src/settings-file.js';
 
 const dirs: string[] = [];
 function tempDir(): string {
@@ -23,7 +23,7 @@ describe('openBotToBotSettings (P12-H5)', () => {
     expect(settings.on()).toBe(true);
   });
 
-  it('stays off across restarts once turned off, next to the language', () => {
+  it('stays off across restarts once turned off, next to the other settings', () => {
     const dir = tempDir();
     writeFileSync(join(dir, SETTINGS_FILE_NAME), JSON.stringify({ locale: 'ar' }));
     const settings = openBotToBotSettings(dir);

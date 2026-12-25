@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ApiEngineId, ApiProviderHealth, ApiProviderView, MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import { Skeleton } from '../states/Skeleton';
 import {
   API_ENGINE_NAME,
@@ -12,6 +13,7 @@ import {
   setModelApiModel,
   type ModelApiResult,
 } from '../connections/modelApi';
+import { LoadError } from '../states/Blocks';
 
 /**
  * "Model APIs" (P3-F1): run bots on a model API with the person's own key, or on a model server on
@@ -29,6 +31,7 @@ const ERROR_WORDS: Record<string, MessageKey> = {
   API_PROVIDER_CLIPBOARD_EMPTY: 'modelApiErrClipboardEmpty',
   API_PROVIDER_KEY_SHAPE: 'modelApiErrKeyShape',
   API_PROVIDER_VAULT_CLOSED: 'connErrNoVault',
+  SECRET_IN_TEXT: 'keyOutToSave',
   SECRET_STORE_UNAVAILABLE: 'connErrNoVault',
 };
 
@@ -43,8 +46,11 @@ const HEALTH_WORDS: Record<ApiProviderHealth, MessageKey> = {
 export function ModelApisSection({ bridge }: { bridge: MajarraBridge }) {
   const t = useT();
   return (
-    <details className="api-keys-advanced" data-api-keys-advanced>
-      <summary className="catalogue-title">{t('apiKeysAdvanced')}</summary>
+    <details className="setup-fold api-keys-advanced" data-api-keys-advanced>
+      <summary>
+        <LineIcon name="chevron" size={16} className="setup-fold-mark" />
+        {t('apiKeysAdvanced')}
+      </summary>
       <p className="field-hint">{t('apiKeysAdvancedHint')}</p>
       <ModelApisBody bridge={bridge} />
     </details>
@@ -54,6 +60,7 @@ export function ModelApisSection({ bridge }: { bridge: MajarraBridge }) {
 function ModelApisBody({ bridge }: { bridge: MajarraBridge }) {
   const t = useT();
   const titleId = useId();
+  const hintId = useId();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ id: ApiEngineId; key: MessageKey; problem: boolean } | null>(null);
@@ -81,21 +88,16 @@ function ModelApisBody({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('modelApiTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('modelApiLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void getModelApis(bridge).then((r) => {
-                if (alive.current) setLoad(r.ok ? { status: 'ready', providers: r.value } : { status: 'error' });
-              });
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            void getModelApis(bridge).then((r) => {
+              if (alive.current) setLoad(r.ok ? { status: 'ready', providers: r.value } : { status: 'error' });
+            });
+          }}
+        >
+          {t('modelApiLoadFailed')}
+        </LoadError>
       </section>
     );
   }
@@ -134,12 +136,16 @@ function ModelApisBody({ bridge }: { bridge: MajarraBridge }) {
           {t('modelApiTitle')}
         </h3>
         <p className="sand small">{t('modelApiIntro')}</p>
+        <p id={hintId} className="sand small">
+          {t('modelApiModelHint')}
+        </p>
       </div>
       <ul className="model-api-list">
         {load.providers.map((p) => (
           <ProviderRow
             key={`${p.id}:${p.model}`}
             provider={p}
+            hintId={hintId}
             busy={busy}
             health={health[p.id]}
             notice={notice !== null && notice.id === p.id ? notice : null}
@@ -156,6 +162,8 @@ function ModelApisBody({ bridge }: { bridge: MajarraBridge }) {
 
 function ProviderRow(props: {
   provider: ApiProviderView;
+  /** What to type as a model, said once above the list. */
+  hintId: string;
   busy: boolean;
   health: ApiProviderHealth | undefined;
   notice: { key: MessageKey; problem: boolean } | null;
@@ -166,7 +174,7 @@ function ProviderRow(props: {
 }) {
   const t = useT();
   const { provider: p, busy } = props;
-  const ids = { name: useId(), model: useId(), modelHint: useId() };
+  const ids = { name: useId(), model: useId(), problem: useId() };
   const [model, setModel] = useState(p.model);
   const typed = model.trim();
   const valid = typed === '' || isApiModelId(typed);
@@ -174,26 +182,26 @@ function ProviderRow(props: {
 
   return (
     <li className="model-api-row" aria-labelledby={ids.name} data-model-api={p.id}>
-      <div className="phone-topic-row">
-        <span id={ids.name} lang="en" className="model-api-name">
+      <div className="model-api-head">
+        <span id={ids.name} className="model-api-name">
           {name}
         </span>
         <span className="sand small" data-model-api-key={p.place === 'local' ? 'local' : p.hasKey ? 'saved' : 'missing'}>
           {t(p.place === 'local' ? 'modelApiLocal' : p.hasKey ? 'modelApiKeySavedState' : 'modelApiKeyMissing')}
         </span>
-      </div>
-      {p.place === 'cloud' && (
-        <div className="phone-topic-row">
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={props.onPaste}>
-            {t('modelApiPasteKey')}
-          </button>
-          {p.hasKey && (
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={props.onForget}>
-              {t('modelApiRemoveKey')}
+        {p.place === 'cloud' && (
+          <div className="model-api-key">
+            <button type="button" className="btn" disabled={busy} onClick={props.onPaste}>
+              {t('modelApiPasteKey')}
             </button>
-          )}
-        </div>
-      )}
+            {p.hasKey && (
+              <button type="button" className="btn" disabled={busy} onClick={props.onForget}>
+                {t('modelApiRemoveKey')}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       <form
         className="connections-field"
         noValidate
@@ -202,33 +210,33 @@ function ProviderRow(props: {
           if (valid) props.onModel(typed);
         }}
       >
-        <label className="field-label" htmlFor={ids.model}>
-          {t('modelApiModelLabel')}
-        </label>
         <div className="phone-topic-row">
+          <label className="model-api-label" htmlFor={ids.model}>
+            {t('modelApiModelLabel')}
+          </label>
           <input
             id={ids.model}
             className="connections-input"
-            dir="ltr"
-            lang="en"
             autoComplete="off"
             spellCheck={false}
             maxLength={100}
             value={model}
             aria-invalid={!valid || undefined}
-            aria-describedby={ids.modelHint}
+            aria-describedby={valid ? props.hintId : ids.problem}
             onChange={(e) => setModel(e.target.value)}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy || !valid || typed === p.model}>
+          <button type="submit" className="btn" disabled={busy || !valid || typed === p.model}>
             {t('modelApiSaveModel')}
           </button>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={props.onCheck}>
+          <button type="button" className="btn" disabled={busy} onClick={props.onCheck}>
             {t('modelApiCheck')}
           </button>
         </div>
-        <p id={ids.modelHint} className={valid ? 'field-hint' : 'connections-error'} role={valid ? undefined : 'alert'}>
-          {t(valid ? 'modelApiModelHint' : 'modelApiModelInvalid')}
-        </p>
+        {!valid && (
+          <p id={ids.problem} className="connections-error" role="alert">
+            {t('modelApiModelInvalid')}
+          </p>
+        )}
       </form>
       {props.health !== undefined && (
         <p className="sand small" role="status" data-model-api-health={props.health}>

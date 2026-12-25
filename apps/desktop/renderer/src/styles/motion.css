@@ -1,18 +1,8 @@
-/* Living motion (STYLE.md §5, owner 2026-12-17: "I like things moved, rolling, like they have a life").
-   Every rule here animates opacity or transform only, so the compositor runs it and nothing lays out
-   again. Everything sits inside `prefers-reduced-motion: no-preference` and under a root that is not
-   `data-motion='still'` (the in-app setting), so with either one every part rests at its first
-   frame. Nothing here blocks input: no animation hides or disables a control. */
-
-:root {
-  --ease-out: cubic-bezier(0.2, 0, 0, 1);
-  --ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --dur-press: 120ms;
-  --dur-hover: 180ms;
-  --dur-enter: 240ms;
-  --stagger: 30ms;
-}
+/* Living motion: what moves because a bot works, waits or arrives. How a control answers a press is
+   in ui.css; the easing and the times are in tokens.css. Every rule here animates opacity or
+   transform only, so nothing lays out again. Everything sits inside `prefers-reduced-motion:
+   no-preference` and under a root that is not `data-motion='still'` (the in-app setting), so with
+   either one every part rests at its first frame. No animation hides or disables a control. */
 
 /* The in-app "Reduce motion" setting stops everything, as the OS setting does in app.css. */
 :root[data-motion='still'] *,
@@ -23,42 +13,18 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* ---------- Hover and press: a small spring ---------- */
-  :root:not([data-motion='still']) :is(.btn, .gallery-chip, .chat-menu-item) {
-    transition:
-      transform var(--dur-hover) var(--ease-spring),
-      opacity var(--dur-hover) var(--ease-out);
-  }
-
-  :root:not([data-motion='still']) :is(.btn-primary, .btn-ghost, .btn-outline, .gallery-chip):hover:not(:disabled, [aria-disabled='true']) {
-    transform: translateY(-1px);
-  }
-
-  :root:not([data-motion='still']) :is(.btn, .gallery-chip, .chat-menu-item):active:not(:disabled, [aria-disabled='true']) {
-    transform: scale(0.96);
-    transition-duration: var(--dur-press);
-  }
-
-  /* ---------- God mode: the warning arrives calmly, its three parts one after another; the bar's
-     dot pulses slowly while it is on (the bar says it in words too) ---------- */
+  /* ---------- God mode: the warning arrives calmly; the bar's dot pulses slowly while it is on
+     (the bar says it in words too) ---------- */
   :root:not([data-motion='still']) :is(.god-screen-body, .god-bar) {
     animation: motion-rise var(--dur-enter) var(--ease-out) both;
   }
 
-  :root:not([data-motion='still']) .god-section:nth-child(2) {
-    animation: motion-rise var(--dur-enter) var(--ease-out) calc(2 * var(--stagger)) both;
-  }
-
-  :root:not([data-motion='still']) .god-section:nth-child(3) {
-    animation: motion-rise var(--dur-enter) var(--ease-out) calc(4 * var(--stagger)) both;
-  }
-
-  :root:not([data-motion='still']) .god-bar-dot {
+  :root:not([data-motion='still']) .god-bar:not([data-status]) .god-bar-state::before {
     animation: motion-wait 2.4s var(--ease-in-out) infinite;
   }
 
   /* ---------- Screens and cards rise in, a little staggered ---------- */
-  :root:not([data-motion='still']) :is(.connections, .approval-card, .offer-notice, .job, .brief-card, .engine-connect) {
+  :root:not([data-motion='still']) :is(.connections, .approval-card, .offer-notice, .job, .engine-connect) {
     animation: motion-rise var(--dur-enter) var(--ease-out) both;
   }
 
@@ -82,13 +48,8 @@
     animation-delay: calc(2 * var(--stagger));
   }
 
-  /* ---------- A card waiting for you breathes, gently ---------- */
-  :root:not([data-motion='still']) .approval-card:not([data-decision]) {
-    position: relative;
-  }
-
-  /* ---------- An update waits (P5-B3): the notice rises in, its gold edge breathes like an
-     approval's, and the download line eases toward its new value ---------- */
+  /* ---------- An update waits: the notice rises in, its edge breathes, and the download line eases
+     toward its new value ---------- */
   :root:not([data-motion='still']) .update-notice {
     animation: motion-rise var(--dur-enter) var(--ease-out) both;
   }
@@ -101,67 +62,26 @@
     transition: transform 600ms var(--ease-out);
   }
 
-  :root:not([data-motion='still']) .approval-card:not([data-decision])::after {
-    content: '';
-    position: absolute;
-    inset: -1px;
-    border: var(--border-card) solid var(--gold);
-    border-radius: inherit;
-    pointer-events: none;
-    animation: motion-wait 2.4s var(--ease-in-out) infinite;
+  /* ---------- Work under way: the ring turns; a step that is done draws its check ---------- */
+  :root:not([data-motion='still']) .work-mark-arc {
+    animation: motion-spin 1.1s linear infinite;
   }
 
-  /* ---------- Planets: breathe while idle, spin while working ---------- */
-  :root:not([data-motion='still']) .sprite-planet:not([data-still]) :is([data-part='body'], [data-part='ring']) {
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-
-  :root:not([data-motion='still']) .sprite-planet--idle:not([data-still]) [data-part='body'] {
-    animation: motion-breathe 4.8s var(--ease-in-out) infinite;
-  }
-
-  :root:not([data-motion='still']) .sprite-planet--thinking:not([data-still]) :is([data-part='body'], [data-part='ring']) {
-    animation: motion-spin 9s linear infinite;
-  }
-
-  /* The working bot's halo glows softly instead of blinking. */
-  :root:not([data-motion='still']) .sprite-planet--thinking:not([data-still]) .sprite-halo--pulse {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: motion-glow 1.8s var(--ease-in-out) infinite;
+  :root:not([data-motion='still']) .galaxy-comet {
+    transition: transform 260ms linear;
   }
 
   /* ---------- The galaxy turns: planets glide between orbit steps ---------- */
   :root:not([data-motion='still']) .galaxy[data-turning] .galaxy-at.galaxy-planet {
-    transition: transform 900ms linear;
+    transition: transform 420ms linear;
   }
 
-  /* ---------- Job progress: the planet walks its orbit, one step per checklist item ---------- */
-  :root:not([data-motion='still']) .job-orbit-arm {
-    transition: transform 700ms var(--ease-spring);
+  :root:not([data-motion='still']) .galaxy[data-turning] .galaxy-words {
+    transition: transform 420ms linear;
   }
 
-  :root:not([data-motion='still']) .job[data-status='running'] .job-orbit-planet {
-    animation: motion-breathe 2.4s var(--ease-in-out) infinite;
-  }
-
-  /* ---------- Model team: each role a planet on its own orbit, at its own pace ---------- */
-  :root:not([data-motion='still']) .team-orbit-arm {
-    animation: team-orbit-turn var(--period, 12s) linear infinite;
-  }
-
-  :root:not([data-motion='still']) .team-orbit-planet {
-    animation: motion-breathe 4.8s var(--ease-in-out) infinite;
-  }
-
-  /* It turns with the reading direction. */
-  :root:not([data-motion='still']) [dir='rtl'] .team-orbit-arm {
-    animation-direction: reverse;
-  }
-
-  :root:not([data-motion='still']) .team-orbit[data-busy] .team-orbit-arm {
-    animation-duration: calc(var(--period, 12s) / 3);
+  :root:not([data-motion='still']) .galaxy-planet-art {
+    transition: transform var(--dur-hover) var(--ease-out);
   }
 
   /* ---------- Streaming: a living caret ---------- */
@@ -170,22 +90,6 @@
     animation: motion-caret 1.1s var(--ease-in-out) infinite;
   }
 
-  /* ---------- Activity: a moving trail, never a spinner ---------- */
-  :root:not([data-motion='still']) .run-state[data-state='live'] .run-state-mark {
-    animation: none;
-  }
-
-  :root:not([data-motion='still']) .run-state[data-state='live'] .run-state-trail > span {
-    animation: motion-trail 1.4s var(--ease-in-out) infinite;
-  }
-
-  :root:not([data-motion='still']) .run-state[data-state='live'] .run-state-trail > span:nth-child(2) {
-    animation-delay: 120ms;
-  }
-
-  :root:not([data-motion='still']) .run-state[data-state='live'] .run-state-trail > span:nth-child(3) {
-    animation-delay: 240ms;
-  }
 
   /* ---------- Accounts (owner, 2026-12-17): meters fill, cards glide into their new order ---------- */
   /* Fill mode backwards: once in, the card's own transform (a glide, a lift) is free to move. */
@@ -206,92 +110,6 @@
 
   :root:not([data-motion='still']) .account-card[data-dragging] {
     transform: scale(1.02);
-  }
-
-  :root:not([data-motion='still']) .account-meter-fill {
-    animation: account-fill 700ms var(--ease-out) backwards;
-    transition: transform 450ms var(--ease-out);
-  }
-
-  /* A card at its limit: its meter breathes, so the switch to come is felt, not only read. */
-  :root:not([data-motion='still']) .account-card[data-near] .account-meter-fill {
-    animation:
-      account-fill 700ms var(--ease-out) backwards,
-      account-near 2.4s var(--ease-in-out) 700ms infinite;
-  }
-}
-
-/* The orbit sits before the job's title; the title keeps the space up to Stop. */
-.job-orbit + .job-title {
-  margin-inline-end: auto;
-}
-
-/* The trail's three dots: at rest they sit in a row, the first one brightest. */
-.run-state-trail {
-  display: inline-flex;
-  gap: 3px;
-  inline-size: 24px;
-}
-
-.run-state-trail > span {
-  inline-size: 4px;
-  block-size: 4px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.run-state-trail > span:nth-child(2) {
-  opacity: 0.6;
-}
-
-.run-state-trail > span:nth-child(3) {
-  opacity: 0.3;
-}
-
-/* The job's orbit: a ring, and a planet on an arm turned to how far the checklist is. */
-.job-orbit {
-  position: relative;
-  flex: none;
-  inline-size: 28px;
-  block-size: 28px;
-  border: var(--border-card) dashed var(--control);
-  border-radius: 50%;
-}
-
-.job-orbit-arm {
-  position: absolute;
-  inset: 0;
-  transform: rotate(var(--turn, 0turn));
-}
-
-.job-orbit-planet {
-  position: absolute;
-  inset-block-start: -4px;
-  inset-inline-start: calc(50% - 4px);
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: 50%;
-  background: var(--gold);
-}
-
-@keyframes account-fill {
-  from {
-    transform: scaleX(0);
-  }
-
-  to {
-    transform: scaleX(var(--fill));
-  }
-}
-
-@keyframes account-near {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.6;
   }
 }
 
@@ -316,34 +134,12 @@
   }
 }
 
-@keyframes motion-breathe {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.05);
-  }
-}
-
 @keyframes motion-spin {
   from {
     transform: rotate(0turn);
   }
   to {
     transform: rotate(1turn);
-  }
-}
-
-@keyframes motion-glow {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(1.06);
   }
 }
 
@@ -356,30 +152,5 @@
   50% {
     opacity: 0.35;
     transform: scaleY(0.7);
-  }
-}
-
-@keyframes motion-trail {
-  0%,
-  100% {
-    opacity: 0.25;
-    transform: translateX(0);
-  }
-  50% {
-    opacity: 1;
-    transform: translateX(calc(4px * var(--trail-dir, 1)));
-  }
-}
-
-.run-state:dir(rtl) {
-  --trail-dir: -1;
-}
-
-@keyframes team-orbit-turn {
-  from {
-    transform: rotate(var(--start));
-  }
-  to {
-    transform: rotate(calc(var(--start) + 360deg));
   }
 }

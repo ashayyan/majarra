@@ -18,10 +18,10 @@ describe('LineSplitter', () => {
   it('keeps a multi-byte character split across chunks intact', () => {
     const lines: string[] = [];
     const s = new LineSplitter((l) => lines.push(l), () => undefined);
-    const bytes = Buffer.from('مرحبا\n', 'utf8');
-    s.push(bytes.subarray(0, 3));
-    s.push(bytes.subarray(3));
-    expect(lines).toEqual(['مرحبا']);
+    const bytes = Buffer.from('café ☕\n', 'utf8');
+    s.push(bytes.subarray(0, 4));
+    s.push(bytes.subarray(4));
+    expect(lines).toEqual(['café ☕']);
   });
 
   it('drops a line longer than the cap, reports it once, and resumes at the next newline', () => {

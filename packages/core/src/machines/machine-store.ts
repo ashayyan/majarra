@@ -150,6 +150,15 @@ export class MachineStore {
     });
   }
 
+  /**
+   * A chat started for another chat (a helper's, a role's, one a task was handed to) runs where
+   * that chat runs. On this PC there is no machine to pass on, so the new chat keeps its bot's.
+   */
+  inheritMachine(parentThreadId: string, childThreadId: string): void {
+    const machine = this.machineOf(parentThreadId);
+    if (machine !== null) this.setForThread(childThreadId, machine.id);
+  }
+
   /** Where a chat's turns run: its own pick, else its bot's, else null (this PC). */
   machineOf(threadId: string): Machine | null {
     const row = this.db

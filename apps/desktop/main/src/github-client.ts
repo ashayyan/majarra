@@ -11,7 +11,7 @@ import {
   type GithubCode,
 } from '@majarra/core';
 import type { OwnSignIn } from './connections.js';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 import { ConnectionRuleError, GithubClientRuleError, SecretUnavailableError } from './ipc-router.js';
 
 /**

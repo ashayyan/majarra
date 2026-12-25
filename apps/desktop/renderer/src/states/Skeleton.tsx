@@ -1,9 +1,9 @@
-import { useReducedMotion } from '../sprites';
+import { useReducedMotion } from '../motion/reducedMotion';
 
 /**
- * Loading placeholder (UX-6, docs/UX.md §4): pixel bars in the shape of what is coming, with a
- * stepped 4-frame shimmer that walks down the bars. Never a spinner. Decorative: the caller
- * says "loading" in words in its own status line.
+ * Loading placeholder (UX-6, docs/UX.md §4): lines in the shape of what is coming, which
+ * dim and return one after another. Never a spinner. Decorative: the caller says "loading" in
+ * words in its own status line.
  */
 const SHAPES = {
   // A short prompt, a longer reply, another prompt.

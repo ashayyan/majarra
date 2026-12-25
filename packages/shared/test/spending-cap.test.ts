@@ -67,6 +67,7 @@ describe('spending caps (P2-B7)', () => {
       memberIds: [A],
       leadBotId: A,
       capDaily: 3,
+      pick: 'lead',
       createdAt: 'x',
       updatedAt: 'x',
     };

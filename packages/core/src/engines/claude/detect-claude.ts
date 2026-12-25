@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import type { EngineDetectResult } from '@majarra/shared';
+import { engineEnv } from '../engine-env.js';
 import { resolveClaudeCommand, systemResolveDeps, type ClaudeCommand } from './resolve-claude.js';
 
 const DETECT_TIMEOUT_MS = 10_000;
@@ -62,5 +63,6 @@ export async function detectInstalledClaude(options: DetectInstalledOptions = {}
   const env = options.env ?? process.env;
   const cmd = resolveClaudeCommand(systemResolveDeps(env, options.homedir));
   if (cmd === null) return { state: 'not_installed' };
-  return detectClaudeCli(cmd, env as NodeJS.ProcessEnv);
+  // Asked the way a turn runs, so a sign-in the engine would not have does not count.
+  return detectClaudeCli(cmd, engineEnv('claude', env));
 }

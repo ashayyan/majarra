@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { SkillsSection } from '../src/skills/SkillsSection';
 import { RecordingBar } from '../src/skills/RecordingBar';
 import { recordedDraft, setRecordedDraft } from '../src/skills/recorded-draft';
@@ -25,12 +24,10 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
     const onRecord = vi.fn<() => void>();
     const user = userEvent.setup();
     render(
-      <I18nProvider locale="en">
-        <SkillsSection bridge={bridge} botId="bot-1" onRecord={onRecord} onTry={vi.fn<(d: string) => void>()} />
-      </I18nProvider>,
+      <SkillsSection bridge={bridge} botId="bot-1" onRecord={onRecord} onTry={vi.fn<(d: string) => void>()} />,
     );
     await screen.findByText(/No skills yet/);
-    await user.click(screen.getByRole('button', { name: 'Record steps' }));
+    await user.click(screen.getByRole('button', { name: /^Record steps/ }));
     expect(calls(invoke, 'recording.start')).toHaveLength(1);
     expect(onRecord).toHaveBeenCalledTimes(1);
     expect(recordedDraft()).toEqual({ phase: 'recording', botId: 'bot-1' });
@@ -39,12 +36,10 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
   it('has no Record button without a way to try the draft', async () => {
     const { bridge } = makeBridge();
     render(
-      <I18nProvider locale="en">
-        <SkillsSection bridge={bridge} botId={null} onRecord={vi.fn<() => void>()} />
-      </I18nProvider>,
+      <SkillsSection bridge={bridge} botId={null} onRecord={vi.fn<() => void>()} />,
     );
     await screen.findByText(/No skills yet/);
-    expect(screen.queryByRole('button', { name: 'Record steps' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Record steps/ })).not.toBeInTheDocument();
   });
 
   it('stops, drafts, keeps Save shut until the person tries it, then saves it', async () => {
@@ -54,9 +49,7 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
     const onDraft = vi.fn<() => void>();
     const user = userEvent.setup();
     const bar = render(
-      <I18nProvider locale="en">
-        <RecordingBar bridge={bridge} onDraft={onDraft} />
-      </I18nProvider>,
+      <RecordingBar bridge={bridge} onDraft={onDraft} />,
     );
     expect(screen.getByRole('status')).toHaveTextContent(/never kept/);
     await user.click(screen.getByRole('button', { name: 'Stop and draft' }));
@@ -66,9 +59,7 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
 
     const onTry = vi.fn<(draft: string) => void>();
     render(
-      <I18nProvider locale="en">
-        <SkillsSection bridge={bridge} botId="bot-1" onRecord={vi.fn<() => void>()} onTry={onTry} />
-      </I18nProvider>,
+      <SkillsSection bridge={bridge} botId="bot-1" onRecord={vi.fn<() => void>()} onTry={onTry} />,
     );
     expect(screen.getByLabelText(/^Name/)).toHaveValue('reorder-coffee-beans');
     expect(screen.getByText('Steps that ask you to type a password, card number or code yourself: 1.')).toBeInTheDocument();
@@ -87,7 +78,7 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
     expect(screen.queryByRole('button', { name: 'Save as a routine' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Save skill' }));
-    expect(await screen.findByText('Saved the skill reorder-coffee-beans.')).toBeInTheDocument();
+    expect(await screen.findByText('Saved the skill Reorder coffee beans.')).toBeInTheDocument();
     expect(calls(invoke, 'skills.save')).toHaveLength(1);
     expect(recordedDraft()).toBeNull();
   });
@@ -98,9 +89,7 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
     const onRoutine = vi.fn<(start: { name: string; prompt: string; botId: string | null }) => void>();
     const user = userEvent.setup();
     render(
-      <I18nProvider locale="en">
-        <SkillsSection bridge={bridge} botId="bot-1" onRecord={vi.fn<() => void>()} onTry={vi.fn<(d: string) => void>()} onRoutine={onRoutine} />
-      </I18nProvider>,
+      <SkillsSection bridge={bridge} botId="bot-1" onRecord={vi.fn<() => void>()} onTry={vi.fn<(d: string) => void>()} onRoutine={onRoutine} />,
     );
     expect(screen.queryByRole('button', { name: 'Save as a routine' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try it in a chat' }));
@@ -121,9 +110,7 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
     const onDraft = vi.fn<() => void>();
     const user = userEvent.setup();
     render(
-      <I18nProvider locale="en">
-        <RecordingBar bridge={bridge} onDraft={onDraft} />
-      </I18nProvider>,
+      <RecordingBar bridge={bridge} onDraft={onDraft} />,
     );
     await user.click(screen.getByRole('button', { name: 'Stop and draft' }));
     expect(screen.getByRole('status')).toHaveTextContent('Nothing was recorded.');
@@ -138,16 +125,12 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
     setRecordedDraft({ phase: 'draft', botId: 'bot-2', name: 'x-steps', description: 'X', body: '1. Open it.', secret: 0, tried: false });
     const user = userEvent.setup();
     const first = render(
-      <I18nProvider locale="en">
-        <SkillsSection bridge={bridge} botId="bot-1" onRecord={vi.fn<() => void>()} onTry={vi.fn<(d: string) => void>()} />
-      </I18nProvider>,
+      <SkillsSection bridge={bridge} botId="bot-1" onRecord={vi.fn<() => void>()} onTry={vi.fn<(d: string) => void>()} />,
     );
     await screen.findByText(/No skills yet/);
     first.unmount();
     render(
-      <I18nProvider locale="en">
-        <SkillsSection bridge={bridge} botId="bot-2" onRecord={vi.fn<() => void>()} onTry={vi.fn<(d: string) => void>()} />
-      </I18nProvider>,
+      <SkillsSection bridge={bridge} botId="bot-2" onRecord={vi.fn<() => void>()} onTry={vi.fn<(d: string) => void>()} />,
     );
     expect(screen.getByLabelText(/^Name/)).toHaveValue('x-steps');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));

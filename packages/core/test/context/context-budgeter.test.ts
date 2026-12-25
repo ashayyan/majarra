@@ -56,6 +56,17 @@ const historyOf = (threadId: string): HistoryTurn[] =>
 const MODEL_OUTPUT = 'SUMMARY:\nThe user is debugging a crash in the orchestrator.\nDECISIONS:\n- Keep SQLite\n- Ship on Friday';
 
 describe('ContextBudgeter summaries (P2-B4)', () => {
+  it('asked by the person, sums a short chat up to its last exchange, and has nothing to do for one that is all new', () => {
+    const budgeter = new ContextBudgeter({ db });
+    const { threadId, ids } = seed(6, 100, false);
+    expect(budgeter.prepareSummary(threadId)).toBeNull();
+    const plan = budgeter.prepareSummary(threadId, undefined, { force: true });
+    expect(plan?.fold.map((m) => m.id)).toEqual(ids.slice(0, 4));
+    if (plan) expect(budgeter.applySummary(plan, MODEL_OUTPUT)).toBe(true);
+    expect(budgeter.prepareSummary(threadId, undefined, { force: true })).toBeNull();
+    expect(budgeter.prepareSummary(seed(1, 100, false).threadId, undefined, { force: true })).toBeNull();
+  });
+
   it('plans nothing while the unsummarized history is under the trigger', () => {
     const budgeter = new ContextBudgeter({ db, capTokens: 16_000 });
     const { threadId } = seed(10, 200);
@@ -254,5 +265,43 @@ describe('ContextBudgeter recovery block (P2-B4)', () => {
     ];
     const prompt = budgeter.recoveryPrompt({ threadId, currentMessageId: 'x', history })('c');
     expect(prompt).toBe(buildRecoveryPrompt(history, 'c'));
+  });
+});
+
+describe('seedFor (a side question)', () => {
+  const add = (threadId: string, id: string, role: 'user' | 'assistant', text: string): void => {
+    db.prepare('INSERT INTO message (id, thread_id, role, text, created_at) VALUES (?, ?, ?, ?, ?)').run(id, threadId, role, text, new Date().toISOString());
+  };
+
+  it('is the summary, then every message it does not cover, the reply being written too', () => {
+    const budgeter = new ContextBudgeter({ db });
+    const threadId = threads.create({ title: 't' }).id;
+    expect(budgeter.seedFor(threadId)).toBe('');
+    for (let i = 0; i < 6; i += 1) add(threadId, `s${i}`, i % 2 === 0 ? 'user' : 'assistant', `words ${i}`);
+    const plan = budgeter.prepareSummary(threadId, undefined, { force: true });
+    if (!plan) throw new Error('No plan');
+    budgeter.applySummary(plan, 'SUMMARY:\nThe start.');
+    add(threadId, 'live', 'assistant', 'half a rep');
+    const lines = budgeter.seedFor(threadId).split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(lines[0]).toMatchObject({ summary: 'The start.' });
+    expect(lines.slice(1)).toEqual([
+      { role: 'user', text: 'words 4' },
+      { role: 'assistant', text: 'words 5' },
+      { role: 'assistant', text: 'half a rep' },
+    ]);
+  });
+
+  it('stays under the cap, newest first, and cuts a message that is too long alone', () => {
+    const budgeter = new ContextBudgeter({ db, capTokens: 400 });
+    const threadId = threads.create({ title: 't' }).id;
+    for (let i = 0; i < 40; i += 1) add(threadId, `c${i}`, 'user', `message number ${i} with some more words`);
+    const seed = budgeter.seedFor(threadId);
+    expect(estimateTokens(seed)).toBeLessThanOrEqual(400);
+    expect(seed).toContain('number 39');
+    expect(seed).not.toContain('number 0 ');
+    add(threadId, 'long', 'assistant', `${'long '.repeat(5_000)}tail`);
+    const cut = budgeter.seedFor(threadId);
+    expect(estimateTokens(cut)).toBeLessThanOrEqual(400);
+    expect(cut).toContain('long long');
   });
 });

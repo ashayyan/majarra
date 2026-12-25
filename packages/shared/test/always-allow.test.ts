@@ -30,6 +30,13 @@ describe('Always allow schemas (P12-L2)', () => {
     expect(parseIpcRequest('settings.addAskRule', { botId: '*', scope: rule.scope, effect: 'allow' }).ok).toBe(false);
   });
 
+  it('a Never rule may name any tool and any bot', () => {
+    const scope = { kind: 'command', tool: '*', value: 'git push' };
+    expect(allowRuleSchema.safeParse({ id: '00000000-0000-4000-8000-000000000001', botId: '*', scope, effect: 'never', createdAt: '2026-12-24T00:00:00.000Z' }).success).toBe(true);
+    expect(parseIpcRequest('settings.addNeverRule', { botId: null, scope }).ok).toBe(true);
+    expect(parseIpcRequest('settings.addNeverRule', { botId: null, scope, effect: 'never' }).ok).toBe(false);
+  });
+
   it('the channels exist and take only their fields; approval.decide takes always only as true', () => {
     for (const c of ['approval.alwaysOffer', 'settings.listAllowRules', 'settings.removeAllowRule']) expect(IPC_CHANNEL_NAMES).toContain(c);
     expect(parseIpcRequest('approval.alwaysOffer', { approvalId: 'ap-1' }).ok).toBe(true);

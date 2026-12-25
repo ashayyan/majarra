@@ -1,0 +1,369 @@
+/* What models can do: web research and its sources, pictures made for a reply, and the parts of Settings
+   that turn them on. Reading aloud has its own few rules in voice/readAloud.css. */
+
+/* ---------- Settings ---------- */
+
+/* Two choices beside each other, one under the other where there is no room. */
+.model-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--s-3);
+  max-inline-size: 560px;
+}
+
+.model-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.model-one {
+  max-inline-size: 340px;
+}
+
+.model-row > .connections-error {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.model-steps {
+  color: var(--ink-2);
+}
+
+.model-steps li + li {
+  margin-block-start: var(--s-2);
+}
+
+.model-link {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-underline-offset: 3px;
+}
+
+.model-link > svg {
+  margin-inline-start: var(--s-1);
+  vertical-align: -2px;
+}
+
+.model-link:hover {
+  text-decoration-color: currentcolor;
+}
+
+.model-aside {
+  display: block;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.model-ask {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.model-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+
+/* What a sheet says, one part under the other. */
+.model-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  color: var(--ink-2);
+}
+
+.model-dialog p {
+  margin: 0;
+}
+
+/* ---------- The composer ---------- */
+
+.research-chip {
+  position: relative;
+  padding-block: 0;
+  padding-inline-end: 0;
+  color: var(--ink);
+  background: var(--hover);
+  cursor: default;
+}
+
+.research-chip-off {
+  inline-size: 32px;
+  min-inline-size: 32px;
+  block-size: 32px;
+  min-block-size: 32px;
+}
+
+/* A short row: the globe and its cross stay, the word is for a screen reader. The model's name gives way
+   before Send drops to a row of its own. */
+@container composer (max-width: 520px) {
+  .chat-actions:has(> .research-chip):not(:has(> .chat-hint)) {
+    flex-wrap: nowrap;
+  }
+
+  .chat-actions > .research-chip,
+  .chat-actions:has(> .research-chip) > .pick:has(> .pick-button > .line-icon) {
+    flex: none;
+  }
+
+  .research-chip {
+    gap: 0;
+  }
+
+  .research-chip-words {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ---------- A number in a reply ---------- */
+
+.source-mark {
+  white-space: nowrap;
+}
+
+/* The colours of the reply's own links would shout here: a number is only a way to its page. */
+.source-mark > a {
+  display: inline-block;
+  min-inline-size: 18px;
+  padding-inline: 5px;
+  margin-inline: 1px;
+  color: var(--ink-2);
+  font: 600 var(--t-small)/18px var(--font);
+  text-align: center;
+  text-decoration: none;
+  vertical-align: 1px;
+  background: var(--hover);
+  border-radius: var(--r-small);
+}
+
+.source-mark > a:hover {
+  color: var(--ink-press);
+  background: var(--press);
+}
+
+.source-mark > a:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.source-none {
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.source-tip {
+  position: fixed;
+  z-index: 30;
+  position-area: block-start span-inline-end;
+  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  inline-size: max-content;
+  max-inline-size: min(320px, 100vw - 24px);
+  margin: 0;
+  margin-block: 6px;
+  padding: var(--s-2) var(--s-3);
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: var(--pop);
+  border: 0;
+  border-radius: var(--r-row);
+  box-shadow: var(--shadow-pop);
+}
+
+.source-tip-title {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---------- The pages under a reply ---------- */
+
+.sources {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  margin-block-start: var(--s-4);
+}
+
+.sources-title {
+  margin: 0;
+  color: var(--mute);
+  font: 600 var(--t-small)/18px var(--font);
+}
+
+.sources-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 2px var(--s-5);
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--s-2);
+  padding-block: 6px;
+}
+
+.source-n {
+  block-size: 20px;
+  color: var(--ink-2);
+  font: 600 var(--t-small)/20px var(--font);
+  text-align: center;
+  background: var(--hover);
+  border-radius: var(--r-small);
+}
+
+.source-words {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.source-title {
+  color: var(--ink);
+  font: 500 var(--t-ui)/20px var(--font);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.source-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+a.source-title:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+  border-radius: var(--r-small);
+}
+
+.source-from {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-3);
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.source-note {
+  margin: 0;
+  margin-block-start: var(--s-3);
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  overflow-wrap: anywhere;
+}
+
+/* Its words stand under the titles. */
+.sources > .btn {
+  margin-inline-start: 21px;
+}
+
+/* ---------- Pictures a reply made ---------- */
+
+.pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-block-start: var(--s-3);
+}
+
+.picture {
+  flex: 0 1 auto;
+  max-inline-size: 100%;
+  margin: 0;
+}
+
+.picture img {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 420px;
+  border-radius: var(--r-card);
+}
+
+.picture:not(:only-child) img {
+  max-block-size: 240px;
+}
+
+/* Its place while the picture is on its way, so what is under it moves once at most. */
+.picture[data-loading] {
+  inline-size: 320px;
+  min-block-size: 240px;
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.picture[data-loading] figcaption {
+  padding: var(--s-3);
+}
+
+.picture-open {
+  display: block;
+  max-inline-size: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--r-card);
+  cursor: zoom-in;
+}
+
+.picture-open:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.picture figcaption {
+  margin-block-start: 6px;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Installing a tool ---------- */
+
+.install-line {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.install-line > code {
+  padding: var(--s-3);
+  color: var(--ink);
+  font: 400 var(--t-ui)/1.6 var(--mono);
+  overflow-wrap: anywhere;
+  background: var(--side);
+  border-radius: var(--r-row);
+  user-select: all;
+}
+
+.install-page {
+  overflow-wrap: anywhere;
+}
+
+.install-there {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--ink);
+}

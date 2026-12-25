@@ -7,7 +7,7 @@
  */
 import type { PendingApproval } from '../bridge';
 import { tokensPerSecond } from './speed';
-import { endActivity, resumedActivity, startActivity, stepActivity, type RunActivity } from './activity';
+import { endActivity, resumedActivity, startActivity, stepActivity, type ActivityStep, type RunActivity } from './activity';
 import type { WaitingMessage } from './queue';
 
 export type EngineErrorCode =
@@ -16,6 +16,8 @@ export type EngineErrorCode =
   | 'NETWORK'
   | 'ENGINE_CRASHED'
   | 'INVALID_OUTPUT'
+  | 'TEAM_LIMIT'
+  | 'TEAM_REFUSED'
   | 'UNKNOWN';
 
 /** A room's (or routine's) spending cap and today's spend, as main sends it (P2-B7). */
@@ -59,6 +61,11 @@ function budgetNote(
   return 'botId' in figures && figures.botId !== undefined ? { when, capUsd, spentUsd, botId: figures.botId } : { when, capUsd, spentUsd };
 }
 
+/** The Never rule that stopped a step; null when main did not keep which. */
+export interface NeverStop {
+  readonly ruleId: string | null;
+}
+
 interface Envelope {
   runId: string;
   seq: number;
@@ -70,6 +77,8 @@ export type RunEvent = Envelope &
   (
     | { type: 'text_delta'; text: string }
     | { type: 'tool_call'; toolCallId: string; name: string; input: unknown }
+    /** A step refused with no card. */
+    | { type: 'tool_refused'; toolCallId: string; never?: NeverStop }
     | {
         type: 'approval_request';
         approvalId: string;
@@ -105,8 +114,9 @@ export type RunEvent = Envelope &
 /**
  * One tool call of a run (UX-3 tool rows). running: the latest step and the run is still on it.
  * done: a later event arrived, or the run completed. stopped: the run was cancelled or failed on it.
+ * notStarted: asked for together with a step before it that waits for the person.
  */
-export type ToolState = 'running' | 'done' | 'stopped';
+export type ToolState = 'running' | 'done' | 'stopped' | 'notStarted';
 
 export interface ToolEntry {
   /** The engine's tool call id; for a stored tool row, its tool run id. */
@@ -119,8 +129,16 @@ export interface ToolEntry {
   storedId?: string;
   /** Stored rows: the short target main read from the input. */
   target?: string | null;
-  /** Stored rows: the person said no to this step. */
+  /** It was refused: by the person, or with no card. */
   denied?: boolean;
+  /** Set when a Never rule refused it. */
+  never?: NeverStop;
+  /** Refused because nobody answered, not by a no. */
+  unanswered?: boolean;
+  /** Stored rows: the run that is on it now, and the id its events and its question name it by. */
+  live?: { runId: string; toolCallId: string };
+  /** Stored rows of a run at work: this one was allowed already. */
+  allowed?: true;
 }
 
 /**
@@ -154,6 +172,13 @@ export interface ReplyMeta {
   tokensPerSecond?: number;
 }
 
+/** Why a reply came from another model or bot than the chat's own (shared team-live.ts, ReplyWhy). */
+export const REPLY_WHY_CODES = ['backup', 'plan_full', 'short_message', 'room_match', 'team'] as const;
+export interface ReplyWhy {
+  code: (typeof REPLY_WHY_CODES)[number];
+  detail: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -165,6 +190,13 @@ export interface ChatMessage {
   botId?: string;
   /** P7-B1: the person's note handed to a run while it worked (read at its next step). */
   steering?: true;
+  /** A task another bot gave this one, kept as the person's message. */
+  fromBot?: true;
+  why?: ReplyWhy;
+  /** A goal's turn, written by main around the person's words: not theirs to edit. Set only for the log. */
+  byMain?: true;
+  /** When main stored it. A message sent or streamed in this view has none yet. */
+  at?: string;
 }
 
 /**
@@ -204,6 +236,8 @@ export interface RunState {
   /** Events that arrived ahead of their turn, keyed by seq. */
   pending: ReadonlyMap<number, RunEvent>;
   tools: readonly ToolEntry[];
+  /** The steps it named since its last words, in the order it named them: what it asked for at once. */
+  named?: readonly string[];
   /** Sum of the run's usage events; null until one arrives. */
   usage: { tokens: number; costUsd: number | null; costEstimated?: true } | null;
   /** P11-F4: output tokens summed from the run's usage events. */
@@ -231,6 +265,14 @@ export interface RunState {
    * when it ends they go into the thread after the reply.
    */
   notes: readonly ChatMessage[];
+  /** Started elsewhere (a routine, the ask bar, the phone) or before this view opened; its prompt is read from main. */
+  adopted?: true;
+  /** An adopted run whose prompt main has handed over. */
+  prompted?: true;
+  /** What it did before was never seen here: the chat is read again when it ends. */
+  partial?: true;
+  /** Followed in the middle of its words: the first ones here say that they go on from others. */
+  midText?: true;
 }
 
 export type Notice = 'writing' | 'done' | 'cancelled' | 'budget' | 'cap' | null;
@@ -267,6 +309,10 @@ export interface ChatState {
    * main sends the first; this view starts waiting for its run at once so it streams in here.
    */
   waiting: readonly WaitingMessage[];
+  /** Counts the runs that ended without their reply on screen: the view reads the chat again for each. */
+  missed: number;
+  /** The last run that ended without ever being followed here. */
+  missedRunId: string | null;
 }
 
 /**
@@ -333,6 +379,15 @@ export type ChatAction =
     }
   /** The next room member's run never started (main skipped it): stop waiting for it. */
   | { type: 'handoffLapsed' }
+  /**
+   * The app knows of a run in this chat that this view never saw begin (it was opened, or came back
+   * to, part way through): follow it now, not from its next event. `at`: when it began, on performance.now().
+   */
+  | { type: 'follow'; runId: string; botId: string | null; doing: 'thinking' | 'writing' | 'tool'; tool?: Pick<ToolEntry, 'toolCallId' | 'name' | 'input'>; at: number }
+  /** A run followed that way is over for the app, and nothing here said so. */
+  | { type: 'lost'; runId: string }
+  /** A run this view did not start is on: the chat as main has it, for the prompt that started it. */
+  | { type: 'adopted'; runId: string; messages: readonly ChatMessage[] }
   | { type: 'event'; event: RunEvent; at?: number }
   /**
    * Events gathered over one animation frame, applied in arrival order (P1.5-F1). `at` is
@@ -340,7 +395,8 @@ export type ChatAction =
    */
   | { type: 'events'; events: readonly RunEvent[]; at?: number }
   | { type: 'deciding'; approvalId: string }
-  | { type: 'decided'; approvalId: string; outcome: 'approved' | 'denied' }
+  /** The person's answer, given here or elsewhere (the phone, the ask bar); or the time for one was over. */
+  | { type: 'decided'; approvalId: string; outcome: 'approved' | 'denied' | 'expired' }
   | { type: 'decideFailed'; approvalId: string; code: string }
   /** P7-B1: main's list of waiting messages (thread.queue.*). */
   | { type: 'waiting'; waiting: readonly WaitingMessage[] }
@@ -369,6 +425,8 @@ export function initialChat(threadId: string | null): ChatState {
     queue: [],
     chain: false,
     waiting: [],
+    missed: 0,
+    missedRunId: null,
   };
 }
 
@@ -439,7 +497,7 @@ function finish(
 ): ChatState {
   const id = run.runId ?? end.runId;
   const completed = end.type === 'result' && end.status === 'completed';
-  const tools = run.tools.map((t) => (t.state === 'running' ? { ...t, state: completed ? 'done' : 'stopped' } : t)) as ToolEntry[];
+  const tools = run.tools.map((t) => (isOpen(t) ? { ...t, state: completed ? 'done' : 'stopped' } : t)) as ToolEntry[];
   const meta = measured(run, end, at);
   const reply: ChatMessage = {
     id,
@@ -452,6 +510,9 @@ function finish(
   const kept = run.text !== '' || tools.length > 0;
   // P7-B1: the notes it read during the reply follow it.
   const messages = [...state.messages, ...(kept ? [reply] : []), ...run.notes];
+  // The chat is still being read, and what comes may be from before this reply: read it once more.
+  // So is a run whose beginning, or whose prompt, only main has.
+  if (state.load === 'loading' || run.partial || (run.adopted && !run.prompted)) state = { ...state, missed: state.missed + 1 };
   const settled = passGates(approvals, end.runId);
   const textRunId = run.text ? id : state.textRunId;
   const ended = endActivity(activity, end, at);
@@ -492,16 +553,16 @@ function finish(
 }
 
 /**
- * P7-B1: the run ended. Main sends the oldest waiting message only after a run that ended done;
+ * P7-B1: the run ended. Main sends the oldest waiting message that is not held only after a run that ended done;
  * one main already started goes on screen whatever this run's end. Its user message shows now and
  * the view waits for its run, so the first event is adopted as before.
  */
 function nextWaiting(state: ChatState, at: number | undefined): ChatState {
-  const [first, ...rest] = state.waiting;
+  const first = state.waiting.find((w) => w.held !== true);
   if (state.run !== null || first === undefined) return state;
   const sent = first.id.startsWith(SENT_ID);
   if (!sent && state.notice !== 'done') return state;
-  return { ...startWaiting(state, sent ? first.id : `${QUEUED_ID}${first.id}`, first.text, at), waiting: rest };
+  return { ...startWaiting(state, sent ? first.id : `${QUEUED_ID}${first.id}`, first.text, at), waiting: state.waiting.filter((w) => w !== first) };
 }
 
 /** A waiting message going out: on screen as the person's, with a run waiting for main's events. */
@@ -518,14 +579,71 @@ function startWaiting(state: ChatState, localId: string, text: string, at: numbe
   };
 }
 
-/** Every tool call before the latest event is past; a gate for the running tool keeps it running. */
-function stepTools(tools: readonly ToolEntry[], e: RunEvent): readonly ToolEntry[] {
-  const keep = e.type === 'approval_request' ? e.toolCallId : null;
-  const past = tools.some((t) => t.state === 'running' && t.toolCallId !== keep)
-    ? tools.map((t) => (t.state === 'running' && t.toolCallId !== keep ? { ...t, state: 'done' as const } : t))
-    : tools;
+/** Not over yet: at work, or not begun. */
+const isOpen = (t: ToolEntry): boolean => t.state === 'running' || t.state === 'notStarted';
+
+/** What the run named at once, after this event. */
+function namedAfter(named: readonly string[], e: RunEvent): readonly string[] {
+  if (e.type === 'tool_call') return [...named.filter((id) => id !== e.toolCallId), e.toolCallId];
+  return e.type === 'text_delta' ? [] : named;
+}
+
+/** The steps named together with the one this event asks about, after it: none of them has begun, but for one with a question of its own. */
+function notBegun(named: readonly string[], e: RunEvent, approvals: readonly ApprovalEntry[]): ReadonlySet<string> {
+  if (e.type !== 'approval_request' || !named.includes(e.toolCallId)) return new Set();
+  return new Set(named.slice(named.indexOf(e.toolCallId) + 1).filter((id) => !approvals.some((a) => a.runId === e.runId && a.toolCallId === id)));
+}
+
+/** How a step stands once the run asks about a step: this one, one after it that has not begun, or one that is past. */
+const stateAtAsk = (t: ToolEntry, is: 'asked' | 'later' | 'past'): ToolState => (t.state === 'stopped' ? t.state : is === 'asked' ? 'running' : is === 'later' ? 'notStarted' : 'done');
+
+/** Every tool call before the latest event is past, but the one a question is about and the ones named after it. */
+function stepTools(tools: readonly ToolEntry[], e: RunEvent, later: ReadonlySet<string>): readonly ToolEntry[] {
+  if (e.type === 'tool_refused') {
+    return tools.map((t) => (t.toolCallId === e.toolCallId ? { ...t, state: 'stopped' as const, denied: true, ...(e.never && { never: e.never }) } : t));
+  }
+  if (e.type === 'approval_request') {
+    return changed(tools, (t) => stateAtAsk(t, t.toolCallId === e.toolCallId ? 'asked' : later.has(t.toolCallId) ? 'later' : 'past'));
+  }
+  // What a call used says nothing about the ones that wait for their turn.
+  const past = changed(tools, (t) => (t.state === 'running' || (t.state === 'notStarted' && e.type !== 'usage') ? 'done' : t.state));
   if (e.type !== 'tool_call' || past.some((t) => t.toolCallId === e.toolCallId)) return past;
   return [...past, { toolCallId: e.toolCallId, name: e.name, input: e.input, state: 'running' }];
+}
+
+/** The rows with their new states; the same list when none changed. */
+function changed(tools: readonly ToolEntry[], stateOf: (t: ToolEntry, at: number) => ToolState): readonly ToolEntry[] {
+  const next = tools.map((t, i) => (stateOf(t, i) === t.state ? t : { ...t, state: stateOf(t, i) }));
+  return next.every((t, i) => t === tools[i]) ? tools : next;
+}
+
+/** Whether a stored row is this step of the run at work. */
+export const isStep = (t: ToolEntry, runId: string, toolCallId: string): boolean => t.live?.runId === runId && t.live.toolCallId === toolCallId;
+
+/** The words main stored of a run at work, with their steps, go on with the run as the ones that stream do. */
+function stepStored(messages: readonly ChatMessage[], e: RunEvent): readonly ChatMessage[] {
+  const at = messages.findLastIndex((m) => m.role === 'assistant');
+  const reply = messages[at];
+  if (!reply?.tools?.some((t) => t.live?.runId === e.runId)) return messages;
+  if (e.type === 'approval_request') return askedStored(messages, e);
+  const over = e.type === 'error' || (e.type === 'result' && e.status !== 'completed');
+  const tools = reply.tools.map((t): ToolEntry => {
+    if (t.live?.runId !== e.runId) return t;
+    if (e.type === 'tool_refused') return t.live.toolCallId === e.toolCallId ? { ...t, state: 'stopped', denied: true, ...(e.never && { never: e.never }) } : t;
+    if (!isOpen(t) || (e.type === 'usage' && t.state === 'notStarted')) return t;
+    return { ...t, state: over ? 'stopped' : 'done' };
+  });
+  return tools.every((t, i) => t === reply.tools?.[i]) ? messages : messages.map((m, i) => (i === at ? { ...reply, tools } : m));
+}
+
+/** Main's rows of a run that asks about one of its steps: the ones after it have not begun, but for one that was allowed. */
+function askedStored(messages: readonly ChatMessage[], asked: { readonly runId: string; readonly toolCallId: string }): readonly ChatMessage[] {
+  return messages.map((m) => {
+    const at = m.tools?.findIndex((t) => isStep(t, asked.runId, asked.toolCallId)) ?? -1;
+    if (!m.tools || at < 0) return m;
+    const tools = changed(m.tools, (t, i) => (t.live?.runId !== asked.runId ? t.state : stateAtAsk(t, i === at ? 'asked' : i > at && !t.allowed ? 'later' : 'past')));
+    return tools === m.tools ? m : { ...m, tools };
+  });
 }
 
 function addUsage(usage: RunState['usage'], e: RunEvent): RunState['usage'] {
@@ -548,10 +666,49 @@ function adoptMember(state: ChatState, run: RunState, event: RunEvent): ChatStat
   return { ...state, run: { ...run, botId: event.botId }, queue, activity };
 }
 
+/** The run ended in this view already. */
+const wasHere = (state: ChatState, runId: string) =>
+  state.run === null && (state.activity?.runId === runId || state.missedRunId === runId || state.messages.some((m) => m.id === runId));
+
+/** The run, joined part way through: whatever its next event is numbered, it goes on from there. */
+function joined(state: ChatState, runId: string, botId: string | null, activity: RunActivity): ChatState {
+  const promptId = state.messages.findLast((m) => m.role === 'user')?.id ?? null;
+  const run: RunState = { ...freshRun(promptId, botId, activity.startedAt, null), runId, resumed: true, adopted: true, partial: true };
+  return { ...state, run, notice: 'writing', activity: { ...activity, runId }, runError: null, runErrorKept: false, budget: null };
+}
+
+/**
+ * An event while this view follows no run. The run is followed from there, its beginning or not; a
+ * question brings its card back; and a run that ends unseen left its reply in main.
+ */
+function unexpected(state: ChatState, event: RunEvent, at: number | undefined): ChatState {
+  if (state.threadId === null || wasHere(state, event.runId)) return state;
+  if (event.type === 'approval_request' && event.seq > 0) {
+    const asked = restore(state, [event]);
+    return asked.run ? { ...asked, run: { ...asked.run, adopted: true } } : asked;
+  }
+  if (event.seq === 0) {
+    const promptId = state.messages.findLast((m) => m.role === 'user')?.id ?? null;
+    const run: RunState = { ...freshRun(promptId, event.botId ?? null, at ?? null, null), adopted: true };
+    const activity = startActivity(event.runId, at, turnOf(event.botId ?? null, []));
+    return applyEvent({ ...state, run, notice: 'writing', activity, runError: null, runErrorKept: false, budget: null }, event, at);
+  }
+  if (event.type === 'result' || event.type === 'error') return { ...state, missed: state.missed + 1, missedRunId: event.runId };
+  const at0 = startActivity(event.runId, at, turnOf(event.botId ?? null, []));
+  const next = joined(state, event.runId, event.botId ?? null, at0);
+  return applyEvent(event.type === 'text_delta' ? { ...next, run: { ...(next.run as RunState), midText: true } } : next, event, at);
+}
+
+/** The run now has its prompt: `promptId` starts it, and the cards it already raised sit after it. */
+function withPrompt(state: ChatState, run: RunState, promptId: string): ChatState {
+  const approvals = state.approvals.map((a) => (a.runId === run.runId ? { ...a, promptId } : a));
+  return { ...state, run: { ...run, promptId }, approvals };
+}
+
 function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
   if (!state.run) {
     // A member's run that started after we stopped waiting for it (handoffLapsed): pick it up.
-    if (!state.chain || event.botId === undefined || event.seq !== 0) return state;
+    if (!state.chain || event.botId === undefined || event.seq !== 0) return unexpected(state, event, at);
     const promptId = state.messages.findLast((m) => m.role === 'user')?.id ?? null;
     const idx = state.queue.indexOf(event.botId);
     const queue = idx >= 0 ? state.queue.slice(idx + 1) : [];
@@ -577,8 +734,11 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
   let activity = state.activity ?? startActivity(runId, undefined);
   for (let e = pending.get(next.nextSeq); e; e = pending.get(next.nextSeq)) {
     pending.delete(next.nextSeq);
+    state = { ...state, messages: stepStored(state.messages, e) };
     if (e.type === 'result' || e.type === 'error') return finish(state, next, e, approvals, at, activity);
-    activity = stepActivity(activity, e, at);
+    const named = namedAfter(next.named ?? [], e);
+    const later = notBegun(named, e, approvals);
+    activity = stepActivity(activity, e, at, later);
     // Any event after a gate means the run is past it.
     approvals = passGates(approvals, runId, e.type === 'approval_request' ? e.approvalId : undefined);
     if (e.type === 'approval_request' && !approvals.some((a) => a.approvalId === e.approvalId)) {
@@ -600,11 +760,14 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
         },
       ];
     }
+    const { midText, ...on } = next;
     next = {
-      ...next,
+      ...on,
+      ...(midText && e.type === 'usage' && { midText }),
       nextSeq: next.nextSeq + 1,
-      text: e.type === 'text_delta' ? next.text + e.text : next.text,
-      tools: stepTools(next.tools, e),
+      text: e.type !== 'text_delta' ? next.text : midText ? `… ${e.text.trimStart()}` : next.text + e.text,
+      tools: stepTools(next.tools, e, later),
+      named,
       usage: addUsage(next.usage, e),
       outputTokens: e.type === 'usage' ? next.outputTokens + e.outputTokens : next.outputTokens,
       firstTextAt: next.firstTextAt === null && e.type === 'text_delta' && e.text.length > 0 && at !== undefined ? at : next.firstTextAt,
@@ -614,12 +777,15 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
   return { ...state, run: next, approvals, textRunId, activity };
 }
 
+/** What a card needs, from main's list or from the event that asks. */
+type Question = Omit<PendingApproval, 'risk' | 'threadId' | 'roleLabel'> & { risk: string; botId?: string };
+
 /**
  * Show a thread's pending approvals again (P1-F2c), skipping any card already here. A thread
  * runs one turn at a time, so they belong to its latest prompt, and that run is still live:
  * follow it, so the composer holds and what comes after the decision streams in.
  */
-function restore(state: ChatState, pending: readonly PendingApproval[]): ChatState {
+function restore(state: ChatState, pending: readonly Question[]): ChatState {
   const fresh = pending.filter((p) => !state.approvals.some((a) => a.approvalId === p.approvalId));
   if (fresh.length === 0) return state;
   const promptId = state.messages.findLast((m) => m.role === 'user')?.id ?? null;
@@ -639,7 +805,7 @@ function restore(state: ChatState, pending: readonly PendingApproval[]): ChatSta
       restored: true,
     })),
   ];
-  const last = fresh[fresh.length - 1] as PendingApproval;
+  const last = fresh[fresh.length - 1] as Question;
   const run: RunState = state.run ?? {
     runId: last.runId,
     nextSeq: 0,
@@ -652,12 +818,13 @@ function restore(state: ChatState, pending: readonly PendingApproval[]): ChatSta
     startedAt: null,
     promptId,
     resumed: true,
-    botId: null,
+    partial: true,
+    botId: last.botId ?? null,
     handoff: null,
     notes: [],
   };
   const activity = state.run ? state.activity : resumedActivity(last.runId, last);
-  return { ...state, approvals, run, activity };
+  return { ...state, messages: fresh.reduce(askedStored, state.messages), approvals, run, activity };
 }
 
 function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry) => ApprovalEntry): ChatState {
@@ -667,6 +834,13 @@ function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry)
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
+    case 'adopted': {
+      const prompt = action.messages.findLast((m) => m.role === 'user');
+      if (!state.run?.adopted || state.run.runId !== action.runId || !prompt) return state;
+      const run: RunState = { ...state.run, prompted: true };
+      if (state.messages.some((m) => m.id === prompt.id)) return withPrompt(state, run, prompt.id);
+      return withPrompt({ ...state, messages: [...state.messages, prompt] }, run, prompt.id);
+    }
     case 'loaded':
       return restore(
         {
@@ -758,12 +932,32 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       if (!run || run.runId !== null || !run.handoff) return state;
       return { ...state, run: null, queue: [], notice: 'done', activity: run.handoff };
     }
+    case 'follow': {
+      const { runId, botId, doing, tool, at } = action;
+      if (state.run !== null || state.load !== 'ready' || state.threadId === null || wasHere(state, runId)) return state;
+      const next = joined(state, runId, botId, startActivity(runId, at, turnOf(botId, [])));
+      const run = next.run as RunState;
+      const activity = next.activity as RunActivity;
+      const [first] = activity.steps;
+      if (doing === 'writing') {
+        const steps = [{ ...(first as ActivityStep), id: 'reply-joined', kind: 'reply' as const }];
+        return { ...next, run: { ...run, midText: true }, activity: { ...activity, steps } };
+      }
+      if (!tool) return next;
+      const steps = [{ ...(first as ActivityStep), id: tool.toolCallId, kind: 'tool' as const, tool }];
+      // Main's own row of this step gives way to the one that follows the run.
+      const messages = next.messages.map((m) => (m.tools?.some((x) => isStep(x, runId, tool.toolCallId)) ? { ...m, tools: m.tools.filter((x) => !isStep(x, runId, tool.toolCallId)) } : m));
+      return { ...next, messages, run: { ...run, tools: [{ ...tool, state: 'running' }] }, activity: { ...activity, steps } };
+    }
+    case 'lost':
+      if (state.run?.runId !== action.runId || !state.run.partial) return state;
+      return { ...state, run: null, notice: null, activity: null, missed: state.missed + 1, missedRunId: action.runId };
     case 'events':
       return action.events.reduce((s, e) => applyEvent(s, e, action.at), state);
     case 'deciding':
       return settle(state, action.approvalId, (a) => (a.status === 'pending' ? { ...a, status: 'sending' } : a));
     case 'decided':
-      return settle(state, action.approvalId, (a) => ({ ...a, status: action.outcome }));
+      return settle(state, action.approvalId, (a) => (a.status === 'pending' || a.status === 'sending' ? { ...a, status: action.outcome } : a));
     case 'decideFailed':
       return settle(state, action.approvalId, (a) => {
         if (a.status !== 'sending') return a;
@@ -779,9 +973,21 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       const fresh = action.waiting.filter((w) => !shown.has(`${QUEUED_ID}${w.id}`));
       return { ...state, waiting: [...local, ...fresh] };
     }
-    case 'queuedSent':
+    case 'queuedSent': {
+      // Its run may be faster than main's answer. Over already: the chat is read again. On: that run is this message's.
+      const runId = action.localId.startsWith(SENT_ID) ? action.localId.slice(SENT_ID.length) : null;
+      if (runId !== null && wasHere(state, runId)) return { ...state, missed: state.missed + 1 };
+      if (state.run?.adopted && state.run.runId === runId) {
+        const run = { ...state.run };
+        delete run.adopted;
+        const last = state.messages.findLast((m) => m.role === 'user');
+        // Its prompt was read from main meanwhile.
+        if (last && last.id === run.promptId && last.text === action.text) return { ...state, run };
+        return withPrompt({ ...state, messages: [...state.messages, { id: action.localId, role: 'user', text: action.text }] }, run, action.localId);
+      }
       if (state.run !== null) return { ...state, waiting: [{ id: action.localId, text: action.text }, ...state.waiting] };
       return startWaiting(state, action.localId, action.text, action.at);
+    }
     case 'steered': {
       const note: ChatMessage = { id: action.id, role: 'user', text: action.text, steering: true };
       const run = state.run;
@@ -804,6 +1010,10 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     }
   }
 }
+
+/** The run stopped at its plan's limit or its bot's daily cap. A room's or a routine's cap is not the bot's limit. */
+export const endedAtLimit = (event: RunEvent): boolean =>
+  event.type === 'error' ? event.code === 'RATE_LIMITED' : event.type === 'result' && event.stop?.reason === 'budget';
 
 /** What the run line says while a run is live (UX-3). Null when nothing runs. */
 export type RunPhase =

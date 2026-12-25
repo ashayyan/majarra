@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
 import { ModelApisSection } from '../src/settings/ModelApisSection';
 import { checkModelApi, getModelApis, pasteModelApiKey, readApiProviders } from '../src/connections/modelApi';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
 
@@ -14,13 +13,11 @@ const LOCAL = { id: 'ollama' as const, place: 'local' as const, hasKey: false, m
 // Built at run time so secret scanners see no key in the source.
 const FAKE_KEY = ['sk', 'proj', 'x'.repeat(30)].join('-');
 
-function renderSection(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderSection(bridge: MajarraBridge) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <ModelApisSection bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -116,9 +113,4 @@ describe('P3-F1 model APIs section', () => {
     expect(await row('ollama').findByText(/Nothing answered on this PC/)).toBeInTheDocument();
   });
 
-  it('reads in Arabic', async () => {
-    renderSection(createMockBridge({ apiProviders: [CLOUD] }), 'ar');
-    expect(await screen.findByText('واجهات النماذج')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'ألصق المفتاح' })).toBeInTheDocument();
-  });
 });

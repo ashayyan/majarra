@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { botToBotSettingSchema, type BotToBotSetting } from '@majarra/shared';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 export interface BotToBotSettings {
   get(): BotToBotSetting;
@@ -13,8 +13,8 @@ export interface BotToBotSettings {
 const SETTINGS_KEY = 'botToBot';
 
 /**
- * Whether bots may bring each other in by @mention (P12-H5), in `dataDir/settings.json` next to
- * the UI language. Read once when opened. No saved value (a new profile, or a missing or broken
+ * Whether bots may bring each other in by @mention (P12-H5), in `dataDir/settings.json`.
+ * Read once when opened. No saved value (a new profile, or a missing or broken
  * file) means on.
  */
 export function openBotToBotSettings(dataDir: string): BotToBotSettings {

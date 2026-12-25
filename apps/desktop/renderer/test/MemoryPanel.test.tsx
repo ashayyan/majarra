@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { MemoryPanel } from '../src/memory/MemoryPanel';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_MEMORY, type MockBridgeOptions } from '../src/mockBridge';
 import { setRecordedDraft } from '../src/skills/recorded-draft';
@@ -19,25 +18,25 @@ const RESEARCHER = must(SAMPLE_BOTS[1]);
 const GENERAL = must(SAMPLE_BOTS[0]);
 
 /** An opener button, the panel mounted while open: the way App uses it. */
-function Harness({ bridge, locale = 'en' }: { bridge: MajarraBridge; locale?: Locale }) {
+function Harness({ bridge }: { bridge: MajarraBridge; }) {
   const [open, setOpen] = useState(false);
   return (
-    <I18nProvider locale={locale}>
+    <>
       <button type="button" onClick={() => setOpen(true)}>
         opener
       </button>
       {open && <MemoryPanel bridge={bridge} onClose={() => setOpen(false)} />}
-    </I18nProvider>
+    </>
   );
 }
 
-async function openPanel(options: MockBridgeOptions = {}, locale: Locale = 'en') {
+async function openPanel(options: MockBridgeOptions = {}) {
   const mock = createMockBridge(options);
   // The mock is frozen: watch its calls through a wrapper.
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const user = userEvent.setup();
-  render(<Harness bridge={bridge} locale={locale} />);
+  render(<Harness bridge={bridge} />);
   await user.click(screen.getByRole('button', { name: 'opener' }));
   const dialog = await screen.findByRole('dialog', { name: 'What Majarra remembers' });
   await within(dialog).findByText(must(USER_FACTS[0]).text);
@@ -47,6 +46,12 @@ async function openPanel(options: MockBridgeOptions = {}, locale: Locale = 'en')
 /** The remembered facts, top level only (earlier versions nest their own list). */
 const facts = (dialog: HTMLElement) =>
   Array.from(within(dialog).getByRole('list', { name: 'Remembered' }).children) as HTMLElement[];
+
+/** Opens a fact's menu and presses one of its items. */
+async function fromMenu(user: ReturnType<typeof userEvent.setup>, fact: HTMLElement, item: string) {
+  await user.click(within(fact).getByRole('button', { name: /^More for / }));
+  await user.click(within(fact).getByRole('menuitem', { name: item }));
+}
 
 describe('P2-F3 memory panel: view', () => {
   it('is a modal dialog that starts on You, lists user facts newest first, each in its own direction', async () => {
@@ -65,8 +70,8 @@ describe('P2-F3 memory panel: view', () => {
     const { dialog, user } = await openPanel();
     const tabs = within(within(dialog).getByRole('tablist', { name: 'Show memory for' })).getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual(['You', ...SAMPLE_BOTS.map((b) => b.name)]);
-    expect(must(tabs[2]).querySelector('.sprite-planet--oasis')).not.toBeNull();
-    // LTR: ArrowRight is next. Roving tabindex: only the selected tab is a tab stop.
+    expect(must(tabs[2]).querySelector('.planet[data-color="oasis"]')).not.toBeNull();
+    // ArrowRight is next. Roving tabindex: only the selected tab is a tab stop.
     await user.keyboard('{ArrowRight}{ArrowRight}');
     const researcher = within(dialog).getByRole('tab', { name: RESEARCHER.name });
     expect(researcher).toHaveFocus();
@@ -77,17 +82,6 @@ describe('P2-F3 memory panel: view', () => {
     expect(within(dialog).queryByText(must(USER_FACTS[0]).text)).toBeNull();
     await user.keyboard('{Home}');
     expect(within(dialog).getByRole('tab', { name: 'You' })).toHaveFocus();
-  });
-
-  it('mirrors the arrows in Arabic (RTL): ArrowLeft is next', async () => {
-    const bridge = createMockBridge();
-    const user = userEvent.setup();
-    render(<Harness bridge={bridge} locale="ar" />);
-    await user.click(screen.getByRole('button', { name: 'opener' }));
-    const dialog = await screen.findByRole('dialog', { name: 'ما تتذكره مجرة' });
-    await within(dialog).findByText(must(USER_FACTS[0]).text);
-    await user.keyboard('{ArrowLeft}');
-    expect(within(dialog).getByRole('tab', { name: GENERAL.name })).toHaveFocus();
   });
 
   it('greets an empty scope in Suhail voice and names the bot', async () => {
@@ -104,7 +98,7 @@ describe('P2-F3 memory panel: view', () => {
     render(<Harness bridge={bridge} />);
     await user.click(screen.getByRole('button', { name: 'opener' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("I couldn't read the memory. Try again.");
+    expect(alert).toHaveTextContent("I couldn't read the memory.");
     expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });
@@ -192,8 +186,7 @@ describe('P2-F3 memory panel: forget', () => {
   it('asks first, says every earlier version goes and there is no undo, then forgets', async () => {
     const { dialog, user, invoke } = await openPanel();
     const target = must(USER_FACTS[0]);
-    await user.click(within(must(facts(dialog)[0])).getByRole('button', { name: 'Edit' }));
-    await user.click(within(must(facts(dialog)[0])).getByRole('button', { name: 'Forget' }));
+    await fromMenu(user, must(facts(dialog)[0]), 'Forget');
     const confirm = within(dialog).getByRole('group', { name: 'Forget this for good?' });
     expect(confirm).toHaveTextContent("I'll delete it and every earlier version of it. There's no undo.");
     // Safe looks calm: the safe choice has focus.
@@ -206,33 +199,34 @@ describe('P2-F3 memory panel: forget', () => {
     expect(within(must(facts(dialog)[0])).getByRole('button', { name: 'Edit' })).toHaveFocus();
   });
 
-  it('Keep it and Escape go back to the edit, its unsaved wording kept, focus on Forget', async () => {
+  it('Keep it and Escape take back the question only, and give the focus to the fact menu', async () => {
     const { dialog, user, invoke } = await openPanel();
     const item = () => must(facts(dialog)[0]);
-    const box = () => within(item()).getByRole('textbox', { name: 'Edit this memory' });
-    const forget = () => within(item()).getByRole('button', { name: 'Forget' });
-    await user.click(within(item()).getByRole('button', { name: 'Edit' }));
-    await user.clear(box());
-    await user.type(box(), 'New words');
-    await user.click(forget());
+    const menu = () => within(item()).getByRole('button', { name: /^More for / });
+    await fromMenu(user, item(), 'Forget');
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(forget()).toHaveFocus();
-    expect(box()).toHaveValue('New words');
-    await user.keyboard('{Enter}');
+    expect(within(item()).queryByRole('group')).toBeNull();
+    expect(menu()).toHaveFocus();
+    await fromMenu(user, item(), 'Forget');
     await user.keyboard('{Enter}'); // Enter on "Keep it", which has focus.
-    expect(forget()).toHaveFocus();
-    expect(box()).toHaveValue('New words');
-    await user.keyboard('{Escape}');
-    expect(within(item()).getByRole('button', { name: 'Edit' })).toHaveFocus();
+    expect(within(item()).queryByRole('group')).toBeNull();
+    expect(menu()).toHaveFocus();
     expect(invoke).not.toHaveBeenCalledWith('memory.forget', expect.anything());
   });
 
-  it('a fact shows one text button, Edit, beside the Always read pin icon; Forget waits inside Edit (UX-11)', async () => {
-    const { dialog } = await openPanel();
-    const buttons = within(must(facts(dialog)[0])).getAllByRole('button');
-    expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Always read', 'Edit']);
-    expect(buttons[0]?.textContent).toBe('');
+  it('a fact shows one action, Edit; Always read and Forget wait in its menu (UX-11)', async () => {
+    const { dialog, user } = await openPanel();
+    const first = must(facts(dialog)[0]);
+    const buttons = within(first).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual(['Edit', '']);
+    expect(buttons[1]).toHaveAccessibleName(/^More for /);
+    await user.click(must(buttons[1]));
+    expect(within(first).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Stop always reading', 'Forget']);
+    // Escape closes the menu, not the panel.
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(within(first).queryByRole('menu')).toBeNull();
   });
 });
 
@@ -281,12 +275,16 @@ describe('P8-B1 memory panel: always read', () => {
     await within(dialog).findByText('Lives in Riyadh');
     expect(within(dialog).getByText('Always read: 15 of 1,500 characters')).toBeInTheDocument();
     const [riyadh, paris] = facts(dialog);
-    expect(within(must(riyadh)).getByRole('button', { name: 'Always read' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(must(paris)).getByRole('button', { name: 'Always read' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(must(riyadh)).getByText('Always read')).toBeVisible();
+    expect(within(must(paris)).queryByText('Always read')).toBeNull();
 
-    await user.click(within(must(riyadh)).getByRole('button', { name: 'Always read' }));
+    await fromMenu(user, must(riyadh), 'Stop always reading');
     expect(await within(dialog).findByText('Always read: 0 of 1,500 characters')).toBeInTheDocument();
-    expect(within(must(facts(dialog)[0])).getByRole('button', { name: 'Always read' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(must(facts(dialog)[0])).queryByText('Always read')).toBeNull();
+    // The focus is back where the press was, so the next one is a key away.
+    expect(within(must(facts(dialog)[0])).getByRole('button', { name: 'More for Lives in Riyadh' })).toHaveFocus();
+    await fromMenu(user, must(facts(dialog)[0]), 'Always read');
+    expect(await within(dialog).findByText('Always read: 15 of 1,500 characters')).toBeInTheDocument();
   });
 
   it('says so when the always-read memory is full, and changes nothing', async () => {
@@ -301,9 +299,9 @@ describe('P8-B1 memory panel: always read', () => {
     await user.click(screen.getByRole('button', { name: 'opener' }));
     const dialog = await screen.findByRole('dialog', { name: 'What Majarra remembers' });
     const cats = (await within(dialog).findByText('Has two cats')).closest('li') as HTMLElement;
-    await user.click(within(cats).getByRole('button', { name: 'Always read' }));
+    await fromMenu(user, cats, 'Always read');
     expect(await within(dialog).findByText(/always-read memory is full/i)).toBeInTheDocument();
-    expect(within(cats).getByRole('button', { name: 'Always read' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(cats).queryByText('Always read')).toBeNull();
   });
 
   it('marks a fact kept from a chat that read outside content', async () => {
@@ -321,9 +319,9 @@ describe('P12-M2 memory panel: import from another assistant', () => {
   it('shows what the file holds, leaves out orders, and keeps only the ticked facts', async () => {
     const { user, dialog, invoke } = await openPanel();
     await user.click(within(dialog).getByRole('button', { name: 'Import from another assistant' }));
-    const found = await within(dialog).findByRole('region', { name: '3 facts found in your ChatGPT export' });
+    const found = await within(dialog).findByRole('region', { name: 'Facts found in your ChatGPT export: 3' });
     expect(
-      within(found).getByText('I left out 1 lines that read like instructions to an assistant. An import never adds rules.'),
+      within(found).getByText('Lines left out because they read like instructions to an assistant: 1. An import never adds rules.'),
     ).toBeInTheDocument();
     const boxes = within(found).getAllByRole('checkbox');
     expect(boxes).toHaveLength(3);
@@ -331,7 +329,7 @@ describe('P12-M2 memory panel: import from another assistant', () => {
     expect(within(found).queryByText('Always answer in English')).toBeNull();
     await user.click(within(found).getByRole('checkbox', { name: 'Works on marketing at a nonprofit' }));
     await user.click(within(found).getByRole('button', { name: 'Keep 2' }));
-    expect(await within(dialog).findByText('Added 2 facts from the import.')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Facts added from the import: 2.')).toBeInTheDocument();
     const texts = facts(dialog).map((li) => li.querySelector('.fact-text')?.textContent);
     expect(texts).toContain('Lives in Riyadh');
     expect(texts).toContain('Prefers short summaries');
@@ -345,9 +343,9 @@ describe('P12-M2 memory panel: import from another assistant', () => {
   it('Cancel keeps nothing', async () => {
     const { user, dialog, invoke } = await openPanel();
     await user.click(within(dialog).getByRole('button', { name: 'Import from another assistant' }));
-    await within(dialog).findByRole('region', { name: /facts found/ });
+    await within(dialog).findByRole('region', { name: /^Facts found/ });
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(within(dialog).queryByRole('region', { name: /facts found/ })).toBeNull();
+    expect(within(dialog).queryByRole('region', { name: /^Facts found/ })).toBeNull();
     expect(invoke.mock.calls.some(([channel]) => channel === 'memory.importApply')).toBe(false);
   });
 
@@ -364,7 +362,7 @@ describe('P12-M2 memory panel: import from another assistant', () => {
   it('a closed dialog changes nothing', async () => {
     const { user, dialog } = await openPanel({ memoryExport: null });
     await user.click(within(dialog).getByRole('button', { name: 'Import from another assistant' }));
-    await waitFor(() => expect(within(dialog).queryByRole('region', { name: /facts found/ })).toBeNull());
+    await waitFor(() => expect(within(dialog).queryByRole('region', { name: /^Facts found/ })).toBeNull());
     expect(within(dialog).getByRole('button', { name: 'Import from another assistant' })).toBeInTheDocument();
   });
 });
@@ -403,7 +401,7 @@ describe('memory panel: Remembered and Skills', () => {
   it('keeps a half-written skill when switching to Remembered and back', async () => {
     const { dialog, user } = await openPanel();
     await user.click(within(dialog).getByRole('tab', { name: 'Skills' }));
-    await user.click(await within(dialog).findByRole('button', { name: 'New skill' }));
+    await user.click(await within(dialog).findByRole('button', { name: /^New skill/ }));
     const box = within(dialog).getByRole('textbox', { name: 'How do you do this task? Write it in your own words.' });
     await user.type(box, 'Check the inbox first');
     await user.click(within(dialog).getByRole('tab', { name: 'Remembered' }));

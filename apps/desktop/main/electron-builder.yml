@@ -4,6 +4,8 @@
 # Inputs, both built first by `pnpm -r --if-present build` (the shipped build, never MAJARRA_E2E_BUILD):
 #   dist/main.cjs + dist/preload.cjs  bundled main and preload; every workspace package is inlined,
 #                                     so the asar needs no node_modules
+#   dist/sheet-worker.cjs             the spreadsheets and their calculator, its wasm inside the file
+#   dist/search-worker.cjs            the file search of a bot on an API key; both run from the asar
 #   ../renderer/dist                  copied to resources/renderer, where main.ts looks when packaged
 #
 # Run: `pnpm package` at the repo root, or `pnpm --filter @majarra/desktop-main package`.
@@ -27,6 +29,8 @@ directories:
 files:
   - dist/main.cjs
   - dist/preload.cjs
+  - dist/sheet-worker.cjs
+  - dist/search-worker.cjs
   - package.json
 
 extraResources:
@@ -78,8 +82,8 @@ protocols:
     schemes:
       - majarra
 
-# App icon (2026-12-17): the brand mark drawn by src/app-icon.ts, written by scripts/make-icons.mjs.
-# Pixel art, so each size is its own crisp drawing; nothing here resizes it.
+# App icon: the mark drawn by src/icon-art.ts, written by scripts/make-icons.mjs. Each size is its own
+# drawing; nothing here resizes it.
 win:
   icon: build/icon.ico
   target:
@@ -124,6 +128,8 @@ nsis:
   # build/installer.nsh's question, or a silent uninstall passes --delete-app-data.
   deleteAppDataOnUninstall: false
   include: build/installer.nsh
+  # English only; without this the installer speaks the language of Windows, Arabic included.
+  installerLanguages: [en_US]
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   # One-click installers show this one above the progress bar.

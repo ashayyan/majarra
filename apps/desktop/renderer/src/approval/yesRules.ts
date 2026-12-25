@@ -47,7 +47,12 @@ export function setYesRules(bridge: MajarraBridge, rules: YesRulesView): Promise
   return answer(() => bridge.invoke('settings.setYesRules', { ...rules, spend: 'ask', password: 'ask' }));
 }
 
-export type AutoReviewResult = { ok: true; enabled: boolean } | { ok: false; code: string };
+export interface AutoReview {
+  enabled: boolean;
+  /** The review may also let a step through that it finds low risk. */
+  allowLow: boolean;
+}
+export type AutoReviewResult = { ok: true; review: AutoReview } | { ok: false; code: string };
 
 async function autoReviewAnswer(run: () => Promise<unknown>): Promise<AutoReviewResult> {
   let reply: unknown;
@@ -62,16 +67,17 @@ async function autoReviewAnswer(run: () => Promise<unknown>): Promise<AutoReview
     return { ok: false, code };
   }
   const data = reply.data;
-  if (!isRecord(data) || Object.keys(data).length !== 1 || typeof data.enabled !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
-  return { ok: true, enabled: data.enabled };
+  if (!isRecord(data) || !Object.keys(data).every((k) => k === 'enabled' || k === 'allowLow') || typeof data.enabled !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (data.allowLow !== undefined && typeof data.allowLow !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, review: { enabled: data.enabled, allowLow: data.allowLow === true } };
 }
 
-/** P12-L3: whether the auto review's second opinion is on. */
+/** P12-L3: whether the auto review's second opinion is on, and whether it may let low-risk steps through. */
 export function getAutoReview(bridge: MajarraBridge): Promise<AutoReviewResult> {
   if (!bridge.channels.includes('settings.getAutoReview')) return Promise.resolve({ ok: false, code: 'NOT_IMPLEMENTED' });
   return autoReviewAnswer(() => bridge.invoke('settings.getAutoReview', {}));
 }
 
-export function setAutoReview(bridge: MajarraBridge, enabled: boolean): Promise<AutoReviewResult> {
-  return autoReviewAnswer(() => bridge.invoke('settings.setAutoReview', { enabled }));
+export function setAutoReview(bridge: MajarraBridge, review: AutoReview): Promise<AutoReviewResult> {
+  return autoReviewAnswer(() => bridge.invoke('settings.setAutoReview', { ...review }));
 }

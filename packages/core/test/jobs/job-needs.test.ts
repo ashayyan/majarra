@@ -188,7 +188,10 @@ describe('goal mode asks for missing apps before any work (P11-B8)', () => {
     const now = runner.store.get(job.id);
     expect(now?.block?.kind).toBe('stuck');
     expect(now?.items[0]).toMatchObject({ status: 'failed', attempts: 2 });
-    expect(now?.items[0]?.lastFailure).toContain('must stop before paying');
+    expect(engine.prompts[2]).toContain('must stop before paying');
+    // The person reads what happened, not what the bot was told.
+    expect(now?.items[0]?.lastFailure).toBe('The bot did not stop before paying to show what it buys, from whom and the exact total');
+    expect(now?.block?.question).toContain('The bot did not stop before paying');
   });
 
   it('an answer without connecting plans again without those apps', async () => {
@@ -267,12 +270,12 @@ describe('goal-mode protocol for any goal (P11-B8)', () => {
     expect(appKey('Google Calendar')).toBe('google-calendar');
     expect(appKey('  OpenTable ')).toBe('opentable');
     expect(appKey('Café Ordering')).toBe('cafe-ordering');
-    expect(appKey('بريد')).toBe('');
+    expect(appKey('почта')).toBe('');
     expect(appKey('x'.repeat(50))).toHaveLength(40);
   });
 
   it('the plan prompt lists the connected apps once each, and step prompts say what to do at checkout', () => {
-    const plan = planPrompt('Book a trip', [], { apps: ['Vercel', 'vercel', 'Google Calendar', 'بريد'] });
+    const plan = planPrompt('Book a trip', [], { apps: ['Vercel', 'vercel', 'Google Calendar', 'почта'] });
     expect(plan).toContain('Apps the person connected, by the names steps use: "vercel", "google-calendar".');
     expect(plan).toContain('"pays": true');
     const step = { goal: 'g', title: 't', evidence: { kind: 'file', path: 'a' } as const, position: 0, total: 1 };

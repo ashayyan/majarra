@@ -1,9 +1,12 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { readFileSync, realpathSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { APP_TITLE, EXPECTED_BRIDGE_KEYS, EXPECTED_CHANNELS } from '../bridge-contract.js';
+import { call } from '../call.js';
 import { converse, replyText } from '../converse.js';
 import { FAKE_SCRIPT_ENV, launchApp, type LaunchedApp } from '../launch-app.js';
+import { cellsOf } from '../xlsx.js';
 
 // P0-Q4: the P0-Q2 smoke against the app the NSIS installer put on disk, not the built main.
 // CI (package job) installs per-user, points MAJARRA_INSTALLED_EXE at
@@ -102,16 +105,16 @@ test.describe('installed app (NSIS, per-user)', () => {
     expect(realpathSync.native(seen.userData)).toBe(realpathSync.native(launched?.profileDir ?? ''));
   });
 
-  test('a window opens, titled, from the app origin, right-to-left, with the wordmark', async () => {
+  test('a window opens, titled, from the app origin, left to right, with the wordmark', async () => {
     test.info().annotations.push({ type: 'window ready (ms)', description: String(windowReadyMs) });
     process.stdout.write(
       `[P0-Q4] installed app window visible after ${windowReadyMs} ms (AC12 budget ${WINDOW_READY_BUDGET_MS} ms)\n`,
     );
     await expect(page).toHaveTitle(APP_TITLE);
     expect(page.url()).toBe('app://majarra/index.html');
-    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('.brand-name .wordmark')).toBeVisible();
-    await expect(page.locator('.brand-name .wordmark')).toHaveText('MAJARRA');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+    await expect(page.locator('.side-brand .wordmark')).toBeVisible();
+    await expect(page.locator('.side-brand .wordmark')).toHaveText('Majarra');
   });
 
   test('the preload bridge exposes exactly the expected keys and channels, and no Node', async () => {
@@ -143,12 +146,40 @@ test.describe('installed app (NSIS, per-user)', () => {
 
     // Launched with MAJARRA_FAKE_SCRIPT=error. A shipped build runs the user's own Claude Code; CI has
     // none, so the run ends in a clean engine error, but never in the scripted RATE_LIMITED one.
-    const { events } = await converse(page, 'مرحبا، كيف الحال؟');
+    const { events } = await converse(page, 'Hello, how are you?');
     expect(events.length).toBeGreaterThan(0);
     expect(['result', 'error']).toContain(events.at(-1)?.type);
     expect(events.at(-1)?.code).not.toBe('RATE_LIMITED');
-    expect(replyText(events)).not.toContain('لحظة…');
-    expect(replyText(events)).not.toContain('محرك تجريبي');
+    expect(replyText(events)).not.toContain('One moment…');
+    expect(replyText(events)).not.toContain('test engine');
+  });
+
+  test('a spreadsheet opens, counts again and is saved: its worker and calculator run from the asar', async () => {
+    const workspace = path.join(launched?.profileDir ?? '', 'workspace');
+    const file = path.join(workspace, 'costs.xlsx');
+    mkdirSync(workspace, { recursive: true });
+    copyFileSync(fileURLToPath(new URL('../../packages/core/test/fixtures/sheets/openpyxl.xlsx', import.meta.url)), file);
+    const opened = await call<{ file: { book: { token: string } } }>(page, 'fileView.open', { root: 'work', path: 'costs.xlsx' });
+    const { token } = opened.file.book;
+    await call(page, 'sheets.edit', { token, base: 0, ops: [{ op: 'set', sheet: 'Costs 2026', cells: [{ at: 'B2', v: 20 }] }] });
+    expect(await call(page, 'sheets.save', { token })).toMatchObject({ ok: true });
+    expect(cellsOf(file)).toMatchObject({ A2: 'Oak', B2: 20, C2: 4, D2: 80 });
+  });
+
+  test('the file search of a bot on an API key runs from the asar', async () => {
+    const folder = path.join(launched?.profileDir ?? '', 'workspace');
+    const reply = await app.evaluate(({ app: electronApp }, job) => {
+      const { Worker } = process.getBuiltinModule('node:worker_threads');
+      return new Promise((resolve, reject) => {
+        const worker = new Worker(`${electronApp.getAppPath()}/dist/search-worker.cjs`, { workerData: job });
+        worker.once('error', reject);
+        worker.once('message', (message) => {
+          resolve(message);
+          void worker.terminate();
+        });
+      });
+    }, { folder, names: null, glob: '*.xlsx', without: [], fileBytesMax: 1_000_000, linesMax: 10 });
+    expect(reply).toEqual({ kind: 'names', names: ['costs.xlsx'], cut: false });
   });
 
   test('the app quits cleanly', async () => {

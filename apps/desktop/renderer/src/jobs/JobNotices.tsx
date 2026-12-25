@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { JobBlockKind, JobView, MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { useNoticesShown } from '../shell/NoticeTray';
 import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
 import { fillTemplate } from '../galaxy/model';
 import { onJobUpdated } from './api';
+import { isSkipped } from './steps';
 
 /** At most this many job notices at once; the oldest goes first. */
 export const MAX_JOB_NOTICES = 3;
@@ -22,6 +24,9 @@ const REASON: Readonly<Record<JobBlockKind, MessageKey>> = {
   connect: 'jobNoticeConnect',
   purchase: 'jobNoticePurchase',
   clarify: 'jobNoticeClarify',
+  secret: 'godNoticeSecret',
+  parked: 'godNoticeParked',
+  god_over: 'godNoticeOver',
 };
 
 /**
@@ -46,7 +51,7 @@ export function jobNoticeText(job: JobView): { key: MessageKey; reason: MessageK
     case 'blocked':
       return job.block ? { key: 'jobNoticeBlocked', reason: REASON[job.block.kind], tone: 'notice' } : null;
     case 'done':
-      return { key: 'jobNoticeDone', reason: null, tone: 'notice' };
+      return { key: job.items.some(isSkipped) ? 'jobNoticeDoneSkipped' : 'jobNoticeDone', reason: null, tone: 'notice' };
     case 'failed':
       return { key: 'jobNoticeFailed', reason: null, tone: 'error' };
     default:
@@ -70,8 +75,8 @@ interface JobNoticesProps {
 }
 
 /**
- * P11-B2: a goal-mode job on another thread waits on you, finished or failed, said by Suhail in the
- * window's corner beside the routine notices. One notice per job, told once per moment (the same
+ * P11-B2: a goal-mode job on another thread waits on you, finished or failed, said in the
+ * notices' tray, those that wait on you first. One notice per job, told once per moment (the same
  * block pushed again shows nothing new), at most three, each with Open and Dismiss. A notice goes
  * away by itself once its job moves on or its thread is opened.
  */
@@ -111,10 +116,12 @@ export function JobNotices({ bridge, openThreadId, onOpen }: JobNoticesProps) {
 
   const dismiss = (jobId: string) => setNotices((list) => list.filter((n) => n.id !== jobId));
 
-  if (notices.length === 0) return null;
+  const shown = useNoticesShown('jobs', notices.length);
+  if (shown === 0) return null;
+  const waits = (job: JobView) => Number(job.status === 'blocked');
   return (
     <section className="routine-notices job-notices" aria-label={t('jobNoticesLabel')}>
-      {notices.map((job) => {
+      {notices.toReversed().sort((a, b) => waits(b) - waits(a)).slice(0, shown).map((job) => {
         const text = jobNoticeText(job);
         if (!text) return null;
         const name = noticeGoal(job.goal);
@@ -126,7 +133,7 @@ export function JobNotices({ bridge, openThreadId, onOpen }: JobNoticesProps) {
                 <span className="routine-notice-actions">
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     aria-label={fillTemplate(t('jobNoticeOpenLabel'), { name })}
                     onClick={() => {
                       dismiss(job.id);
@@ -137,7 +144,7 @@ export function JobNotices({ bridge, openThreadId, onOpen }: JobNoticesProps) {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     aria-label={fillTemplate(t('jobNoticeDismissLabel'), { name })}
                     onClick={() => dismiss(job.id)}
                   >

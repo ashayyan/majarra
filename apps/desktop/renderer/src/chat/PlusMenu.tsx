@@ -1,5 +1,10 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { MajarraBridge } from '../bridge';
+import type { FileViewRequest } from '../fileview/api';
 import { useT } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
+import { foldText } from '../palette/foldText';
+import type { WorkTab } from '../shell/workPanelStore';
 import { PlusIcon, type PlusIconName } from './plusIcons';
 import './plusMenu.css';
 
@@ -16,6 +21,30 @@ export interface PlusEntry {
   run: () => void;
 }
 
+/** The chat a package's entries are for (`<package>/plus.ts`). */
+export interface PlusContext {
+  bridge: MajarraBridge;
+  /** null: a new chat, with nothing sent yet. */
+  threadId: string | null;
+  botId: string | null;
+  roomId: string | null;
+  /** A bot works in it now. */
+  busy: boolean;
+  openTab: (tab: WorkTab) => void;
+  /** Shows a file or a sheet in the Files tab. */
+  openFile: (request: FileViewRequest) => void;
+  /** Changes the words in the message box. */
+  setDraft: (change: (now: string) => string) => void;
+  /** Web research for the next message. */
+  setResearch: (on: boolean) => void;
+  /** Opens the team picker. */
+  pickTeam: () => void;
+  /** Opens the saved prompts. */
+  openPrompts: () => void;
+  /** Opens the side chat. */
+  openSide: () => void;
+}
+
 export interface PlusSection {
   id: string;
   label: string;
@@ -27,31 +56,21 @@ export interface PlusSection {
 /** Past this many entries the menu offers a search box. */
 export const PLUS_SEARCH_FROM = 8;
 
-/** Lower case, Arabic letter forms and marks folded, for the search. */
-export const fold = (s: string): string =>
-  s
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036F\u064B-\u065F\u0670\u0640]/g, '')
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه');
-
 /** The sections with only the entries the search matches; empty sections drop out. */
 export function filterSections(sections: readonly PlusSection[], query: string): PlusSection[] {
-  const q = fold(query.trim());
+  const q = foldText(query.trim());
   if (q === '') return sections.filter((s) => s.entries.length > 0 || s.note !== undefined);
   return sections
-    .map((s) => ({ ...s, entries: s.entries.filter((e) => fold(`${e.label} ${e.hint ?? ''} ${s.label}`).includes(q)), note: undefined }))
+    .map((s) => ({ ...s, entries: s.entries.filter((e) => foldText(`${e.label} ${e.hint ?? ''} ${s.label}`).includes(q)), note: undefined }))
     .filter((s) => s.entries.length > 0);
 }
 
 /**
  * The composer's "+" (composer, 2026-12-19): one menu with sections and icons for what can go with
  * a message (files, images, a folder, a link), where the chat works (a repository, its git copy),
- * the skills and connected apps this chat uses, and its mode and model. Menu button pattern: the
- * arrows, Home and End move, Enter or Space picks, Escape closes back to the button, and typing
- * searches once the menu is long. Its button stays the composer's quiet "+".
+ * and the skills and connected apps this chat uses. Menu button pattern: the arrows, Home and End
+ * move, Enter or Space picks, Escape closes back to the button, and typing searches once the menu
+ * is long.
  */
 export function PlusMenu({ sections, name, onOpen }: { sections: readonly PlusSection[]; name: string; onOpen?: () => void }) {
   const t = useT();
@@ -156,13 +175,12 @@ export function PlusMenu({ sections, name, onOpen }: { sections: readonly PlusSe
   };
 
   return (
-    // `chat-menu` keeps the button exactly where the old "+" sat in the composer row.
-    <div ref={rootRef} className="chat-menu plus-menu">
+    <div ref={rootRef} className="plus-menu">
       <button
         ref={buttonRef}
         id={`${id}-button`}
         type="button"
-        className="btn btn-ghost"
+        className="btn btn-icon"
         aria-haspopup="menu"
         aria-label={name}
         title={name}
@@ -184,7 +202,7 @@ export function PlusMenu({ sections, name, onOpen }: { sections: readonly PlusSe
           }
         }}
       >
-        +
+        <LineIcon name="plus" />
       </button>
       {open && (
         <div className="plus-pop">

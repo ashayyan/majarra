@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { VOICE_MAX_SECONDS, VOICE_MIN_SAMPLES, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import { getVoice, transcribe, VOICE_CHANGED_EVENT } from './api';
 import { startRecording, type CaptureDeps, type Recording } from './capture';
+import { stopReading } from './readAloud';
 
 /**
  * P12-B3: hold to talk. The button shows only while voice is on and a model is ready. The
@@ -97,6 +99,8 @@ export function MicButton({
   const begin = useCallback(async () => {
     if (phase !== 'idle' || disabled || !bridge) return;
     held.current = true;
+    // The microphone would hear the voice that reads.
+    stopReading();
     setNote(null);
     setPhase('starting');
     let started: Recording;
@@ -139,8 +143,9 @@ export function MicButton({
     <span className={`mic ${className}`.trim()}>
       <button
         type="button"
-        className={`btn btn-ghost mic-button${phase === 'listening' ? ' mic-listening' : ''}`}
+        className={`btn btn-icon mic-button${phase === 'listening' ? ' mic-listening' : ''}`}
         aria-label={t('voiceHold')}
+        title={t('voiceHold')}
         aria-pressed={phase === 'listening'}
         disabled={disabled || phase === 'working'}
         data-mic={phase}
@@ -165,7 +170,7 @@ export function MicButton({
         }}
         onBlur={release}
       >
-        {t('voiceMic')}
+        <LineIcon name="mic" />
       </button>
       <span className="muted small mic-status" role="status" aria-live="polite">
         {status !== null ? t(status) : ''}

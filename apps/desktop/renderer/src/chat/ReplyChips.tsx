@@ -1,10 +1,12 @@
 import { engineName } from '../bots/engineNames';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
-import { formatRunTime } from '../usage/format';
-import { PixelIcon } from '../sprites';
+import { useT, type MessageKey } from '../i18n';
+import { clockTime } from '../i18n/clock';
+import { useLocalStore } from '../shell/localStore';
+import { payerOf } from '../usage/engineKinds';
 import type { FallbackReason, ReplyMeta } from './chatState';
-import { replyChips } from './replyMeta';
+import { replyChips, type ChipKind } from './replyMeta';
+import { stepsShown } from './stepsShown';
 
 const FALLBACK_TEXT: Readonly<Record<FallbackReason, MessageKey>> = {
   AUTH_REQUIRED: 'replyFallbackAuth',
@@ -16,46 +18,47 @@ const FALLBACK_TEXT: Readonly<Record<FallbackReason, MessageKey>> = {
   PLAN_FULL: 'replyFallbackLimit',
 };
 
-/** The product name is Latin inside Arabic text: isolated so it keeps its own direction. */
-const isolated = (id: string): string => `\u2068${engineName(id)}\u2069`;
-
 /** P3-B7: says a backup wrote the reply, and why, so a switch never goes unseen. */
-function FallbackNote({ meta }: { meta: ReplyMeta }) {
+export function FallbackNote({ meta }: { meta: ReplyMeta }) {
   const t = useT();
-  const locale = useLocale();
   const by = meta.answeredBy;
   if (!by) return null;
-  const engine = isolated(by.engine);
+  const engine = engineName(by.engine);
   // P3-B12: the bot's own plan was out of room: which plan, and until when if its tool said.
   if (by.reason === 'PLAN_FULL' && by.from !== undefined) {
-    const from = isolated(by.from);
+    const from = engineName(by.from);
     const text =
       by.until === undefined
         ? fillTemplate(t('replyFallbackPlanFull'), { engine, from })
-        : fillTemplate(t('replyFallbackPlanFullUntil'), { engine, from, time: formatRunTime(new Date(by.until).toISOString(), locale) });
+        : fillTemplate(t('replyFallbackPlanFullUntil'), { engine, from, time: clockTime(by.until) });
     return <p className="reply-fallback">{text}</p>;
   }
   return <p className="reply-fallback">{fillTemplate(t(FALLBACK_TEXT[by.reason]), { engine })}</p>;
 }
 
-/** Tokens, cost and reply time under a finished reply (UX-3). Nothing when nothing was measured. */
-export function ReplyChips({ meta }: { meta: ReplyMeta }) {
+/** Numbers for a person who wants to see how the work goes: shown with every step. */
+const INSIDE: ReadonlySet<ChipKind> = new Set<ChipKind>(['tokens', 'speed']);
+
+/**
+ * Cost and reply time of a finished reply (UX-3), and with every step on show its tokens and speed.
+ * Nothing when nothing was measured.
+ * `money`: the person's own API key paid. A plan's reply says no price, and neither does one that a
+ * backup on a plan wrote.
+ */
+export function ReplyChips({ meta, money }: { meta: ReplyMeta; money: boolean }) {
   const t = useT();
-  const locale = useLocale();
-  const chips = replyChips(meta, locale);
-  if (chips.length === 0) return <FallbackNote meta={meta} />;
+  const priced = money && (meta.answeredBy === undefined || payerOf(meta.answeredBy.engine) === 'key');
+  const full = useLocalStore(stepsShown) === 'full';
+  const chips = replyChips(meta).filter((chip) => (chip.kind !== 'cost' || priced) && (full || !INSIDE.has(chip.kind)));
+  if (chips.length === 0) return null;
   return (
-    <>
-      <FallbackNote meta={meta} />
-      <ul className="reply-chips" aria-label={t('chipsLabel')}>
-        {chips.map((chip) => (
-          <li key={chip.kind} className="reply-chip" data-kind={chip.kind}>
-            <PixelIcon name={chip.kind} className="reply-chip-icon" />
-            <span className="sr-only">{chip.label} </span>
-            <bdi>{chip.text}</bdi>
-          </li>
-        ))}
-      </ul>
-    </>
+    <ul className="reply-chips" aria-label={t('chipsLabel')}>
+      {chips.map((chip) => (
+        <li key={chip.kind} className="reply-chip" data-kind={chip.kind}>
+          <span className="sr-only">{chip.label} </span>
+          <bdi>{chip.text}</bdi>
+        </li>
+      ))}
+    </ul>
   );
 }

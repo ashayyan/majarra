@@ -19,6 +19,7 @@ import {
   learnableFact,
   learnableSkill,
 } from '../../src/learning/learn-review.js';
+import { planPrompt } from '../../src/jobs/job-protocol.js';
 import { MemoryStore } from '../../src/memory/memory-store.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
 import { SkillStore } from '../../src/skills/skill-store.js';
@@ -158,6 +159,14 @@ describe('learning review (P8-B2)', () => {
     expect(learn.list()).toEqual([]);
     // Kept once only.
     expect(learn.keep(fact?.id ?? '')).toEqual({ ok: false, reason: 'gone' });
+  });
+
+  it("quotes a goal's turn as the person's sentence, and never reviews one that a team wrote", () => {
+    const learn = review();
+    const goal = LONG_ASK;
+    const plan = learn.prepareReview(seedRun({ ask: planPrompt(goal, []), answer: `${LONG_REPLY}\n\n\`\`\`majarra-plan\n[]\n\`\`\`` }));
+    expect(plan).toMatchObject({ user: goal, reply: LONG_REPLY.trim() });
+    expect(learn.prepareReview(seedRun({ ask: `You are Builder in the team "Studio". Do the work.\n\nThe words of the person:\n${goal}` }))).toBeNull();
   });
 
   it('never reviews a tainted chat (poisoning): no request, no proposal', async () => {

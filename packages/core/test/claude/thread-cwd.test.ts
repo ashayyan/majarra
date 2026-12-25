@@ -35,7 +35,7 @@ describe('ClaudeAdapter working folder per thread (P7-B4)', () => {
     const folders = new Map<string, string>();
     const engine = replayAdapter({
       cwd: (threadId) => folders.get(threadId) ?? shared,
-      env: { MAJARRA_REPLAY_ARGV_LOG: argvLog },
+      env: { CLAUDE_REPLAY_ARGV_LOG: argvLog },
     });
     await collect(engine, 'echo one', { threadId: 't1' });
     await collect(engine, 'echo two', { threadId: 't1' });

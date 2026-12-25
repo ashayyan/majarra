@@ -6,17 +6,11 @@
  */
 import type { RoutineSchedule } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { translate, type Locale, type MessageKey } from '../i18n';
+import { APP_LANG, translate, type MessageKey } from '../i18n';
 import { countWords, EVENT_SOURCE_TEXT, formatTime, formatWhen, isIntervalMinutes, isTimeZone } from '../routines/schedule';
 
-const WEEKDAY: Record<Locale, Intl.DateTimeFormat> = {
-  ar: new Intl.DateTimeFormat('ar-u-nu-latn', { weekday: 'long' }),
-  en: new Intl.DateTimeFormat('en-GB', { weekday: 'long' }),
-};
-const LIST: Record<Locale, Intl.ListFormat> = {
-  ar: new Intl.ListFormat('ar', { type: 'conjunction', style: 'long' }),
-  en: new Intl.ListFormat('en', { type: 'conjunction', style: 'long' }),
-};
+const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long' });
+const LIST = new Intl.ListFormat(APP_LANG, { type: 'conjunction', style: 'long' });
 
 // ---------- Cron (mirror of shared cron.ts) ----------
 
@@ -245,26 +239,26 @@ export function nextRuns(schedule: RoutineSchedule, timezone: string, now: numbe
   return out;
 }
 
-/** Sunday … Saturday in the UI language, for a weekday number (0 = Sunday). */
-function weekdayName(day: number, locale: Locale): string {
+/** Sunday … Saturday, for a weekday number (0 = Sunday). */
+function weekdayName(day: number): string {
   // 2026-12-06 is a Sunday.
-  return WEEKDAY[locale].format(new Date(2026, 11, 6 + day, 12));
+  return WEEKDAY.format(new Date(2026, 11, 6 + day, 12));
 }
 
 /**
- * A stored schedule told back in the UI language, for an existing routine (main keeps no sentence)
+ * A stored schedule told back in words, for an existing routine (main keeps no sentence)
  * and for a schedule set directly in Advanced. Common cron shapes get words; others show the cron.
  */
-export function describeSchedule(schedule: RoutineSchedule, locale: Locale, now: number): string {
-  const t = (key: MessageKey, values: Record<string, string> = {}) => fillTemplate(translate(locale, key), values);
+export function describeSchedule(schedule: RoutineSchedule, now: number): string {
+  const t = (key: MessageKey, values: Record<string, string> = {}) => fillTemplate(translate(key), values);
   if (schedule.kind === 'interval') {
     const m = schedule.minutes;
-    return m % 60 === 0 ? countWords(locale, 'routineEveryHours', m / 60) : countWords(locale, 'routineEveryMinutes', m);
+    return m % 60 === 0 ? countWords('routineEveryHours', m / 60) : countWords('routineEveryMinutes', m);
   }
-  if (schedule.kind === 'event') return t('routineOnEvent', { source: translate(locale, EVENT_SOURCE_TEXT[schedule.source]), name: schedule.name });
+  if (schedule.kind === 'event') return t('routineOnEvent', { source: translate(EVENT_SOURCE_TEXT[schedule.source]), name: schedule.name });
   if (schedule.kind === 'once') {
     const at = Date.parse(schedule.at);
-    return Number.isFinite(at) ? t('routineOnce', { when: formatWhen(at, locale, now) }) : t('routineCron', { expr: schedule.at });
+    return Number.isFinite(at) ? t('routineOnce', { when: formatWhen(at, now) }) : t('routineCron', { expr: schedule.at });
   }
   const expr = schedule.expr.trim();
   const fields = parseCron(expr);
@@ -278,6 +272,6 @@ export function describeSchedule(schedule: RoutineSchedule, locale: Locale, now:
   if (days === '0,1,2,3,4') return t('routineEveryWorkdaySunThu', { time });
   if (days === '1,2,3,4,5') return t('routineEveryWorkdayMonFri', { time });
   if (days === '5,6') return t('routineEveryWeekendFriSat', { time });
-  const names = fields.weekdays.map((d) => weekdayName(d, locale));
-  return t('routineEveryDays', { days: LIST[locale].format(names), time });
+  const names = fields.weekdays.map(weekdayName);
+  return t('routineEveryDays', { days: LIST.format(names), time });
 }

@@ -75,9 +75,9 @@ describe('PcControl', () => {
     pc.start('writer');
     expect(await pc.act('writer', { kind: 'look' })).toBe('png');
     await pc.act('writer', { kind: 'click', x: 10, y: 20 });
-    await pc.act('writer', { kind: 'type', text: 'مرحبا' });
+    await pc.act('writer', { kind: 'type', text: 'hello' });
     await pc.act('writer', { kind: 'key', key: 'Ctrl+S' });
-    expect(calls).toEqual(['look', 'click 10,20', 'password?', 'type مرحبا', 'password?', 'key Ctrl+S']);
+    expect(calls).toEqual(['look', 'click 10,20', 'password?', 'type hello', 'password?', 'key Ctrl+S']);
     expect(log).toEqual([
       { kind: 'start', botId: 'writer' },
       { kind: 'act', botId: 'writer', exe: 'notepad', action: 'look' },
@@ -85,7 +85,7 @@ describe('PcControl', () => {
       { kind: 'act', botId: 'writer', exe: 'notepad', action: 'type', chars: 5 },
       { kind: 'act', botId: 'writer', exe: 'notepad', action: 'key' },
     ]);
-    expect(JSON.stringify(log)).not.toContain('مرحبا');
+    expect(JSON.stringify(log)).not.toContain('hello');
   });
 
   it('refuses an app not allowed for this bot, and holds per bot', async () => {
@@ -518,6 +518,15 @@ describe('PcControl in God mode (2026-12-17)', () => {
     pc.start('bot');
     await expect(pc.act('bot', { kind: 'look' })).resolves.toBe('tree');
     await expect(pc.open('bot', 'spotify.exe')).resolves.toMatchObject({ exe: 'spotify.exe' });
+  });
+
+  it('keeps its own window closed, where the person answers what a bot asks', async () => {
+    const { pc, setFront } = godSetup();
+    pc.start('bot');
+    setFront({ exe: 'Majarra.exe', title: 'Majarra' });
+    await expect(pc.act('bot', { kind: 'click', x: 1, y: 1 })).rejects.toMatchObject({ refusal: { reason: 'own-window' } });
+    await expect(pc.open('bot', 'majarra.exe')).rejects.toMatchObject({ refusal: { reason: 'own-window' } });
+    expect(await pc.spot('bot', { x: 1, y: 1 })).toBeNull();
   });
 
   it('still keeps password managers, banking apps and security settings closed', async () => {

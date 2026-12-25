@@ -1,18 +1,19 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from './axe';
+import { openMore, side } from './side';
 
 // P2-F3: the memory panel against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as palette.spec.ts does). The stub keeps main's memory rules (P2-B3):
 // newest first, an edit supersedes (old kept, hidden unless includeSuperseded), forget deletes the
-// fact and every earlier version, an unknown fact is NOT_FOUND. Keyboard only, both languages.
+// fact and every earlier version, an unknown fact is NOT_FOUND. Keyboard only.
 
 const RESEARCHER_ID = '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02';
 const BOTS = [
   { id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01', name: 'General', avatar: 'sky' },
-  { id: RESEARCHER_ID, name: 'الباحث', avatar: 'oasis' },
+  { id: RESEARCHER_ID, name: 'Researcher', avatar: 'oasis' },
 ];
 const FACTS = [
-  { id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01', scope: 'user', botId: null, text: 'يفضّل الردود القصيرة باللغة العربية' },
+  { id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01', scope: 'user', botId: null, text: 'Prefers short replies in plain English' },
   { id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c02', scope: 'user', botId: null, text: 'Works in Riyadh time (UTC+3)' },
   { id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c03', scope: 'bot', botId: RESEARCHER_ID, text: 'Cite sources with links' },
 ];
@@ -124,83 +125,85 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-test('Arabic, keyboard only: open from the Sun, add, edit, see the earlier version, forget, Esc back to the Sun', async ({
+test('keyboard only: open from More, add, edit, see the earlier version, forget, Esc back to More', async ({
   page,
 }) => {
   await page.goto('/');
-  const sun = page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' });
-  await expect(sun).toBeVisible();
-  await sun.focus();
+  const more = side(page).getByRole('button', { name: 'More', exact: true });
+  await expect(more).toBeVisible();
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem').first()).toBeFocused();
+  const memory = page.getByRole('menuitem', { name: 'Memory' });
+  while (!(await memory.evaluate((el) => el === document.activeElement))) await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
 
-  const dialog = sheet(page, 'ما تتذكره مجرة');
+  const dialog = sheet(page, 'What Majarra remembers');
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('tab', { name: 'أنت' })).toBeFocused();
-  await expect(facts(page, 'المحفوظ')).toHaveCount(2);
-  await expect(facts(page, 'المحفوظ').first().locator('.fact-text')).toHaveAttribute('dir', 'auto');
+  await expect(dialog.getByRole('tab', { name: 'You' })).toBeFocused();
+  await expect(facts(page, 'Remembered')).toHaveCount(2);
+  await expect(facts(page, 'Remembered').first().locator('.fact-text')).toHaveAttribute('dir', 'auto');
   // UX-14: the memory panel.
   await expectNoAxeViolations(page, 'memory panel');
 
   // Add: Tab past the Remembered tab to the box, type, Enter.
   await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('tab', { name: 'المحفوظ' })).toBeFocused();
+  await expect(dialog.getByRole('tab', { name: 'Remembered' })).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('textbox', { name: 'ما تريد أن نتذكّره' })).toBeFocused();
-  await page.keyboard.type('يشرب القهوة بدون سكر');
+  await expect(dialog.getByRole('textbox', { name: 'Something to remember' })).toBeFocused();
+  await page.keyboard.type('Drinks coffee without sugar');
   await page.keyboard.press('Enter');
-  await expect(facts(page, 'المحفوظ')).toHaveCount(3);
-  await expect(facts(page, 'المحفوظ').first()).toContainText('يشرب القهوة بدون سكر');
-  await expect(dialog.getByRole('status')).toHaveText('حفظناها.');
+  await expect(facts(page, 'Remembered')).toHaveCount(3);
+  await expect(facts(page, 'Remembered').first()).toContainText('Drinks coffee without sugar');
+  await expect(dialog.getByRole('status')).toHaveText('Remembered.');
 
   // Edit the new fact: its Edit button, new wording, Enter.
-  const first = facts(page, 'المحفوظ').first();
-  await first.getByRole('button', { name: 'عدّل' }).focus();
+  const first = facts(page, 'Remembered').first();
+  await first.getByRole('button', { name: 'Edit' }).focus();
   await page.keyboard.press('Enter');
-  const box = dialog.getByRole('textbox', { name: 'تعديل هذه الذكرى' });
+  const box = dialog.getByRole('textbox', { name: 'Edit this memory' });
   await expect(box).toBeFocused();
-  await box.fill('يشرب القهوة بسكر خفيف');
+  await box.fill('Drinks coffee with a little sugar');
   await page.keyboard.press('Enter');
-  await expect(facts(page, 'المحفوظ').first()).toContainText('يشرب القهوة بسكر خفيف');
-  await expect(dialog.getByText('يشرب القهوة بدون سكر')).toHaveCount(0);
-  await expect(facts(page, 'المحفوظ').first().getByRole('button', { name: 'عدّل' })).toBeFocused();
+  await expect(facts(page, 'Remembered').first()).toContainText('Drinks coffee with a little sugar');
+  await expect(dialog.getByText('Drinks coffee without sugar')).toHaveCount(0);
+  await expect(facts(page, 'Remembered').first().getByRole('button', { name: 'Edit' })).toBeFocused();
 
   // Earlier versions: the old wording is kept until forgotten.
-  await dialog.getByRole('checkbox', { name: 'اعرض النسخ السابقة' }).check();
-  await expect(facts(page, 'المحفوظ').first().getByRole('list', { name: 'النسخ السابقة' })).toContainText(
-    'يشرب القهوة بدون سكر',
+  await dialog.getByRole('checkbox', { name: 'Show earlier versions' }).check();
+  await expect(facts(page, 'Remembered').first().getByRole('list', { name: 'Earlier versions' })).toContainText(
+    'Drinks coffee without sugar',
   );
 
-  // Forget, from inside Edit: the question says every earlier version goes and there is no undo;
+  // Forget, from the fact's menu: the question says every earlier version goes and there is no undo;
   // Keep it has focus.
-  await facts(page, 'المحفوظ').first().getByRole('button', { name: 'عدّل' }).focus();
+  await facts(page, 'Remembered').first().getByRole('button', { name: /^More for / }).focus();
   await page.keyboard.press('Enter');
-  await facts(page, 'المحفوظ').first().getByRole('button', { name: 'انسَها' }).focus();
+  await expect(dialog.getByRole('menuitem', { name: 'Stop always reading' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('menuitem', { name: 'Forget' })).toBeFocused();
   await page.keyboard.press('Enter');
-  const question = dialog.getByRole('group', { name: 'ننساها نهائيًا؟' });
-  await expect(question).toContainText('سنحذفها مع كل نسخها السابقة، ولا يمكن التراجع.');
-  await expect(question.getByRole('button', { name: 'أبقِها' })).toBeFocused();
+  const question = dialog.getByRole('group', { name: 'Forget this for good?' });
+  await expect(question).toContainText("I'll delete it and every earlier version of it. There's no undo.");
+  await expect(question.getByRole('button', { name: 'Keep it' })).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  await expect(facts(page, 'المحفوظ')).toHaveCount(2);
-  await expect(dialog.getByRole('status')).toHaveText('نسيناها مع كل نسخها السابقة.');
+  await expect(facts(page, 'Remembered')).toHaveCount(2);
+  await expect(dialog.getByRole('status')).toHaveText('Forgotten, with every earlier version.');
   const left = await stored(page);
-  expect(left.map((f) => f.text)).not.toContain('يشرب القهوة بدون سكر');
-  expect(left.map((f) => f.text)).not.toContain('يشرب القهوة بسكر خفيف');
+  expect(left.map((f) => f.text)).not.toContain('Drinks coffee without sugar');
+  expect(left.map((f) => f.text)).not.toContain('Drinks coffee with a little sugar');
 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await expect(sun).toBeFocused();
+  await expect(more).toBeFocused();
 });
 
-test('English: Ctrl+K opens memory, arrows pick a bot by its planet, add to that bot only', async ({ page }) => {
+test('Ctrl+K opens memory, arrows pick a bot by its planet, add to that bot only', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).waitFor();
-  // Switch the UI to English from the palette, then open memory from it.
+  await side(page).getByRole('button', { name: 'More', exact: true }).waitFor();
   await page.keyboard.press('Control+KeyK');
-  await page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ }).fill('English');
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Control+KeyK');
-  await page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ }).fill('memory');
+  await page.getByRole('combobox', { name: 'Commands' }).fill('memory');
   await page.keyboard.press('Enter');
 
   const dialog = sheet(page, 'What Majarra remembers');
@@ -208,9 +211,9 @@ test('English: Ctrl+K opens memory, arrows pick a bot by its planet, add to that
   await expect(dialog.getByRole('tab', { name: 'You' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
-  const researcher = dialog.getByRole('tab', { name: 'الباحث' });
+  const researcher = dialog.getByRole('tab', { name: 'Researcher' });
   await expect(researcher).toBeFocused();
-  await expect(researcher.locator('.sprite-planet--oasis')).toHaveCount(1);
+  await expect(researcher.locator('.planet[data-color="oasis"]')).toHaveCount(1);
   await expect(facts(page, 'Remembered')).toHaveText([/Cite sources with links/]);
 
   await page.keyboard.press('Tab');
@@ -238,8 +241,8 @@ test('English: Ctrl+K opens memory, arrows pick a bot by its planet, add to that
 test('reduced motion: the sheet opens without animation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).click();
-  const dialog = sheet(page, 'ما تتذكره مجرة');
+  await openMore(page, 'Memory');
+  const dialog = sheet(page, 'What Majarra remembers');
   await expect(dialog).toHaveAttribute('data-motion', 'still');
   expect(await dialog.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
 });
@@ -247,11 +250,12 @@ test('reduced motion: the sheet opens without animation', async ({ page }) => {
 test('360px: the sheet takes the window, no sideways scroll, Tab stays inside it', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).click();
-  const dialog = sheet(page, 'ما تتذكره مجرة');
-  await expect(facts(page, 'المحفوظ')).toHaveCount(2);
-  const box = await dialog.boundingBox();
-  expect(box?.width).toBe(360);
+  await openMore(page, 'Memory');
+  const dialog = sheet(page, 'What Majarra remembers');
+  await expect(facts(page, 'Remembered')).toHaveCount(2);
+  // The sheet slides in, so its box is measured by layout; then it rests against the edge.
+  expect(await dialog.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(360);
+  await expect.poll(async () => (await dialog.boundingBox())?.x).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   for (let i = 0; i < 20; i++) {
     await page.keyboard.press('Tab');
@@ -259,17 +263,22 @@ test('360px: the sheet takes the window, no sideways scroll, Tab stays inside it
   }
 });
 
-// UX-11 (DESIGN F14): one visible action per fact. Always read is a pin icon that shows on hover
-// or keyboard focus; Tab still reaches it, and it names itself.
-test('a fact row: Edit shows, the pin is reached by Tab and shows on focus', async ({ page }) => {
+// UX-11 (DESIGN F14): one visible action per fact. Always read and Forget are in the row's menu,
+// one Tab after Edit, and the whole menu fits in the sheet.
+test('a fact row: Edit shows, and its menu is reached by Tab and stays on screen', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).click();
-  const first = facts(page, 'المحفوظ').first();
-  await expect(first.getByRole('button', { name: 'عدّل' })).toBeVisible();
-  const pin = first.locator('.btn-pin');
-  await expect(pin).toHaveAttribute('aria-label', /.+/);
-  await first.getByRole('button', { name: 'عدّل' }).focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(pin).toBeFocused();
-  await expect(pin).toHaveCSS('opacity', '1');
+  await openMore(page, 'Memory');
+  const dialog = sheet(page, 'What Majarra remembers');
+  const last = facts(page, 'Remembered').last();
+  await expect(last.getByRole('button', { name: 'Edit' })).toBeVisible();
+  await last.getByRole('button', { name: 'Edit' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(last.getByRole('button', { name: /^More for / })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const menu = dialog.getByRole('menu');
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await expect(menu.getByRole('menuitem')).toHaveText(['Stop always reading', 'Forget']);
+  await expectNoAxeViolations(page, 'memory panel with a menu');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
 });

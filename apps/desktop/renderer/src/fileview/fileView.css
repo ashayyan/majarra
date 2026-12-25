@@ -1,207 +1,150 @@
-/* The file viewer (composer, 2026-12-19): a level 2 dialog like the skills pop-up, wider, with a
-   grid for CSV, an editor for text and Chromium's own PDF viewer. Logical sides only. */
-.fv-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: grid;
-  justify-items: center;
-  align-items: start;
-  padding-block-start: 5vh;
-  padding-inline: var(--s-4);
-}
+/* The file viewer: the file's name with Save and Close, then the file itself as large as the place
+   allows. An editor for text, Chromium's own viewer for a PDF; a spreadsheet is styles/sheets.css.
+   It fills the work panel's Files tab. Logical sides only. */
 
-.fv-scrim {
-  position: fixed;
-  inset: 0;
-  background: rgb(0 0 0 / 0.5);
-}
-
-.fv-dialog {
-  position: relative;
+.fv {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--s-2);
-  inline-size: min(1040px, 100%);
-  block-size: min(820px, 90vh);
-  padding: var(--s-4);
-  background: var(--surface);
-  color: var(--canopus);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  box-shadow: var(--elev-1);
-  overflow: hidden;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  min-block-size: 0;
+  color: var(--ink);
+  container-type: inline-size;
 }
 
-.fv-dialog:focus {
+.fv[tabindex='-1']:focus {
   outline: none;
 }
 
+/* ---------- The head ---------- */
+
 .fv-head {
   display: flex;
-  align-items: center;
-  gap: var(--s-2);
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-2) var(--s-3);
+}
+
+.fv-icon {
+  flex: none;
+  margin-block-start: 2px;
+  color: var(--mute);
 }
 
 .fv-head-text {
-  flex: 1;
+  flex: 1 1 6rem;
   min-inline-size: 0;
 }
 
 .fv-title {
   margin: 0;
-  font: 600 16px/1.4 var(--f-body);
+  font: 600 var(--t-read)/22px var(--font);
   overflow-wrap: anywhere;
 }
 
 .fv-meta,
-.fv-status,
-.fv-confirm p {
+.fv-note {
   margin: 0;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
 }
 
-.fv-confirm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--gold);
-  border-radius: var(--radius-s);
-}
-
-.fv-confirm p {
-  flex: 1 1 240px;
-}
-
-.fv-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  flex: 1;
-  min-block-size: 0;
+.fv-status,
+.fv-problem {
+  max-inline-size: 60ch;
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/21px var(--font);
+  text-wrap: pretty;
 }
 
 .fv-problem {
-  margin: 0;
-  color: var(--rose);
+  color: var(--bad);
 }
 
-.fv-toolbar {
+.fv-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: var(--s-1);
 }
 
-.fv-toolbar [aria-pressed='true'] {
-  border-color: var(--gold);
+.fv-head > .fv-actions {
+  margin-inline-end: -11px;
 }
 
-.fv-at {
-  margin-inline-start: auto;
+.fv-confirm {
+  gap: var(--s-3);
 }
 
-.fv-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
+.fv-confirm > p {
+  margin: 0;
+  font: 400 var(--t-ui)/21px var(--font);
+  overflow-wrap: anywhere;
 }
 
-.fv-grid {
+/* ---------- The file ---------- */
+
+.fv-body {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--s-2);
-  flex: 1;
+  min-inline-size: 0;
   min-block-size: 0;
 }
 
-.fv-grid-scroll {
-  flex: 1;
-  min-block-size: 0;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-}
-
-.fv-table {
-  border-collapse: collapse;
-  font: 400 13px/1.4 var(--f-body);
-}
-
-.fv-table td,
-.fv-table th {
-  padding: 0;
-  border: 1px solid var(--line);
-}
-
-.fv-rownum {
-  position: sticky;
-  inset-inline-start: 0;
-  min-inline-size: 3rem;
-  padding-inline: var(--s-1);
-  background: var(--raised);
-  color: var(--muted);
-  font-weight: 400;
-  text-align: center;
-}
-
-.fv-table tr[data-header] .fv-cell {
-  font-weight: 600;
-}
-
-.fv-table td[data-selected] {
-  outline: 2px solid var(--gold);
-  outline-offset: -2px;
-}
-
-.fv-cell {
-  inline-size: 10rem;
-  min-block-size: 28px;
-  padding-inline: var(--s-1);
-  border: 0;
-  background: transparent;
-  color: var(--canopus);
-  font: inherit;
-}
-
-.fv-cell:focus {
-  outline: none;
-  background: var(--raised);
+.fv-looks {
+  display: flex;
+  gap: 2px;
 }
 
 .fv-editor,
 .fv-pdf-text {
-  flex: 1;
-  min-block-size: 0;
+  flex: 1 1 auto;
+  min-block-size: 12rem;
   margin: 0;
-  padding: var(--s-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: var(--base, var(--surface));
-  color: var(--canopus);
-  font: 400 13px/1.5 var(--f-mono, monospace);
-  white-space: pre-wrap;
+  padding: 14px;
   overflow: auto;
+  color: var(--ink);
+  font: 400 var(--t-small)/20px var(--mono);
+  white-space: pre-wrap;
+  background: var(--raise);
+  border: 0;
+  border-radius: var(--r-card);
   resize: none;
+  overflow-wrap: anywhere;
 }
 
-.fv-editor:focus-visible,
-.fv-pdf-text:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
+.fv-pdf-text {
+  font: 400 var(--t-ui)/22px var(--font);
+}
+
+:is(.fv-editor, .fv-pdf-text, .fv-preview):focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
 }
 
 .fv-pdf {
-  flex: 1;
-  min-block-size: 0;
+  flex: 1 1 auto;
   inline-size: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
+  min-block-size: 16rem;
+  background: var(--raise);
+  border: 0;
+  border-radius: var(--r-small);
+}
+
+.fv-image {
+  flex: 0 1 auto;
+  align-self: center;
+  min-block-size: 0;
+  max-inline-size: 100%;
+  object-fit: contain;
+  border-radius: var(--r-small);
 }
 
 .fv-preview {
-  flex: 1;
+  flex: 1 1 auto;
   min-block-size: 0;
   overflow: auto;
 }

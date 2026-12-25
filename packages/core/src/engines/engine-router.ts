@@ -1,4 +1,5 @@
 import type { EngineDetectResult, EngineErrorCode, EngineEvent, EngineInput } from '@majarra/shared';
+import { holdsAccess } from './engine-policy.js';
 import { EngineInputError, type EngineAdapter, type EngineRunRequest, type EngineWarmRequest } from './types.js';
 
 /** An engine, or how to build it the first time a turn needs it (so an unused CLI is never started). */
@@ -95,15 +96,21 @@ export class EngineRouter implements EngineAdapter {
     // P3-B7: the bot's engine first, then each backup in order.
     const chain: { engine: string; model?: string }[] = [
       { engine: request.engine ?? this.id, ...(request.model !== undefined && { model: request.model }) },
-      ...(request.fallbacks ?? []),
+      // A plan or a side question is never given to a backup that could act on its own.
+      ...(request.fallbacks ?? []).filter((f) => request.access === undefined || holdsAccess(f.engine)),
     ];
+    const first = chain[0]?.engine ?? this.id;
+    if (request.access !== undefined && !holdsAccess(first)) {
+      yield fail(request.runId, 0, 'UNKNOWN', `Engine ${first} cannot be kept from acting on its own`);
+      return;
+    }
     /** Events passed on so far: a backup's events are numbered after them. */
     let passed = 0;
-    for (let i = 0; i < chain.length; i++) {
+    const after = (at: number): number => chain.findIndex((f, i) => i > at && request.mayTakeOver?.(f) !== false);
+    for (let i = 0, next = 0; ; i = next) {
       const step = chain[i];
       if (step === undefined) return;
       const id = step.engine;
-      const last = i === chain.length - 1;
       const turn = withFreshness(i === 0 ? request : backupRequest(request, step), id);
       let engine: EngineAdapter | undefined;
       let failure: { code: EngineErrorCode; message: string } | undefined;
@@ -116,8 +123,9 @@ export class EngineRouter implements EngineAdapter {
         failure = { code: 'ENGINE_CRASHED', message: `Engine ${id} could not start: ${String((err as Error)?.message ?? err)}` };
       }
       if (failure !== undefined || engine === undefined) {
-        if (!last && !signal.aborted) {
-          this.#switchTo(request, chain[i + 1], id, failure?.code ?? 'UNKNOWN');
+        next = after(i);
+        if (next > 0 && !signal.aborted) {
+          this.#switchTo(request, chain[next], id, failure?.code ?? 'UNKNOWN');
           continue;
         }
         yield fail(request.runId, passed, failure?.code === 'ENGINE_CRASHED' ? 'ENGINE_CRASHED' : 'UNKNOWN', failure?.message ?? `Engine ${id} is not available`);
@@ -134,8 +142,8 @@ export class EngineRouter implements EngineAdapter {
       const offset = passed;
       try {
         for await (const event of engine.start(turn, signal)) {
-          if (event.type === 'error' && !answered && !last && FALLBACK_CODES.has(event.code) && !signal.aborted) {
-            this.#switchTo(request, chain[i + 1], id, event.code);
+          if (event.type === 'error' && !answered && FALLBACK_CODES.has(event.code) && !signal.aborted && (next = after(i)) > 0) {
+            this.#switchTo(request, chain[next], id, event.code);
             fellBack = true;
             break;
           }
@@ -172,8 +180,17 @@ export class EngineRouter implements EngineAdapter {
     }
   }
 
+  /** An engine not built yet keeps nothing in memory, and its saved id goes with the chat's row. */
+  async forgetThread(threadId: string): Promise<void> {
+    await Promise.allSettled(this.#all().map((e) => e.forgetThread?.(threadId)));
+  }
+
+  #all(): EngineAdapter[] {
+    return [...this.#built.values(), ...this.#profiles.values()];
+  }
+
   async closeAll(): Promise<void> {
-    const results = await Promise.allSettled([...this.#built.values(), ...this.#profiles.values()].map((e) => e.closeAll?.()));
+    const results = await Promise.allSettled(this.#all().map((e) => e.closeAll?.()));
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;
   }
@@ -188,7 +205,7 @@ function fail(runId: string, seq: number, code: 'UNKNOWN' | 'ENGINE_CRASHED', me
  * key, was rate limited, or crashed. Anything else (an invalid request, a cut-off reply) would
  * fail the same way on a backup, or is the person's to see.
  */
-const FALLBACK_CODES: ReadonlySet<EngineErrorCode> = new Set(['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED']);
+export const FALLBACK_CODES: ReadonlySet<EngineErrorCode> = new Set(['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED']);
 /** Events that show an answer: once one is out, a failure is the turn's, never a backup's. */
 const ANSWER_EVENTS: ReadonlySet<EngineEvent['type']> = new Set(['text_delta', 'tool_call', 'approval_request', 'result']);
 
@@ -206,6 +223,7 @@ function backupRequest(request: EngineRunRequest, step: { engine: string; model?
   const turn: { -readonly [K in keyof EngineRunRequest]: EngineRunRequest[K] } = { ...request, engine: step.engine };
   delete turn.fallbacks;
   delete turn.onEngineSwitch;
+  delete turn.mayTakeOver;
   delete turn.model;
   // Model teams: effort is the role's pick for its own engine; a backup runs at its default.
   delete turn.effort;

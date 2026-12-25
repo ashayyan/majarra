@@ -2,6 +2,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { ROUTINE_FORECAST_HISTORY_MAX, ROUTINE_FORECAST_RUNS_MAX, isApiEngine, type Routine, type RoutineForecast } from '@majarra/shared';
 import { BotBudget, RUN_COST_SQL, runCostFrom, type BotBudgetSource } from '../ledger/bot-budget.js';
 import { localDay, localDayBounds } from '../ledger/usage-ledger.js';
+import { ChatFamily } from '../team/family.js';
 import { nextRunAfter } from './next-run.js';
 import type { RoutineStore } from './routine-store.js';
 
@@ -28,21 +29,23 @@ const DAY_MS = 24 * 3_600_000;
 const HISTORY_MS = 30 * DAY_MS;
 
 const SPENT_SQL = "SELECT cost_usd AS spent FROM cap_spend_daily WHERE day = ? AND scope = 'routine' AND scope_id = ?";
-/**
- * The routine's finished runs, newest first, each with the firing it belongs to: the prompt (the
- * last user message in its thread at or before the run started; the orchestrator writes it before
- * the runs, and a thread takes one message at a time). A room firing's runs share one prompt.
- * A run with no such message is a firing of its own.
- */
-const HISTORY_SQL = `SELECT rr.run_id AS id, COALESCE((SELECT m.id FROM message m
-    WHERE m.thread_id = r.thread_id AND m.role = 'user' AND m.created_at <= r.started_at
-    ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1), rr.run_id) AS firing
+/** The routine's finished runs, newest first. */
+const HISTORY_SQL = `SELECT rr.run_id AS id, r.thread_id AS threadId, r.started_at AS startedAt
   FROM routine_run rr JOIN run r ON r.id = rr.run_id
   WHERE rr.routine_id = ? AND r.started_at >= ? AND r.status IN ('done', 'error', 'cancelled')
   ORDER BY r.started_at DESC LIMIT ${ROUTINE_FORECAST_HISTORY_MAX}`;
+/** The last user message in a thread at or before a time. */
+const PROMPT_SQL = `SELECT id FROM message WHERE thread_id = ? AND role = 'user' AND created_at <= ?
+  ORDER BY created_at DESC, rowid DESC LIMIT 1`;
 const BOT_ENGINE_SQL = 'SELECT engine FROM bot WHERE id = ?';
 const ROOM_ENGINES_SQL = `SELECT b.engine AS engine FROM room_member m JOIN bot b ON b.id = m.bot_id
   WHERE m.room_id = ? AND b.archived_at IS NULL`;
+
+interface RoutineRunRow {
+  readonly id: string;
+  readonly threadId: string;
+  readonly startedAt: string;
+}
 
 export interface RoutineForecasterOptions {
   db: DatabaseSync;
@@ -59,7 +62,9 @@ export class RoutineForecaster {
   readonly #now: () => Date;
   readonly #spent: StatementSync;
   readonly #history: StatementSync;
+  readonly #prompt: StatementSync;
   readonly #runCost: StatementSync;
+  readonly #family: ChatFamily;
 
   constructor(options: RoutineForecasterOptions) {
     this.#db = options.db;
@@ -68,7 +73,9 @@ export class RoutineForecaster {
     this.#budget = options.budget ?? new BotBudget({ db: options.db, now: this.#now });
     this.#spent = this.#db.prepare(SPENT_SQL);
     this.#history = this.#db.prepare(HISTORY_SQL);
+    this.#prompt = this.#db.prepare(PROMPT_SQL);
     this.#runCost = this.#db.prepare(RUN_COST_SQL);
+    this.#family = new ChatFamily(this.#db);
   }
 
   /** The forecast for one routine; null when there is no such routine. */
@@ -115,18 +122,30 @@ export class RoutineForecaster {
 
   /**
    * The last 30 days' firings and what they cost: each firing's runs summed (a room firing is
-   * several runs), each run counted as the cap counts it. When the run limit was reached the
-   * oldest firing may be cut short, so it is left out.
+   * several runs, and so is one that helpers or a team worked on), each run counted as the cap
+   * counts it. When the run limit was reached the oldest firing may be cut short, so it is left out.
    */
   #history30(routineId: string, nowMs: number): { firings: number; totalUsd: number } {
-    const rows = this.#history.all(routineId, new Date(nowMs - HISTORY_MS).toISOString()) as { id: string; firing: string }[];
+    const rows = this.#history.all(routineId, new Date(nowMs - HISTORY_MS).toISOString()) as unknown as RoutineRunRow[];
     const cost = new Map<string, number>();
-    for (const { id, firing } of rows) cost.set(firing, (cost.get(firing) ?? 0) + runCostFrom(this.#runCost, id));
-    const oldest = rows.at(-1);
-    if (rows.length >= ROUTINE_FORECAST_HISTORY_MAX && cost.size > 1 && oldest) cost.delete(oldest.firing);
+    let oldest = '';
+    for (const run of rows) {
+      oldest = this.#firing(run);
+      cost.set(oldest, (cost.get(oldest) ?? 0) + runCostFrom(this.#runCost, run.id));
+    }
+    if (rows.length >= ROUTINE_FORECAST_HISTORY_MAX && cost.size > 1) cost.delete(oldest);
     let totalUsd = 0;
     for (const usd of cost.values()) totalUsd += usd;
     return { firings: cost.size, totalUsd };
+  }
+
+  /**
+   * The firing a run belongs to: the routine's prompt, the last user message in the routine's chat
+   * when the run started (the orchestrator writes it before the runs, and a chat takes one message
+   * at a time). A run with no such message is a firing of its own.
+   */
+  #firing(run: RoutineRunRow): string {
+    return (this.#prompt.get(this.#family.topChat(run.threadId), run.startedAt) as { id: string } | undefined)?.id ?? run.id;
   }
 
   #routineSpent(routineId: string, now: Date): number {

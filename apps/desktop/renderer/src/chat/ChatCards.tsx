@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
+import { APP_LANG, useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import { clarifyAnswer, readClarify, togglePick, type ClarifyPicks, type ClarifyQuestion } from './clarify';
 import { readTodos, todoProgress, todoTree, type TodoList, type TodoNode, type TodoStatus } from './todos';
 import type { ToolDetails } from './toolDetails';
@@ -11,10 +12,7 @@ import type { ToolEntry } from './chatState';
  * them is the engine's: shown as plain text in <bdi dir="auto">, like message text, never as markup.
  */
 
-const LISTS: Record<'ar' | 'en', Intl.ListFormat> = {
-  ar: new Intl.ListFormat('ar', { type: 'conjunction' }),
-  en: new Intl.ListFormat('en', { type: 'conjunction' }),
-};
+const LIST = new Intl.ListFormat(APP_LANG, { type: 'conjunction' });
 
 export type Loaded<T> = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; value: T };
 
@@ -68,7 +66,7 @@ function TodoBranch({ nodes, of }: { nodes: readonly TodoNode[]; of?: string }) 
     <ul className={of === undefined ? 'todo-list' : 'todo-list todo-sublist'} aria-label={of === undefined ? undefined : fillTemplate(t('agentsSubtasksLabel'), { title: of })}>
       {nodes.map(({ item, children }, i) => (
         <li key={i} className="todo-item" data-status={item.status} data-level={item.level > 0 ? item.level : undefined}>
-          <span className="todo-mark" aria-hidden="true" />
+          {item.status === 'done' ? <LineIcon name="check" size={14} className="todo-mark" /> : <span className="todo-mark" aria-hidden="true" />}
           <bdi className="todo-text" dir="auto">
             {item.text}
           </bdi>
@@ -123,12 +121,11 @@ export function ClarifyCard({
   onAnswer: (text: string) => void;
 }) {
   const t = useT();
-  const locale = useLocale();
   const id = useId();
   const [picks, setPicks] = useState<ClarifyPicks>(() => questions.map(() => []));
   const [own, setOwn] = useState('');
   const open = state === 'open';
-  const answer = clarifyAnswer(questions, picks, own, (labels) => LISTS[locale].format(labels));
+  const answer = clarifyAnswer(questions, picks, own, (labels) => LIST.format(labels));
   const canSend = open && answer !== '';
   const submit = (e: FormEvent) => {
     e.preventDefault();

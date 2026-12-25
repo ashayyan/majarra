@@ -6,10 +6,7 @@ import { ChatView } from '../src/chat/ChatView';
 import { withSkillRef } from '../src/chat/slash';
 import { createMockBridge } from '../src/mockBridge';
 import { appCommands, type AppCommandInput } from '../src/palette/appCommands';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
-
-const fill = (s: string, v: Record<string, string>) => Object.entries(v).reduce((out, [k, x]) => out.replace(`{${k}}`, x), s);
 
 describe('skills slash helpers', () => {
   it('puts /name at the start of the draft, replacing a skill already named there', () => {
@@ -25,12 +22,12 @@ describe('the composer opens the skills pop-up', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ reply: 'manual', skills: [{ name: 'greet', description: 'Greet a client', body: 'Say hello.' }] });
     render(<ChatView bridge={bridge} threadId={null} />);
-    const box = screen.getByRole('textbox', { name: ar.chatPromptLabel });
+    const box = screen.getByRole('textbox', { name: en.chatPromptLabel });
     await user.type(box, '/skills{Enter}');
-    const dialog = await screen.findByRole('dialog', { name: ar.skillsPopupTitle });
+    const dialog = await screen.findByRole('dialog', { name: en.skillsPopupTitle });
     expect(bridge.sent).toEqual([]);
     expect(box).toHaveValue('');
-    await user.click(await within(dialog).findByRole('button', { name: fill(ar.skillsUseLabel, { name: 'greet' }) }));
+    await user.click(await within(dialog).findByRole('button', { name: `${en.skillsUse}, Greet` }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(box).toHaveValue('/greet ');
     expect(box).toHaveFocus();
@@ -40,7 +37,7 @@ describe('the composer opens the skills pop-up', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ reply: 'manual', skills: [{ name: 'greet', description: 'Greet a client', body: 'Say hello.' }] });
     render(<ChatView bridge={bridge} threadId={null} />);
-    const box = screen.getByRole('textbox', { name: ar.chatPromptLabel });
+    const box = screen.getByRole('textbox', { name: en.chatPromptLabel });
     await user.type(box, '/nosuch for Sara{Enter}');
     expect(document.querySelector('.chat-slash-note')).toHaveTextContent('/nosuch');
     expect(box).toHaveValue('/nosuch for Sara');
@@ -54,37 +51,33 @@ describe('the composer opens the skills pop-up', () => {
     const bridge = createMockBridge({ reply: 'manual' });
     const onSkillsClosed = vi.fn();
     const { rerender } = render(<ChatView bridge={bridge} threadId={null} />);
-    await user.click(screen.getByRole('button', { name: ar.chatPlusMenu }));
-    await user.click(await screen.findByRole('menuitem', { name: ar.chatSkills }));
-    expect(screen.getByRole('dialog', { name: ar.skillsPopupTitle })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: en.chatPlusMenu }));
+    await user.click(await screen.findByRole('menuitem', { name: en.chatSkills }));
+    expect(screen.getByRole('dialog', { name: en.skillsPopupTitle })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     rerender(<ChatView bridge={bridge} threadId={null} skillsAsked onSkillsClosed={onSkillsClosed} />);
-    expect(screen.getByRole('dialog', { name: ar.skillsPopupTitle })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: ar.skillsPopupClose }));
+    expect(screen.getByRole('dialog', { name: en.skillsPopupTitle })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: en.memoryClose }));
     expect(onSkillsClosed).toHaveBeenCalledOnce();
   });
 });
 
 describe('palette', () => {
   const base: AppCommandInput = {
-    locale: 'en',
-    theme: 'dark',
     threads: [],
     canChat: true,
     newChat: () => undefined,
     focusComposer: () => undefined,
     openThread: () => undefined,
-    toggleTheme: () => undefined,
-    setLocale: () => undefined,
     stopAll: () => undefined,
   };
-  it('offers Skills with the app bridge, findable in both languages', () => {
+  it('offers Skills with the app bridge, findable by its label and other words', () => {
     expect(appCommands(base).some((c) => c.id === 'skills')).toBe(false);
     const run = vi.fn();
     const row = appCommands({ ...base, openSkills: run }).find((c) => c.id === 'skills');
     expect(row?.label).toBe(en.cmdSkills);
-    expect(row?.alt).toContain(ar.cmdSkills);
+    expect(row?.alt).toContain(en.cmdSkillsAlt);
     row?.run();
     expect(run).toHaveBeenCalledOnce();
   });

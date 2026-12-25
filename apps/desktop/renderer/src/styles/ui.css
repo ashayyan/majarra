@@ -1,0 +1,1325 @@
+/* The app's shared parts: one drawing of each control, used by every screen.
+   A screen's own stylesheet places these; it does not restyle them. A class two screens share
+   belongs here, so no screen breaks when another one changes its file. Colours, sizes and motion
+   come from tokens.css. Logical sides only.
+
+   Contents: buttons, fields, checks and switches, chips, rows, menus, sheets, tabs, limits,
+   notes, tags, key caps, views, numbers. The last part holds the older names of the same things. */
+
+/* ---------- Buttons ----------
+   .btn is the everyday button. One .btn-primary per view; .btn-quiet has no fill until the pointer
+   is on it; .btn-bad stops or deletes; .btn-bad-fill only in the step that confirms it. */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-block-size: var(--control-h);
+  padding-block: 6px;
+  padding-inline: 14px;
+  color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
+  text-align: center;
+  text-decoration: none;
+  background: var(--hover);
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    transform var(--dur-spring) var(--ease-spring),
+    background var(--dur-hover);
+}
+
+.btn:hover {
+  background: var(--press);
+}
+
+.btn:active {
+  transform: scale(0.95);
+}
+
+.btn-primary {
+  color: var(--on-ink);
+  background: var(--ink);
+}
+
+.btn-primary:hover {
+  background: var(--ink-press);
+}
+
+.btn-quiet {
+  color: var(--ink-2);
+  font-weight: 500;
+  background: transparent;
+}
+
+.btn-quiet:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.btn-bad {
+  color: var(--bad);
+}
+
+.btn-bad-fill,
+.btn-bad-fill:hover {
+  color: var(--on-ink);
+  background: var(--bad);
+}
+
+.btn-bad-fill:hover {
+  background: color-mix(in oklab, var(--bad) 85%, var(--ink));
+}
+
+.btn-small {
+  min-block-size: 30px;
+  padding-block: 4px;
+  padding-inline: 11px;
+  border-radius: var(--r-row);
+}
+
+/* Icon only: a square with an 18px LineIcon. The name is aria-label, and title for the pointer. */
+.btn-icon {
+  flex: none;
+  inline-size: var(--control-h);
+  padding: 0;
+  color: var(--ink-2);
+  background: transparent;
+  border-radius: var(--r-row);
+}
+
+.btn-icon:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.btn-icon:active {
+  transform: scale(0.88);
+}
+
+/* A toggle that is on: an edge as well as a lighter fill, so it never rests on shade alone. */
+.btn[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--press);
+  box-shadow: inset 0 0 0 1px var(--control);
+}
+
+.btn-icon[aria-pressed='true'] {
+  background: var(--hover);
+  box-shadow: none;
+}
+
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn:disabled:active,
+.btn[aria-disabled='true']:active {
+  transform: none;
+}
+
+.line-icon {
+  flex: none;
+}
+
+/* ---------- Fields ---------- */
+
+.field,
+.bot-input,
+.memory-input,
+.connections-input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 38px;
+  padding-block: 7px;
+  padding-inline: var(--s-3);
+  color: var(--ink);
+  font: 400 var(--t-ui)/22px var(--font);
+  background: var(--side);
+  border: 1px solid var(--control);
+  border-radius: var(--r-row);
+  transition: border-color var(--dur-hover);
+}
+
+:is(.field, .bot-input, .memory-input, .connections-input):hover {
+  border-color: var(--mute);
+}
+
+:is(.field, .bot-input, .memory-input, .connections-input):focus-visible {
+  border-color: transparent;
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -1px;
+}
+
+:is(.field, .bot-input, .memory-input, .connections-input)::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+
+:is(.field, .bot-input, .memory-input, .connections-input)[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+
+:is(.field, .bot-input, .memory-input, .connections-input):disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+textarea:is(.field, .bot-input, .memory-input, .connections-input) {
+  min-block-size: 76px;
+  resize: vertical;
+}
+
+/* The arrow is the app's own chevron, not the one the system draws. */
+select:is(.field, .bot-input, .memory-input, .connections-input) {
+  padding-inline-end: 32px;
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  select:is(.field, .bot-input, .memory-input, .connections-input) {
+    background-image: none;
+    appearance: auto;
+  }
+}
+
+.bot-role {
+  min-block-size: 112px;
+}
+
+/* A label, its field and what is said about it, one under the other. */
+.field-group,
+.bot-field,
+.connections-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bot-field legend {
+  padding: 0;
+  margin-block-end: 6px;
+}
+
+.memory-add-row,
+.connections-add-row,
+.phone-topic-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+}
+
+.memory-add-row .field-hint {
+  flex: 1 1 14rem;
+}
+
+.phone-topic-row {
+  gap: var(--s-2);
+}
+
+/* Addresses and codes: the letters must tell apart. */
+.phone-topic-row .connections-input {
+  flex: 1 1 16rem;
+  inline-size: auto;
+  font-family: var(--mono);
+}
+
+.field-label {
+  color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
+}
+
+.field-hint,
+.field-count,
+.field-error {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.field-hint {
+  max-inline-size: 68ch;
+  text-wrap: pretty;
+}
+
+.field-error {
+  color: var(--bad);
+}
+
+/* ---------- Checks and switches ----------
+   The native checkbox, drawn. With role="switch" it is a setting that takes effect at once. */
+
+.check,
+.memory-check,
+.phone-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: var(--control-h);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.phone-check {
+  display: flex;
+}
+
+:where(input:is([type='checkbox'], [type='radio']):not([role='switch'])) {
+  appearance: none;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  margin: 0;
+  background: transparent;
+  border: 1.5px solid var(--control);
+  border-radius: var(--r-small);
+  cursor: pointer;
+}
+
+:where(input[type='radio']) {
+  border-radius: 50%;
+}
+
+/* The tick: two sides of a small box, turned. A radio gets a dot. */
+:where(input[type='checkbox']:not([role='switch']))::before {
+  content: '';
+  inline-size: 5px;
+  block-size: 9px;
+  margin-block-start: -2px;
+  border: solid var(--on-ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+  transition: transform var(--dur-spring) var(--ease-spring);
+}
+
+:where(input[type='radio'])::before {
+  content: '';
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--on-ink);
+  border-radius: 50%;
+  transform: scale(0);
+  transition: transform var(--dur-spring) var(--ease-spring);
+}
+
+:where(input:is([type='checkbox'], [type='radio']):not([role='switch']):checked) {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+:where(input[type='checkbox']:not([role='switch']):checked)::before {
+  transform: rotate(45deg) scale(1);
+}
+
+:where(input[type='radio']:checked)::before {
+  transform: scale(1);
+}
+
+input[role='switch'] {
+  appearance: none;
+  position: relative;
+  flex: none;
+  inline-size: 38px;
+  block-size: 24px;
+  margin: 0;
+  background: transparent;
+  border: 1.5px solid var(--control);
+  border-radius: 12px;
+  cursor: pointer;
+  transition:
+    background var(--dur-hover),
+    border-color var(--dur-hover);
+}
+
+input[role='switch']::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 3.5px;
+  inset-inline-start: 3.5px;
+  inline-size: 14px;
+  block-size: 14px;
+  background: var(--ink-2);
+  border-radius: 50%;
+  transition: transform var(--dur-spring) var(--ease-spring);
+}
+
+input[role='switch']:checked {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+input[role='switch']:checked::before {
+  background: var(--on-ink);
+  transform: translateX(14px);
+}
+
+input[role='switch']:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* A setting: its words on the start side, its switch on the end side, the hint right under the words. */
+.setting,
+.settings-screen :is(.phone-check, .memory-check):has(> input[role='switch']) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-block-size: 40px;
+}
+
+.settings-screen :is(.phone-check, .memory-check) > input[role='switch'] {
+  order: 2;
+}
+
+.settings-screen :is(.phone-check, .memory-check):has(> input[role='switch']) + .field-hint {
+  max-inline-size: 560px;
+  margin-block-start: calc(-1 * var(--s-3));
+}
+
+/* ---------- Chips: a quiet choice in a row of them ---------- */
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) 6px;
+}
+
+.chip,
+.gallery-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-block-size: 32px;
+  padding-block: 5px;
+  padding-inline: 10px;
+  color: var(--ink-2);
+  font: 500 var(--t-ui)/20px var(--font);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+  transition: background var(--dur-hover);
+}
+
+:is(.chip, .gallery-chip):hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+:is(.chip, .gallery-chip):is([aria-pressed='true'], [aria-checked='true']) {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+/* In a bot's chat a chip that is on takes the bot's colour. */
+.chip[data-hue][aria-pressed='true'] {
+  color: color-mix(in oklab, var(--hue) 70%, var(--ink-press));
+  background: color-mix(in oklab, var(--hue) 18%, var(--raise));
+  box-shadow: none;
+}
+
+/* ---------- Rows: everything that can be opened from a list ----------
+   <button class="row">icon or planet, <span class="row-text"><b>Name</b><small>Last line</small></span>, end</button> */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 36px;
+  padding-block: 6px;
+  padding-inline: var(--s-2);
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
+  text-align: start;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  transition:
+    background var(--dur-hover),
+    color var(--dur-hover);
+}
+
+:is(button, a, summary, label).row {
+  cursor: pointer;
+}
+
+:is(button, a, summary, label).row:hover {
+  color: var(--ink);
+  background: var(--raise);
+}
+
+.row:is([aria-current]:not([aria-current='false']), [aria-selected='true']) {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.row-text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.row-text > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-text > :first-child {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.row-text > :not(:first-child) {
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 17px;
+}
+
+.row-text [data-needs-you] {
+  color: var(--sun);
+}
+
+/* The time, a count or a key at the end of a row. */
+.row-end {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+/* A plain list: no bullets, rows one under another. */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- Menus: they float, so they have a shadow ----------
+   Set transform-origin to the corner of the control the menu came from. */
+
+.menu {
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 220px;
+  max-block-size: min(28rem, 70vh);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--pop);
+  border: 0;
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
+  transform-origin: 0 100%;
+  animation: menu-in var(--dur-menu) var(--ease-out);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+}
+
+.menu .row {
+  min-block-size: 34px;
+}
+
+.menu .row:is(:hover, :focus-visible, [aria-selected='true']) {
+  color: var(--ink);
+  background: var(--pop-hover);
+}
+
+.menu .row:focus-visible {
+  outline-offset: -2px;
+}
+
+.menu .row[data-bad] {
+  color: var(--bad);
+}
+
+/* ---------- Sheets and dialogs ----------
+   .sheet is a dialog in the middle, over .sheet-veil. */
+
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+
+.sheet-veil {
+  position: fixed;
+  inset: 0;
+  background: var(--veil);
+  animation: veil-in 200ms ease-out;
+}
+
+@keyframes veil-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.sheet {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+}
+
+.sheet {
+  inset-block-start: 12vh;
+  inset-inline: 0;
+  inline-size: min(560px, 100vw - 24px);
+  max-block-size: 76vh;
+  margin-inline: auto;
+  border-radius: var(--r-card);
+  animation: menu-in var(--dur-menu) var(--ease-out);
+}
+
+.sheet-head {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding-block: 18px var(--s-3);
+  padding-inline: var(--s-5);
+}
+
+.sheet-title {
+  margin: 0;
+  color: var(--ink);
+  font: 620 var(--t-head)/28px var(--font);
+  font-stretch: var(--wide);
+  text-wrap: balance;
+}
+
+.sheet-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding-block: var(--s-2) var(--s-5);
+  padding-inline: var(--s-5);
+  overflow-y: auto;
+}
+
+.sheet-foot {
+  flex: none;
+  padding-block: var(--s-3);
+  padding-inline: var(--s-5);
+  border-block-start: 1px solid var(--line);
+}
+
+.sheet[data-small] {
+  inline-size: min(460px, 100vw - 24px);
+}
+
+.sheet[data-small] .sheet-title {
+  font-size: var(--t-lead);
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.sheet[data-small] .sheet-title:focus {
+  outline: none;
+}
+
+.sheet[data-small] .sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-block-start: 0;
+}
+
+.sheet[data-small] p {
+  margin: 0;
+}
+
+.sheet[data-small] .sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+:is(.sheet, .sheet-veil)[data-motion='still'] {
+  animation: none;
+}
+
+@media (max-width: 760px) {
+  .sheet-head,
+  .sheet-body,
+  .sheet-foot {
+    padding-inline: var(--s-4);
+  }
+}
+
+/* ---------- Tabs ---------- */
+
+.tabs,
+.group-tabs {
+  display: flex;
+  /* A second row before any name hides past the edge. */
+  flex-wrap: wrap;
+  gap: 2px;
+  max-inline-size: 100%;
+}
+
+:is(.tabs, .group-tabs) > [role='tab'] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-block-size: 32px;
+  padding-block: 5px;
+  padding-inline: 11px;
+  color: var(--mute);
+  font: 520 var(--t-ui)/20px var(--font);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+  transition:
+    background var(--dur-hover),
+    color var(--dur-hover);
+}
+
+:is(.tabs, .group-tabs) > [role='tab']:hover {
+  color: var(--ink);
+}
+
+:is(.tabs, .group-tabs) > [role='tab'][aria-selected='true'] {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.group-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.group-panel[hidden] {
+  display: none;
+}
+
+/* ---------- A limit: how much of a plan or a cap is used ----------
+   <span class="bar" style="--used: 0.62" role="meter" ...></span>, always with its number in words. */
+
+.bar {
+  display: block;
+  inline-size: 100%;
+  block-size: 8px;
+  overflow: hidden;
+  background: var(--hover);
+  border-radius: 4px;
+}
+
+.bar::before {
+  content: '';
+  display: block;
+  block-size: 100%;
+  background: var(--ink-2);
+  border-radius: inherit;
+  transform: translateX(calc((min(var(--used, 0), 1) - 1) * 100%));
+  animation: bar-in 900ms var(--ease-out);
+}
+
+@keyframes bar-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/* Close to its limit, or full. Red, as the sidebar says it: nothing here waits for an answer. */
+.bar[data-near]::before {
+  background: var(--bad);
+}
+
+/* ---------- Notes: something the app says, beside the work ---------- */
+
+.note,
+.suhail-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-3) 14px;
+  color: var(--ink);
+  background: var(--raise);
+  border-radius: 12px;
+}
+
+.note[data-tone='bad'] {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--bad) 45%, var(--raise));
+}
+
+.suhail-note-mark {
+  flex: none;
+  margin-block-start: 1px;
+  color: var(--bad);
+}
+
+.suhail-note[data-tone='notice'] .suhail-note-mark {
+  color: var(--ink-2);
+}
+
+.suhail-note-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.suhail-note-text {
+  margin: 0;
+  color: var(--ink);
+}
+
+.suhail-note-aside {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* A question that must be answered before something is lost. */
+.confirm,
+.fact-forget {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding-block: var(--s-3);
+  padding-inline: 14px;
+  background: var(--raise);
+  border-radius: 12px;
+}
+
+.fact-forget {
+  margin-block-start: var(--s-2);
+}
+
+.fact-forget-title {
+  margin: 0;
+  color: var(--ink);
+  font: 600 var(--t-ui)/20px var(--font);
+}
+
+.fact-forget-body {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.fact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+:is(.fact-edit, .fact-forget) .fact-actions {
+  margin-block-start: var(--s-2);
+}
+
+/* ---------- Tags and key caps ---------- */
+
+.tag,
+.connection-tag,
+.catalogue-tier {
+  justify-self: end;
+  padding-block: 1px;
+  padding-inline: 7px;
+  color: var(--ink-2);
+  font: 500 var(--t-small)/18px var(--font);
+  white-space: nowrap;
+  background: var(--hover);
+  border-radius: 6px;
+}
+
+.tag[data-tone='needs-you'],
+.connection-tag[data-status='needs_sign_in'] {
+  color: var(--sun);
+}
+
+kbd {
+  padding-block: 1px;
+  padding-inline: 6px;
+  color: var(--mute);
+  font: 500 var(--t-small)/16px var(--font);
+  background: var(--raise);
+  border-radius: var(--r-small);
+}
+
+.keys {
+  display: inline-flex;
+  gap: var(--s-1);
+}
+
+/* ---------- Views: one column in the main surface ----------
+   <section class="view"><ViewHead … /><div class="view-body">…</div></section> (states/ViewHead.tsx) */
+
+.view,
+.connections {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  inline-size: min(720px, 100%);
+  margin-inline: auto;
+  padding-block: 22px var(--s-7);
+}
+
+.view-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+}
+
+.view-head h2 {
+  margin: 0;
+  color: var(--ink);
+  font: 620 var(--t-view)/38px var(--font);
+  font-stretch: var(--wide);
+  letter-spacing: -0.012em;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.view-head p {
+  max-inline-size: 60ch;
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+/* The words take the room there is; the actions go under them only when there is none left. */
+.view-head > :first-child {
+  flex: 1 1 280px;
+  min-inline-size: 0;
+}
+
+.view-body {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-inline-size: 0;
+}
+
+/* A part of a view: its title, a line about it, then its rows. */
+.view-part,
+.phone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-inline-size: 0;
+}
+
+.view-part + .view-part,
+.phone + .phone {
+  padding-block-start: 28px;
+  border-block-start: 1px solid var(--line);
+}
+
+.view-part > h3,
+.catalogue-title {
+  margin: 0;
+  color: var(--ink);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+}
+
+.catalogue-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-inline-size: 60ch;
+}
+
+.catalogue-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+}
+
+.catalogue-sync p {
+  margin: 0;
+}
+
+.connections-error {
+  margin: 0;
+  color: var(--bad);
+}
+
+.connections-notice {
+  min-block-size: 20px;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.connection-name {
+  color: var(--ink);
+  font: 600 var(--t-ui)/20px var(--font);
+}
+
+.connection-url {
+  overflow: hidden;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--mono);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fact-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.fact-text {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* An empty place: one quiet icon over the sentence that says what will come. */
+.empty-mark {
+  flex: none;
+  color: var(--mute);
+}
+
+/* How a piece of work goes (states/WorkMark.tsx): a turning ring, a ring that needs you, a drawn check. */
+.work-mark {
+  flex: none;
+  fill: none;
+  stroke: var(--control);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.work-mark-arc {
+  stroke: var(--hue);
+  stroke-dasharray: 14 40;
+  transform-origin: center;
+}
+
+.work-mark path {
+  stroke: var(--ink);
+}
+
+.work-mark[data-state='waiting'],
+.work-mark[data-state='waiting'] path {
+  stroke: var(--sun);
+}
+
+/* Who said it, where a bot's name stands in a line of text. */
+.speaker-planet {
+  display: inline-block;
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+  background: var(--mute);
+  border-radius: 50%;
+}
+
+@media (max-width: 760px) {
+  .view-head {
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+
+  .view-head > :first-child {
+    flex: none;
+    inline-size: 100%;
+  }
+
+  .view-head h2 {
+    font-size: var(--t-head);
+    line-height: 28px;
+  }
+
+  .view,
+  .connections {
+    padding-block-start: var(--s-3);
+  }
+}
+
+/* ---------- Numbers ---------- */
+
+.figure {
+  color: var(--ink);
+  font: 620 var(--t-head)/28px var(--font);
+  font-stretch: var(--wide);
+}
+
+.figure-main {
+  font-size: var(--t-view);
+  line-height: 38px;
+}
+
+/* ---------- A part of the screen: its title, an action for all of it, its rows ---------- */
+
+.app-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.app-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+  min-block-size: 32px;
+}
+
+.app-part-intro {
+  max-inline-size: 64ch;
+  margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+/* ---------- Rows ---------- */
+
+.app-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The fill reaches past the words, so the logos stand on the column's edge. */
+.app-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  /* A second line that is empty takes no part of the height. */
+  align-content: center;
+  gap: 0 var(--s-3);
+  min-block-size: 56px;
+  margin-inline: calc(-1 * var(--s-2));
+  padding: var(--s-2);
+  border-radius: var(--r-row);
+}
+
+/* A row with no logo of its own. */
+.app-row[data-plain] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-block-size: 44px;
+}
+
+.app-row[data-plain] > .app-more {
+  grid-column: 1 / -1;
+}
+
+.app-row:hover,
+.app-row:has(.row-menu[data-open]) {
+  background: var(--raise);
+}
+
+.app-words {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.app-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s-2);
+}
+
+.app-words .connection-name {
+  overflow-wrap: anywhere;
+}
+
+.app-state {
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.app-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+/* The dots, and a quiet button at the end of a title, line up with the column's edge. */
+.app-end > .row-menu:last-child {
+  margin-inline-end: -6px;
+}
+
+.app-end > .btn-quiet:last-child,
+.app-part-head > .btn-quiet {
+  margin-inline-end: -11px;
+}
+
+/* What a row says under itself: a question, an error, a code, the values it needs. */
+.app-more {
+  grid-column: 2 / -1;
+  margin-block-start: var(--s-2);
+}
+
+.app-more:empty {
+  margin-block-start: 0;
+}
+
+.app-ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+/* ---------- The rest of what a row can do ---------- */
+
+.row-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.row-menu > .btn-icon {
+  inline-size: 30px;
+  min-block-size: 30px;
+}
+
+.row-menu-list {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  transform-origin: 100% 0;
+}
+
+.row-menu-list[data-up] {
+  inset-block: auto calc(100% + 4px);
+  transform-origin: 100% 100%;
+}
+
+/* ---------- The part a person does once ---------- */
+
+.setup-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  inline-size: fit-content;
+  min-block-size: var(--control-h);
+  color: var(--ink-2);
+  font: 520 var(--t-ui)/20px var(--font);
+  list-style: none;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.setup-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.setup-fold > summary:hover,
+.setup-fold[open] > summary {
+  color: var(--ink);
+}
+
+.setup-fold-mark {
+  color: var(--mute);
+}
+
+[open] > summary > .setup-fold-mark {
+  transform: rotate(90deg);
+}
+
+.setup-fold-state {
+  color: var(--mute);
+  font-weight: 400;
+}
+
+.setup-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  max-inline-size: 600px;
+  padding-block: var(--s-2) var(--s-4);
+  padding-inline-start: var(--s-5);
+}
+
+.setup-fold .phone-steps {
+  color: var(--ink-2);
+}
+
+.setup-fold .phone-steps li + li {
+  margin-block-start: var(--s-2);
+}
+
+.setup-fold > summary:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---------- Groups of a screen (Settings has them too) ---------- */
+
+.group-tab:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .app-row {
+    align-items: start;
+  }
+
+  .app-end {
+    gap: var(--s-1);
+    align-self: center;
+  }
+
+  .app-end > .btn-quiet:first-child {
+    margin-inline-start: -11px;
+  }
+
+  /* Words need the width more than the state does: it stays only where the person has something to do. */
+  .app-row:not([data-plain]):has(.app-end > .btn) .app-end {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+    margin-block-start: var(--s-2);
+  }
+}

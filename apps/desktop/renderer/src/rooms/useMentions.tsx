@@ -2,11 +2,12 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefO
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { filterMembers, mentionAt } from './mentions';
+import { PlanetDot } from '../planets/PlanetDot';
 import type { Speaker } from './RoomSky';
 
 /**
- * @mention autocomplete for a room thread's composer (P2-F2): the WAI-ARIA combobox pattern on the
- * textarea. Typing `@` opens a listbox of the room's members filtered as you type (NFC + lower case,
+ * @mention autocomplete for a room thread's composer (P2-F2). The box stays a text box, the one
+ * role a textarea may have. Typing `@` opens a listbox of the room's members filtered as you type (NFC + lower case,
  * like main's routing); focus stays in the box and aria-activedescendant marks the option. Arrows
  * move (wrapping), Enter or Tab inserts "@Name ", Escape closes until the next `@`. Keys are never
  * taken while an IME is composing.
@@ -14,9 +15,7 @@ import type { Speaker } from './RoomSky';
 export interface Mentions {
   /** Spread on the textarea. */
   boxProps: {
-    role?: 'combobox';
     'aria-autocomplete'?: 'list';
-    'aria-expanded'?: boolean;
     'aria-controls'?: string;
     'aria-activedescendant'?: string;
   };
@@ -112,9 +111,7 @@ export function useMentions({
 
   const boxProps: Mentions['boxProps'] = on
     ? {
-        role: 'combobox',
         'aria-autocomplete': 'list',
-        'aria-expanded': open,
         'aria-controls': listId,
         ...(open && current >= 0 ? { 'aria-activedescendant': optionId(current) } : {}),
       }
@@ -135,7 +132,7 @@ export function useMentions({
             onClick={() => pick(m)}
             onMouseMove={() => i !== current && setActive(i)}
           >
-            <span className="speaker-planet" data-planet={m.avatar} aria-hidden="true" />
+            <PlanetDot color={m.avatar} />
             <span className="mention-name" dir="auto">
               {m.name}
             </span>

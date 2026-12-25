@@ -1,154 +1,60 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`ApprovalCard (P1-F2a) > matches the dark theme snapshot 1`] = `
+exports[`ApprovalCard (P1-F2a) > matches the snapshot 1`] = `
 <section
   aria-labelledby="ID"
-  class="card approval-card"
+  class="approval-card"
 >
-  <h3
-    class="approval-title"
-    id="ID"
-  >
-    يستأذنك البوت
-  </h3>
-  <dl
-    class="approval-meta"
-  >
-    <div>
-      <dt>
-        الأداة
-      </dt>
-      <dd>
-        <code
-          class="approval-tool"
-          dir="ltr"
-        >
-          Bash
-        </code>
-      </dd>
-    </div>
-    <div>
-      <dt>
-        السبب
-      </dt>
-      <dd>
-        <span
-          class="approval-risk"
-          data-risk="shell"
-        >
-          يشغّل أمرًا على جهازك
-        </span>
-      </dd>
-    </div>
-  </dl>
-  <p
-    class="approval-label"
-    id="ID"
-  >
-    الخطوة
-  </p>
-  <pre
-    aria-labelledby="ID"
-    class="approval-command"
-    dir="ltr"
-    role="region"
-    tabindex="0"
-  >
-    <code>
-      Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"
-    </code>
-  </pre>
   <div
-    class="approval-actions"
+    class="approval-words"
   >
-    <button
-      class="btn btn-ghost"
-      type="button"
+    <h3
+      class="approval-title"
+      id="ID"
     >
-      ارفض
-    </button>
-    <button
-      class="btn btn-primary"
-      type="button"
+      The bot wants to run this command
+    </h3>
+    <p
+      class="approval-line"
     >
-      اسمح
-    </button>
+      <span
+        class="approval-risk"
+        data-risk="shell"
+      >
+        It runs on this PC
+      </span>
+    </p>
+    <pre
+      aria-label="Command"
+      class="approval-command"
+      id="ID"
+      role="region"
+      tabindex="0"
+    >
+      <code>
+        Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"
+      </code>
+    </pre>
   </div>
-</section>
-`;
-
-exports[`ApprovalCard (P1-F2a) > matches the light theme snapshot 1`] = `
-<section
-  aria-labelledby="ID"
-  class="card approval-card"
->
-  <h3
-    class="approval-title"
-    id="ID"
-  >
-    يستأذنك البوت
-  </h3>
-  <dl
-    class="approval-meta"
-  >
-    <div>
-      <dt>
-        الأداة
-      </dt>
-      <dd>
-        <code
-          class="approval-tool"
-          dir="ltr"
-        >
-          Bash
-        </code>
-      </dd>
-    </div>
-    <div>
-      <dt>
-        السبب
-      </dt>
-      <dd>
-        <span
-          class="approval-risk"
-          data-risk="shell"
-        >
-          يشغّل أمرًا على جهازك
-        </span>
-      </dd>
-    </div>
-  </dl>
-  <p
-    class="approval-label"
-    id="ID"
-  >
-    الخطوة
-  </p>
-  <pre
-    aria-labelledby="ID"
-    class="approval-command"
-    dir="ltr"
-    role="region"
-    tabindex="0"
-  >
-    <code>
-      Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"
-    </code>
-  </pre>
   <div
     class="approval-actions"
   >
     <button
-      class="btn btn-ghost"
+      aria-keyshortcuts="Escape"
+      class="btn"
+      data-deny=""
+      title="Deny (Esc)"
       type="button"
     >
-      ارفض
+      Deny
     </button>
     <button
+      aria-keyshortcuts="Control+Enter"
       class="btn btn-primary"
+      title="Allow once (Ctrl+Enter)"
       type="button"
     >
-      اسمح
+      Run this command
     </button>
   </div>
 </section>

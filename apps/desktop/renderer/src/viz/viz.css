@@ -1,38 +1,240 @@
-/* Interactive visuals in a reply (composer, 2026-12-19): charts, dashboards, tables, HTML frames. */
-.viz-chart {
+/* Interactive visuals in a reply and in the work panel: charts, dashboards, tables and a bot's own
+   page. One surface each: a chart in a dashboard stands on the dashboard's. Text keeps the text
+   colours; a colour only marks its series. */
+
+.viz-chart,
+.viz-view,
+.viz-dash,
+.viz-html {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-inline-size: 0;
   margin: 0;
+  padding: var(--s-4);
+  background: var(--raise);
+  border-radius: var(--r-card);
+  container-type: inline-size;
+}
+
+:is(.viz-dash :is(.viz-chart, .viz-view), .viz-chart[data-bare]) {
+  gap: var(--s-2);
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+
+/* The title, with what can be done with the visual at its end. */
+.viz-head,
+.viz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s-2);
+  min-inline-size: 0;
+}
+
+.viz-head > :is(.viz-title, .viz-dash-title) {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+}
+
+.viz-actions {
+  flex-wrap: nowrap;
+  gap: 2px;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+.viz-head .btn-small {
+  padding-inline: 8px;
+}
+
+.viz-actions .btn[aria-expanded='true'] {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+/* A narrow head keeps the icon, and the word for those who hear it. */
+@container (max-width: 360px) {
+  .viz-actions > .btn-quiet > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .viz-actions > .btn-quiet {
+    position: relative;
+    min-inline-size: 34px;
+  }
+}
+
+.viz-none {
+  display: grid;
+  gap: var(--s-2);
+  place-content: center;
+  place-items: center;
+  min-block-size: 120px;
+  color: var(--ink-2);
+}
+
+.viz-none > p {
+  margin: 0;
+}
+
+/* ---------- Change: how rows are shown ---------- */
+
+.viz-controls {
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
-  padding: var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
   min-inline-size: 0;
+  font: 400 var(--t-ui)/20px var(--font);
+}
+
+:is(.viz-view, .viz-dash) .viz-controls {
+  padding-block: var(--s-2) var(--s-3);
+  border-block: 1px solid var(--line);
+}
+
+.viz-part {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0 var(--s-3);
+}
+
+.viz-part-name {
+  color: var(--mute);
+  font: 400 var(--t-small)/32px var(--font);
+}
+
+.viz-part-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.viz-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-inline: -2px;
+}
+
+.viz-chip {
+  max-inline-size: 100%;
+  padding-inline: 9px;
+}
+
+.viz-chip > bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The mark itself is drawn by the chip, except for the ticks of several at once. */
+.viz-chip > input[type='radio'] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.viz-chip:has(> input[type='radio']:checked) {
+  color: var(--ink);
+  background: var(--press);
+}
+
+.viz-chip:has(> input:focus-visible) {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 1px;
+}
+
+.viz-chip > input[type='checkbox'] {
+  inline-size: 16px;
+  block-size: 16px;
+  outline-color: transparent;
+}
+
+.viz-select {
+  inline-size: auto;
+  max-inline-size: 100%;
+  min-block-size: 32px;
+  padding-block: 3px;
+}
+
+.viz-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+  inline-size: 100%;
+}
+
+.viz-filter > .viz-select {
+  flex: 1 1 0;
+  min-inline-size: 5.5rem;
+  max-inline-size: 11rem;
+}
+
+.viz-filter-value {
+  flex: 1 1 5rem;
+  inline-size: 5rem;
+  max-inline-size: 11rem;
+  min-block-size: 32px;
+  padding-block: 3px;
+}
+
+.viz-table-wrap > .keep {
+  margin-inline-start: -8px;
+}
+
+.viz-add {
+  margin-inline-start: -8px;
 }
 
 .viz-title,
 .viz-dash-title {
   margin: 0;
-  font: 600 14px/1.4 var(--f-body);
-  color: var(--canopus);
+  color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.viz-dash-title {
+  font: 600 var(--t-read)/22px var(--font);
+}
+
+/* ---------- The plot ---------- */
+
+.viz-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
 }
 
 .viz-plot {
   position: relative;
-  border-radius: var(--radius-s);
+  min-inline-size: 0;
+  border-radius: var(--r-small);
 }
 
 .viz-plot:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 4px;
 }
 
 .viz-svg {
   display: block;
   inline-size: 100%;
   block-size: auto;
-  touch-action: none;
+  overflow: visible;
+  touch-action: pan-y;
   user-select: none;
 }
 
@@ -45,43 +247,66 @@
   stroke-width: 1;
 }
 
-.viz-axis {
-  stroke: var(--muted);
+.viz-axis,
+.viz-cursor {
+  stroke: var(--control);
   stroke-width: 1;
 }
 
-.viz-cursor {
-  stroke: var(--muted);
-  stroke-dasharray: 3 3;
+/* Marks that meet or cross keep a line of the surface between them. */
+.viz-mark {
+  stroke: var(--raise);
+  stroke-width: 2;
+}
+
+/* A dot keeps its full size and has the line around it. */
+circle.viz-mark {
+  stroke-width: 4;
+  paint-order: stroke;
 }
 
 .viz-brush {
-  fill: var(--gold);
-  fill-opacity: 0.15;
-  stroke: var(--gold);
+  fill: var(--ink);
+  fill-opacity: 0.1;
 }
 
-.viz-tick,
-.viz-axis-label {
-  fill: var(--muted);
-  font: 400 11px/1 var(--f-num, var(--f-body));
+.viz-tick {
+  fill: var(--mute);
+  font: 400 var(--t-small)/1 var(--font);
 }
 
-.viz-axis-label {
-  font-weight: 600;
+.viz-axis-label,
+.viz-help {
+  margin: 0;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  text-wrap: pretty;
 }
+
+.viz-chart > .viz-axis-label:not(.viz-axis-label--x) {
+  margin-block-end: calc(-1 * var(--s-1));
+}
+
+.viz-axis-label--x {
+  margin-block-start: -6px;
+  text-align: end;
+}
+
+/* ---------- The values under the pointer ---------- */
 
 .viz-tip {
   position: absolute;
-  inset-block-start: var(--s-2);
-  inline-size: 160px;
-  padding: var(--s-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: var(--raised);
+  z-index: 1;
+  inset-block-start: 0;
+  inline-size: max-content;
+  max-inline-size: 13rem;
+  padding: var(--s-2) var(--s-3);
+  color: var(--ink-2);
+  font: 400 var(--t-small)/20px var(--font);
+  background: var(--pop);
+  border-radius: var(--r-row);
+  box-shadow: var(--shadow-pop);
   pointer-events: none;
-  font: 400 12px/1.4 var(--f-body);
-  color: var(--canopus);
 }
 
 .viz-tip p {
@@ -89,51 +314,69 @@
 }
 
 .viz-tip-title {
-  font-weight: 600;
+  color: var(--mute);
   overflow-wrap: anywhere;
 }
 
 .viz-tip-line {
-  display: flex;
-  align-items: center;
-  gap: var(--s-1);
+  display: grid;
+  grid-template-columns: 12px auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .viz-tip-value {
-  margin-inline-start: auto;
-  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  font-weight: 600;
 }
 
-.viz-swatch {
-  flex: none;
-  inline-size: 10px;
-  block-size: 10px;
+/* A short stroke of the series' colour. */
+.viz-key {
+  align-self: start;
+  block-size: 3px;
+  margin-block-start: 9px;
   border-radius: 2px;
 }
+
+/* ---------- The series ---------- */
 
 .viz-legend {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1);
+  gap: 0 var(--s-1);
+  margin-inline: -8px;
 }
 
 .viz-legend-item {
   display: inline-flex;
   align-items: center;
-  gap: var(--s-1);
+  gap: 7px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   min-block-size: 28px;
-  padding-inline: var(--s-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
+  padding-inline: 8px;
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
+  text-align: start;
   background: none;
-  color: var(--canopus);
-  font: 400 12px/1.4 var(--f-body);
+  border: 0;
+  border-radius: var(--r-row);
   cursor: pointer;
 }
 
+.viz-legend-item > bdi {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.viz-legend-item:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
 .viz-legend-item[aria-pressed='false'] {
-  color: var(--muted);
+  color: var(--mute);
   text-decoration: line-through;
 }
 
@@ -141,194 +384,343 @@
   opacity: 0.3;
 }
 
+.viz-swatch {
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 3px;
+}
+
+.viz-share {
+  color: var(--ink);
+  font-weight: 560;
+}
+
 .viz-legend-item:focus-visible,
-.viz-sort:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
+.viz-sort:focus-visible,
+.viz-data > summary:focus-visible,
+:is(.viz-html-code, .viz-fallback pre):focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 1px;
 }
 
-.viz-help {
+/* A pie and its parts stand side by side where there is room. */
+@container (min-width: 440px) {
+  [data-type='pie'] > .viz-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--s-4);
+  }
+
+  [data-type='pie'] .viz-legend {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* ---------- As tall as what it stands in ---------- */
+
+.viz-chart[data-fill] {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+[data-fill] > .viz-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+[data-fill] .viz-plot {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+/* The plot gives the drawing its size, never the other way round. */
+[data-fill] .viz-svg {
+  position: absolute;
+  inset: 0;
+  block-size: 100%;
+}
+
+[data-fill] .viz-legend {
+  flex: none;
+  max-block-size: 58px;
+  overflow-y: auto;
+}
+
+[data-fill] > .viz-foot {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+
+[data-fill] .viz-zoom {
   margin: 0;
+  background: var(--raise);
+  border-radius: var(--r-row);
 }
 
-.viz-data summary {
-  cursor: pointer;
-  font: 400 12px/1.4 var(--f-body);
-  color: var(--muted);
+[data-fill] .viz-zoom:not(:has(.viz-unzoom)) {
+  opacity: 0;
+  transition: opacity var(--dur-hover);
 }
+
+.viz-chart[data-fill]:is(:hover, :focus-within) .viz-zoom {
+  opacity: 1;
+}
+
+/* ---------- Under the chart ---------- */
+
+.viz-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0 var(--s-3);
+}
+
+.viz-foot > .viz-help {
+  flex: 1 1 100%;
+  padding-block: 2px 5px;
+}
+
+.viz-zoom {
+  display: flex;
+  margin-inline: auto -7px;
+  align-items: center;
+}
+
+.viz-zoom > .btn-icon {
+  inline-size: 28px;
+  min-block-size: 28px;
+}
+
+.viz-data {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.viz-data[open] {
+  flex: 1 1 100%;
+}
+
+.viz-data > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 28px;
+  margin-inline-start: -6px;
+  padding-inline: 6px;
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
+  border-radius: var(--r-row);
+  cursor: pointer;
+  list-style: none;
+}
+
+.viz-data > summary::-webkit-details-marker {
+  display: none;
+}
+
+.viz-data > summary:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.viz-data[open] > summary > svg {
+  transform: rotate(90deg);
+}
+
+/* ---------- Tables ---------- */
 
 .viz-table-wrap {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--s-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.viz-table-scroll {
   max-inline-size: 100%;
   overflow-x: auto;
 }
 
 .viz-table {
+  color: var(--ink);
+  font: 400 var(--t-ui)/20px var(--font);
   border-collapse: collapse;
-  font: 400 13px/1.5 var(--f-body);
-  color: var(--canopus);
 }
 
 .viz-table-caption {
+  padding-block-end: var(--s-2);
+  font-weight: 560;
   text-align: start;
-  font-weight: 600;
-  padding-block-end: var(--s-1);
 }
 
-.viz-table th,
-.viz-table td {
-  padding-block: var(--s-1);
-  padding-inline: var(--s-2);
-  border-block-end: 1px solid var(--line);
+.viz-table :is(th, td) {
+  padding-block: 7px;
+  padding-inline: 0 var(--s-5);
   text-align: start;
   vertical-align: top;
+  border-block-end: 1px solid var(--line);
+}
+
+.viz-table :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+.viz-table tbody tr:last-child > td {
+  border-block-end: 0;
 }
 
 .viz-table [data-align='end'] {
-  text-align: end;
   font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 .viz-table [data-align='center'] {
   text-align: center;
 }
 
-.viz-table thead th {
-  position: sticky;
-  inset-block-start: 0;
-  background: var(--surface);
+/* A reply's own line of text follows its column. */
+.viz-table .msg-line {
+  text-align: inherit;
+}
+
+/* The header cell is the button: all of it takes the press. */
+.viz-table th {
+  padding-block: 3px;
 }
 
 .viz-sort {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--s-1);
+  gap: 4px;
+  inline-size: 100%;
+  min-block-size: 28px;
   padding: 0;
-  border: 0;
+  color: var(--mute);
+  font: 500 var(--t-small)/20px var(--font);
+  text-align: inherit;
   background: none;
-  color: inherit;
-  font: 600 13px/1.5 var(--f-body);
+  border: 0;
+  border-radius: 3px;
   cursor: pointer;
 }
 
-.viz-sort-mark {
-  color: var(--muted);
-  font-size: 10px;
+.viz-sort:hover,
+[aria-sort='ascending'] > .viz-sort,
+[aria-sort='descending'] > .viz-sort {
+  color: var(--ink);
 }
 
+/* The arrow comes with the pointer, and stays on the column that is sorted. */
+.viz-sort-mark {
+  flex: none;
+  opacity: 0;
+}
+
+.viz-sort:is(:hover, :focus-visible) > .viz-sort-mark {
+  opacity: 0.6;
+}
+
+:is([aria-sort='ascending'], [aria-sort='descending']) > .viz-sort > .viz-sort-mark {
+  opacity: 1;
+}
+
+[aria-sort='ascending'] > .viz-sort > .viz-sort-mark {
+  transform: rotate(180deg);
+}
+
+/* A column of numbers has its arrow before the name, so the name stays over the numbers. */
+[data-align='end'] > .viz-sort {
+  flex-direction: row-reverse;
+}
+
+[data-align='center'] > .viz-sort {
+  justify-content: center;
+}
+
+/* ---------- Dashboards: the numbers first, then the charts ---------- */
+
 .viz-dash {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  padding: var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
+  gap: var(--s-5);
 }
 
 .viz-kpis {
-  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr));
+  gap: var(--s-4);
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: var(--s-2);
+  list-style: none;
 }
 
 .viz-kpi {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: var(--surface);
+  min-inline-size: 0;
 }
 
-.viz-kpi-label {
-  font: 400 12px/1.4 var(--f-body);
-  color: var(--muted);
+.viz-kpi-label,
+.viz-kpi-change {
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
 }
 
 .viz-kpi-value {
-  font: 600 20px/1.2 var(--f-num, var(--f-body));
-  color: var(--canopus);
+  color: var(--ink);
+  font: 600 var(--t-head)/30px var(--font);
+  font-stretch: var(--wide);
+  overflow-wrap: anywhere;
 }
 
-.viz-kpi-change {
-  font: 600 12px/1.4 var(--f-body);
-  color: var(--muted);
-  align-self: flex-start;
-}
-
-.viz-kpi-change[data-tone='up'] {
-  color: var(--oasis);
-}
-
-.viz-kpi-change[data-tone='down'] {
-  color: var(--rose);
+.viz-kpi-change[data-tone] {
+  color: var(--ink-2);
 }
 
 .viz-dash-charts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--s-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: var(--s-5);
 }
 
-.viz-html {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-}
+/* ---------- A bot's own page, and a visual that could not be drawn ---------- */
 
 .viz-html-bar {
   display: flex;
-  align-items: center;
-  gap: var(--s-2);
   flex-wrap: wrap;
-}
-
-.viz-html-bar > span {
-  margin-inline-end: auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
 }
 
 .viz-frame {
   inline-size: 100%;
   block-size: 420px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
+  border: 0;
+  border-radius: var(--r-small);
   /* A bot's page expects a light page under it, as a browser gives it. */
   background: white;
 }
 
 .viz-html-code,
 .viz-fallback pre {
-  margin: 0;
   max-block-size: 240px;
-  overflow: auto;
-  font: 400 12px/1.5 var(--f-mono, monospace);
-}
-
-.viz-html p,
-.viz-fallback p {
   margin: 0;
+  overflow: auto;
+  color: var(--ink-2);
+  font: 400 var(--t-small)/20px var(--mono);
 }
 
 .viz-fallback {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .viz-legend-item {
-    transition: color var(--dur-hover, 120ms) ease;
-  }
+  gap: var(--s-2);
 }
 
 /* In a reply: a visual, a table and a link to a file the viewer opens. */
@@ -343,13 +735,13 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--link);
+  color: var(--ink);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
 }
 
 .msg-file-link:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }

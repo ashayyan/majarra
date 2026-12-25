@@ -18,23 +18,23 @@ const turnsIn = (prompt: string): unknown[] =>
 
 describe('buildRecoveryPrompt (ADR 0001 §6)', () => {
   it('without history the prompt is the new text unchanged', () => {
-    expect(buildRecoveryPrompt([], 'مرحبا')).toBe('مرحبا');
+    expect(buildRecoveryPrompt([], 'hello')).toBe('hello');
   });
 
   it('puts the earlier turns, oldest first, in one block before the new text', () => {
     const prompt = buildRecoveryPrompt(
       [
-        { role: 'user', text: 'ما اسم الملف؟' },
+        { role: 'user', text: 'What is the file called?' },
         { role: 'assistant', text: 'notes.txt' },
       ],
-      'افتحه',
+      'Open it',
     );
     expect(prompt).toMatch(/^<conversation_so_far>\n/);
     expect(turnsIn(prompt)).toEqual([
-      { role: 'user', text: 'ما اسم الملف؟' },
+      { role: 'user', text: 'What is the file called?' },
       { role: 'assistant', text: 'notes.txt' },
     ]);
-    expect(prompt.endsWith('</conversation_so_far>\n\nافتحه')).toBe(true);
+    expect(prompt.endsWith('</conversation_so_far>\n\nOpen it')).toBe(true);
   });
 
   it('drops the oldest turns first; the whole block, header and separators included, fits the budget', () => {

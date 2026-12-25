@@ -38,8 +38,6 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'skills.importPick',
   'skills.importApply',
   'skills.installPick',
-  'settings.getLocale',
-  'settings.setLocale',
   'settings.getOnboarding',
   'settings.setOnboarding',
   'settings.getBotToBot',
@@ -122,7 +120,6 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'attach.pick',
   'attach.url',
   'attach.drop',
-  'documents.list',
   'documents.get',
   'documents.keep',
   'documents.discard',
@@ -135,7 +132,6 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'botFiles.remove',
   'recording.start',
   'recording.stop',
-  'pipeline.start',
   'team.list',
   'team.save',
   'team.delete',
@@ -292,6 +288,93 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'machine.setForBot',
   'machine.ofThread',
   'machine.setForThread',
+  // God mode (2026-12-24)
+  'godMode.confirm',
+  'godMode.report',
+  'godMode.history',
+  'godMode.answer',
+  'godMode.openPage',
+  'godMode.restore',
+  'settings.addNeverRule',
+  // Orchestra
+  'thread.setTeam',
+  'team.check',
+  'team.live',
+  'team.continue',
+  'team.keep',
+  // Boards
+  'board.list',
+  'board.get',
+  'board.create',
+  'board.rename',
+  'board.remove',
+  'board.restore',
+  'board.keep',
+  'board.change',
+  'board.undo',
+  'board.redo',
+  'board.refresh',
+  'viz.save',
+  // Sheets
+  'sheets.create',
+  'sheets.rows',
+  'sheets.edit',
+  'sheets.undo',
+  'sheets.view',
+  'sheets.values',
+  'sheets.find',
+  'sheets.save',
+  'sheets.resolve',
+  'sheets.close',
+  'sheets.export',
+  // Library and folders
+  'library.list',
+  'library.act',
+  'folder.roots',
+  'folder.add',
+  'folder.remove',
+  'folder.list',
+  'folder.act',
+  'documents.preview',
+  // Chat essentials
+  'thread.rename',
+  'thread.pin',
+  'thread.archive',
+  'thread.deleteInfo',
+  'thread.delete',
+  'thread.restore',
+  'thread.search',
+  'thread.export',
+  'thread.context',
+  'thread.compact',
+  'plan.setMode',
+  'plan.get',
+  'plan.save',
+  'plan.approve',
+  'plan.dismiss',
+  'side.ask',
+  'side.stop',
+  'side.close',
+  'thread.queue.edit',
+  'attach.text',
+  'attach.chat',
+  'attach.find',
+  'attach.file',
+  'prompt.list',
+  'prompt.save',
+  'prompt.remove',
+  // What models can do
+  'engine.abilities',
+  'toolInstall.list',
+  'toolInstall.start',
+  'research.status',
+  'research.pasteKey',
+  'research.removeKey',
+  'research.sources',
+  'pictures.status',
+  'pictures.set',
+  'settings.getReadAloud',
+  'settings.setReadAloud',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];
@@ -307,7 +390,7 @@ export function isIpcChannelName(value: unknown): value is IpcChannelName {
 export const CLIPBOARD_WRITE_CHANNEL = 'clipboard.writeText';
 
 /** Longest text copyText() accepts (install, sign-in and update commands are far shorter). */
-export const MAX_CLIPBOARD_TEXT = 8192;
+export const MAX_CLIPBOARD_TEXT = 1_000_000;
 
 /** Main pushes each run's engine events here (main to renderer). The renderer never invokes it. */
 export const RUN_EVENT_CHANNEL = 'run.event';
@@ -360,6 +443,24 @@ export const DEEP_LINK_CHANNEL = 'deepLink.open';
  */
 export const UPDATES_CHANGED_CHANNEL = 'updates.changed';
 
+/** Main pushes here on every change of a board, by the person or a bot. The preload exposes it as onBoardChanged. */
+export const BOARD_CHANGED_CHANNEL = 'board.changed';
+
+/** Main pushes an open book's new state here, or word that the library changed. The preload exposes it as onFilesChanged. */
+export const FILES_CHANGED_CHANNEL = 'files.changed';
+
+/** Main pushes a chat's working team here, at most four times a second for one chat. The preload exposes it as onTeamUpdated. */
+export const TEAM_UPDATED_CHANNEL = 'team.updated';
+
+/** Main says here which part of a chat to read again: its place in the list, its plan or its context. The preload exposes it as onThreadChanged. */
+export const THREAD_CHANGED_CHANNEL = 'thread.changed';
+
+/** Main pushes a side question's answer here as it is written. The preload exposes it as onSideEvent. */
+export const SIDE_EVENT_CHANNEL = 'side.event';
+
+/** Main pushes a running command's output here, masked and never stored. The preload exposes it as onToolOutput. */
+export const TOOL_OUTPUT_CHANNEL = 'run.toolOutput';
+
 /** Channels main pushes on. The renderer never invokes them. */
 export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   RUN_EVENT_CHANNEL,
@@ -371,6 +472,12 @@ export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   ASK_BAR_DRAFT_CHANNEL,
   DEEP_LINK_CHANNEL,
   UPDATES_CHANGED_CHANNEL,
+  BOARD_CHANGED_CHANNEL,
+  FILES_CHANGED_CHANNEL,
+  TEAM_UPDATED_CHANNEL,
+  THREAD_CHANGED_CHANNEL,
+  SIDE_EVENT_CHANNEL,
+  TOOL_OUTPUT_CHANNEL,
 ] as const);
 
 export type IpcPushChannelName = (typeof IPC_PUSH_CHANNEL_NAMES)[number];

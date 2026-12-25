@@ -147,7 +147,7 @@ describe('P9-B2: injected prefix hash identical across 3 turns, per engine path'
       mcpConfig: (threadId) => JSON.stringify({ mcpServers: { majarra: { type: 'http', url: `http://127.0.0.1:9/mcp/t/${threadId}` } } }),
       tools: ['Read', 'Glob', 'Grep', 'Bash', 'Edit', 'Write', 'TodoWrite', 'AskUserQuestion'],
       model: 'sonnet',
-      env: { MAJARRA_REPLAY_ARGV_LOG: argvLog, MAJARRA_REPLAY_STDIN_LOG: stdinLog },
+      env: { CLAUDE_REPLAY_ARGV_LOG: argvLog, MAJARRA_REPLAY_STDIN_LOG: stdinLog },
     });
     const read = <T>(file: string): T[] =>
       existsSync(file)

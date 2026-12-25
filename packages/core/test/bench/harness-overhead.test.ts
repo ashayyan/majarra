@@ -17,7 +17,7 @@ import { ThreadStore, openDatabase, runMigrations } from '../../src/store/index.
 const TURNS = Number(process.env['MAJARRA_BENCH_TURNS'] ?? 300);
 /** Text chunks per reply, like a short streamed answer. */
 const CHUNKS = 40;
-const REPLY_CHUNK = 'كلمة word ';
+const REPLY_CHUNK = 'some word ';
 
 /** Answers at once: every event is ready, so the measured time is the harness's own. */
 class InstantEngine implements EngineAdapter {
@@ -60,7 +60,7 @@ describe('harness overhead (D27)', () => {
     let events = 0;
     const orch = new Orchestrator({ db, threads, engine, onEvent: () => (events += 1) });
     const threadId = threads.create({ title: 'bench' }).id;
-    const prompt = 'لخّص التقرير ثم اقترح ثلاث خطوات تالية. '.repeat(10);
+    const prompt = 'Summarise the report, then suggest three next steps. '.repeat(10);
 
     const times: number[] = [];
     for (let i = 0; i < TURNS; i++) {

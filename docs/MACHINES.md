@@ -60,6 +60,32 @@ string, and there every part is single-quoted for a POSIX shell (tested against 
 - Windows servers over SSH: Check and the terminal only; bots there need safe quoting for cmd.exe
   or PowerShell, left for later.
 
+## God mode on a machine
+
+When you turn God mode on you say where it holds: this PC, or one machine from the list. It covers the chat only while
+that chat works there. What a step may do differs by place, because a server can be put back from a record and this PC
+mostly cannot.
+
+| Step | This PC | Linux server, WSL or container |
+|---|---|---|
+| Change files in the job folder | goes; deleting goes once a copy is kept | the same |
+| Install a system package | goes | goes once the system is recorded |
+| Start a service | waits for you | goes |
+| Stop a service, add a scheduled task, open a port, change `/etc` | waits for you, except a setting of your own account | goes once the system is recorded |
+| Delete logs, volumes, databases or repositories; restart; cut the connection | waits for you | waits for you |
+| Turn off protection, read a vendor's sign-in, wipe a disk or a home folder | refused | refused |
+
+A step that waits is in the report, and the bot goes on with the rest. The copies and the record of the system stay on
+the machine, in `~/.majarra/god/<session>`, readable by that account only. Those older than 7 days are deleted the next
+time you turn God mode on there. The record leaves out password hashes, sudoers and private keys. **Put back** in the report restores a copy, and keeps what came after it.
+
+God mode is not offered on a Windows server over SSH: bots run no programs there. Some engines, such as Codex, may not
+show Majarra every step; the warning screen says so.
+
+The rules are tested with more than 4,000 cases, a red team list among them (`packages/core/test/policy/red-team.test.ts`). They
+have not been run by a real model on a real server yet: `sudo`, `apt`, `systemctl` and the record of a live system still
+need that.
+
 ## Majarra on your Linux server, from your phone
 
 The server install (`apps/server/install/install-server.sh`) now also runs bots on Claude Code

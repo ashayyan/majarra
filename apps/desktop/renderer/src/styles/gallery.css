@@ -1,8 +1,8 @@
-/* P11-F7: the gallery of apps on the Connected apps screen. Tokens only, logical sides only.
-   Motion is the one exception STYLE §5a allows: tiles fade and rise in a short stagger on first
-   open (under 400 ms in all), a hover lift with a logo tint, and a fade when the filter changes.
-   Opacity and transform only; under reduced motion (OS or in-app) nothing moves and nothing hides.
-   The brand colour comes from the tile itself (--brand), never from this file. */
+/* P11-F7: the gallery of apps on the Connected apps screen: rows by kind, two across where there is
+   room. The row is the button. Tokens only, logical sides only. Motion is the one exception STYLE §5a
+   allows: rows fade and rise in a short stagger on first open (under 400 ms in all), a logo takes its
+   brand colour under the pointer, and the list fades when the filter changes. Opacity and transform
+   only; under reduced motion (OS or in-app) nothing moves and nothing hides. */
 
 .gallery {
   display: flex;
@@ -13,35 +13,13 @@
 .gallery-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2);
+  gap: var(--s-1);
 }
 
-.gallery-chip {
-  min-block-size: var(--control-h);
-  padding-block: 0;
-  padding-inline: var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: var(--sand);
-  font: 400 13px/1 var(--f-body);
-  cursor: pointer;
-}
-
-.gallery-chip:hover {
-  background: var(--raised);
-}
-
-.gallery-chip[aria-pressed='true'] {
-  border-color: var(--control);
-  background: var(--raised);
-  color: var(--canopus);
-  font-weight: 500;
-}
-
-.gallery-chip:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
+.gallery-count {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--t-small);
 }
 
 .gallery-groups {
@@ -53,39 +31,57 @@
 .gallery-group {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-1);
 }
 
 .gallery-group-title {
   margin: 0;
-  font: 600 15px/22px var(--f-display);
-  color: var(--canopus);
+  color: var(--mute);
+  font: 500 var(--t-ui)/20px var(--font);
 }
 
 .gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
-  gap: var(--s-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  /* The fill of a row reaches 8px past its words on both sides, so this leaves 32px between two fills. */
+  gap: 2px var(--s-7);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.gallery-tile {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  min-block-size: 132px;
-  padding: var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+.gallery-item {
+  min-inline-size: 0;
 }
 
-/* Not available yet: a dashed edge as well as the words, so the state is never colour alone. */
-.gallery-tile[data-state='unavailable'] {
-  border-style: dashed;
+.gallery-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--s-3);
+  inline-size: calc(100% + 2 * var(--s-2));
+  min-block-size: 52px;
+  margin-inline: calc(-1 * var(--s-2));
+  padding: 6px var(--s-2);
+  color: var(--ink);
+  font: 400 var(--t-ui)/20px var(--font);
+  text-align: start;
   background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+}
+
+button.gallery-row {
+  cursor: pointer;
+}
+
+button.gallery-row:not([aria-disabled='true']):hover {
+  background: var(--raise);
+}
+
+button.gallery-row[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.55;
 }
 
 .gallery-logo {
@@ -95,14 +91,17 @@
   flex: none;
   inline-size: 32px;
   block-size: 32px;
-  border-radius: var(--radius-s);
-  background: var(--raised);
-  color: var(--sand);
+  border-radius: var(--r-row);
+  background: var(--hover);
+  color: var(--ink-2);
 }
 
 .gallery-logo svg {
-  inline-size: 18px;
-  block-size: 18px;
+  inline-size: 17px;
+  block-size: 17px;
+}
+
+.gallery-logo svg:not(.line-icon) {
   fill: currentColor;
 }
 
@@ -110,80 +109,93 @@
   position: absolute;
   inset: 0;
   margin: auto;
-  color: color-mix(in oklab, var(--brand) 80%, var(--canopus));
+  color: color-mix(in oklab, var(--brand) 80%, var(--ink));
   opacity: 0;
 }
 
 .gallery-letter {
-  font: 600 13px/1 var(--f-display);
-  color: var(--sand);
+  font: 560 var(--t-small)/1 var(--font);
+  color: var(--ink-2);
+}
+
+.gallery-letter::before {
+  content: attr(data-letters);
 }
 
 .gallery-words {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
   min-inline-size: 0;
 }
 
 .gallery-name {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-  font: 500 14px/20px var(--f-body);
-  color: var(--canopus);
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 560;
 }
 
 .gallery-checked {
-  padding-inline: var(--s-1);
-  border-radius: var(--radius-s);
-  background: var(--raised);
-  color: var(--sand);
-  font: 400 12px/16px var(--f-body);
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
 }
 
+/* What the app is for, whole: a second line where the first is too short for it. */
 .gallery-purpose {
-  font: 400 13px/18px var(--f-body);
-  color: var(--sand);
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  text-wrap: pretty;
 }
 
-.gallery-action {
-  display: flex;
-  align-items: center;
-  margin-block-start: auto;
+.gallery-end {
+  color: var(--mute);
+  font: 500 var(--t-small)/18px var(--font);
 }
 
-.gallery-unavailable {
-  font: 400 12px/16px var(--f-body);
-  color: var(--muted);
+button.gallery-row:is(:hover, :focus-visible) .gallery-end {
+  color: var(--ink);
+}
+
+.gallery-item[data-state='needs_sign_in'] .gallery-end {
+  color: var(--sun);
 }
 
 .gallery-error {
   margin: 0;
+  padding-inline-start: 44px;
+  font-size: var(--t-small);
+}
+
+/* Apps nobody can connect yet: named, not offered. */
+.gallery-later {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-2);
+  margin-block-start: var(--s-1);
+  color: var(--mute);
+  font: 400 var(--t-small)/20px var(--font);
+}
+
+.gallery-later ul {
+  display: contents;
+  list-style: none;
+}
+
+.gallery-later li:not(:last-child)::after {
+  content: ',';
 }
 
 /* Motion (STYLE §5a). */
-.gallery[data-motion='move'] .gallery-tile {
-  transition: transform 120ms cubic-bezier(0.2, 0, 0, 1);
-}
-
 .gallery[data-motion='move'] .gallery-logo-tint {
-  transition: opacity 120ms cubic-bezier(0.2, 0, 0, 1);
+  transition: opacity 120ms var(--ease-out);
 }
 
-.gallery[data-motion='move'] .gallery-tile:hover,
-.gallery[data-motion='move'] .gallery-tile:focus-within {
-  transform: translateY(-2px);
-}
-
-.gallery-tile:hover .gallery-logo-tint,
-.gallery-tile:focus-within .gallery-logo-tint {
+:is(.gallery-row, .app-row):is(:hover, :focus-visible, :focus-within) .gallery-logo-tint {
   opacity: 1;
 }
 
-.gallery[data-motion='move'] .gallery-groups[data-intro='true'] .gallery-tile {
-  animation: gallery-rise 220ms cubic-bezier(0.2, 0, 0, 1) both;
+.gallery[data-motion='move'] .gallery-groups[data-intro='true'] .gallery-item {
+  animation: gallery-rise 220ms var(--ease-out) both;
   animation-delay: calc(var(--i, 0) * 12ms);
 }
 
@@ -198,7 +210,7 @@
   }
 }
 
-.gallery[data-motion='still'] .gallery-tile,
+.gallery[data-motion='still'] .gallery-item,
 .gallery[data-motion='still'] .gallery-logo-tint {
   animation: none;
   transition: none;
@@ -206,7 +218,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gallery-tile,
+  .gallery-item,
   .gallery-logo-tint {
     animation: none;
     transition: none;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_YES_RULES, LOCKED_ACTION_CLASSES, readYesRules, yesRulesSchema } from '../src/yes-rules.js';
+import { DEFAULT_AUTO_REVIEW, DEFAULT_YES_RULES, LOCKED_ACTION_CLASSES, autoReviewSettingSchema, readYesRules, yesRulesSchema } from '../src/yes-rules.js';
 import { IPC_CHANNEL_NAMES } from '../src/channels.js';
 import { parseIpcRequest } from '../src/ipc.js';
 
@@ -16,6 +16,13 @@ describe('which actions need a yes (P12-L1)', () => {
     expect(yesRulesSchema.safeParse({ ...DEFAULT_YES_RULES, extra: 'ask' }).success).toBe(false);
     expect(readYesRules({ spend: 'no_ask', password: 'no_ask', send: 'ask' })).toEqual({ ...DEFAULT_YES_RULES, send: 'ask' });
     expect(readYesRules('nonsense')).toEqual(DEFAULT_YES_RULES);
+  });
+
+  it('the review lets a low-risk step run only when the person says so', () => {
+    expect(DEFAULT_AUTO_REVIEW).toEqual({ enabled: false, allowLow: false });
+    expect(autoReviewSettingSchema.parse({ enabled: true })).toEqual({ enabled: true, allowLow: false });
+    expect(parseIpcRequest('settings.setAutoReview', { enabled: true, allowLow: true }).ok).toBe(true);
+    expect(parseIpcRequest('settings.setAutoReview', { enabled: true, allowLow: 'yes' }).ok).toBe(false);
   });
 
   it('has a get and a set channel', () => {

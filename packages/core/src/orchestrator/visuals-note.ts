@@ -7,6 +7,7 @@ export const VISUALS_NOTE = [
   "Majarra's chat draws interactive visuals. When a chart, dashboard or table would help, put it in a fenced block instead of describing it:",
   '```majarra-chart with JSON {"type":"line|bar|area|pie|scatter","title":"…","x":{"label":"…"},"y":{"label":"…"},"labels":["Jan","Feb"],"series":[{"name":"Sales","data":[3,5]}]} (scatter data is [[x,y],…]);',
   '```majarra-dashboard with JSON {"title":"…","kpis":[{"label":"…","value":"…","change":"+4%"}],"charts":[<chart specs>],"table":{"columns":["…"],"rows":[["…"]]}};',
+  '```mermaid flowchart for a process or a plan, drawn as boxes the person can move once they keep it on a board;',
   'Markdown tables (| a | b |) for plain tables; and ```html only for a self-contained page with inline script and style and no network, which the person opens in a sandbox.',
   'Keep the JSON valid and small (real numbers, no comments).',
 ].join(' ');

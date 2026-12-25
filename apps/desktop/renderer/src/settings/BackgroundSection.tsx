@@ -3,6 +3,7 @@ import type { BackgroundSettingsView, LoginItemKind, MajarraBridge } from '../br
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { getBackground, setBackground } from './background';
+import { LoadError } from '../states/Blocks';
 
 /**
  * P5-B6: keep working when the window is closed, and start with the computer in the background.
@@ -62,12 +63,7 @@ export function BackgroundSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone background-settings" aria-label={t('backgroundTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('backgroundLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchSettings()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void fetchSettings()}>{t('backgroundLoadFailed')}</LoadError>
       </section>
     );
   }

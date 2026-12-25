@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { TELEGRAM_PAIRED_MAX, type TelegramRoute, type TelegramView } from '@majarra/shared';
 import { TELEGRAM_CHAT_ID_PATTERN, TELEGRAM_TOKEN_PATTERN, TelegramPairing, type TelegramBridge } from '@majarra/core';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 import { TelegramRuleError } from './ipc-router.js';
 
 /**

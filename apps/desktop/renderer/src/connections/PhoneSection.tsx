@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { PHONE_SERVER_MAX, type MajarraBridge, type PhoneSettingsView } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { LoadError } from '../states/Blocks';
+import { SetupFold } from './SetupFold';
 import { Skeleton } from '../states/Skeleton';
 import { getPhone, isPhoneServer, setPhone, testPhone } from './phoneApi';
 
@@ -19,6 +21,7 @@ type Notice =
   | 'testSent'
   | 'testing'
   | 'copied'
+  | 'copyFailed'
   | 'PHONE_UNREACHABLE'
   | 'PHONE_REFUSED'
   | 'PHONE_TIMEOUT';
@@ -73,12 +76,7 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('phoneTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('phoneLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void retry()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void retry()}>{t('phoneLoadFailed')}</LoadError>
       </section>
     );
   }
@@ -119,11 +117,10 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
     else setNotice(result.code === 'PHONE_REFUSED' || result.code === 'PHONE_TIMEOUT' ? result.code : 'PHONE_UNREACHABLE');
   };
 
-  const copyTopic = () => {
-    void navigator.clipboard?.writeText(settings.topic).then(
-      () => alive.current && setNotice('copied'),
-      () => undefined,
-    );
+  const copyTopic = async () => {
+    // navigator.clipboard is denied in Electron, so Copy goes through the preload.
+    const copied = typeof bridge.copyText === 'function' && (await bridge.copyText(settings.topic).catch(() => false));
+    if (alive.current) setNotice(copied ? 'copied' : 'copyFailed');
   };
 
   const noticeWords =
@@ -139,9 +136,10 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
               testSent: 'phoneTestSent',
               testing: 'phoneTesting',
               copied: 'phoneCopied',
+              copyFailed: 'phoneCopyFailed',
             } as const satisfies Record<string, MessageKey>)[notice],
           );
-  const isProblem = notice === 'saveFailed' || notice === 'PHONE_UNREACHABLE' || notice === 'PHONE_REFUSED' || notice === 'PHONE_TIMEOUT';
+  const isProblem = notice === 'saveFailed' || notice === 'copyFailed' || notice === 'PHONE_UNREACHABLE' || notice === 'PHONE_REFUSED' || notice === 'PHONE_TIMEOUT';
 
   return (
     <section className="phone" aria-labelledby={ids.title} data-phone-enabled={settings.enabled}>
@@ -152,21 +150,20 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
         <p className="sand small">{t('phoneIntro')}</p>
       </div>
 
-      <details className="setup-steps" open={!settings.enabled}>
-        <summary>{t('setupSteps')}</summary>
+      <SetupFold done={settings.enabled}>
         <ol className="phone-steps">
           <li>{t('phoneStepInstall')}</li>
           <li>{t('phoneStepSubscribe')}</li>
         </ol>
-      </details>
+      </SetupFold>
 
       <div className="connections-field">
         <label className="field-label" htmlFor={ids.topic}>
           {t('phoneTopicLabel')}
         </label>
         <div className="phone-topic-row">
-          <input id={ids.topic} className="connections-input" dir="ltr" readOnly value={settings.topic} aria-describedby={ids.topicHint} onFocus={(e) => e.target.select()} />
-          <button type="button" className="btn btn-ghost" onClick={copyTopic}>
+          <input id={ids.topic} className="connections-input" readOnly value={settings.topic} aria-describedby={ids.topicHint} onFocus={(e) => e.target.select()} />
+          <button type="button" className="btn" onClick={() => void copyTopic()}>
             {t('phoneCopy')}
           </button>
         </div>
@@ -175,7 +172,7 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
         </p>
         <button
           type="button"
-          className="btn btn-ghost"
+          className="btn"
           data-phone="new-topic"
           disabled={busy}
           onClick={() => void save({ enabled: settings.enabled, showGoal: settings.showGoal, server: settings.server, newTopic: true })}
@@ -226,7 +223,6 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
             id={ids.server}
             className="connections-input"
             type="url"
-            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             maxLength={PHONE_SERVER_MAX}
@@ -238,7 +234,7 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
               setServerError(false);
             }}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy || server.trim() === settings.server}>
+          <button type="submit" className="btn" disabled={busy || server.trim() === settings.server}>
             {t('phoneSave')}
           </button>
         </div>
@@ -248,7 +244,7 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
       </form>
 
       <div className="catalogue-sync">
-        <button type="button" className="btn btn-ghost" data-phone="test" disabled={busy} onClick={() => void sendTest()}>
+        <button type="button" className="btn" data-phone="test" disabled={busy} onClick={() => void sendTest()}>
           {t('phoneTest')}
         </button>
       </div>

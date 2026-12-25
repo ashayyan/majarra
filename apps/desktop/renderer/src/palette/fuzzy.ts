@@ -1,79 +1,90 @@
+import { foldText } from './foldText';
+
 /**
- * Palette filter (UX-5): a small fuzzy match that works for Arabic and English.
- *
- * Both sides are folded first: Latin lowercased; Arabic without tashkeel or tatweel, with the
- * alef forms, alef maqsura and taa marbuta folded the way people type them in a hurry; Arabic-
- * Indic digits as Latin. Then the query's letters must appear in order. Runs of consecutive
- * letters and matches at the start of a word score higher.
+ * Palette filter (UX-5). Both sides are folded (foldText). Three kinds of match, each always above the
+ * next: the words as they were typed; every word on its own, at the start of a word of the text; and
+ * the letters alone, where each stretch of them begins at the start of a word ("nch" finds "New chat").
  */
-
-const TASHKEEL = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
-const FOLD: Readonly<Record<string, string>> = {
-  أ: 'ا',
-  إ: 'ا',
-  آ: 'ا',
-  ٱ: 'ا',
-  ى: 'ي',
-  ة: 'ه',
-  ؤ: 'و',
-  ئ: 'ي',
-};
-const ARABIC_INDIC = /[\u0660-\u0669\u06F0-\u06F9]/g;
-
-export function normalize(text: string): string {
-  return text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(TASHKEEL, '')
-    .replace(/[أإآٱىةؤئ]/g, (ch) => FOLD[ch] ?? ch)
-    .replace(ARABIC_INDIC, (d) => String((d.codePointAt(0) ?? 0) & 0xf))
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+const EXACT = 1000;
+const WORDS = 800;
+/** What a match on the other words gives away to one on the name: still more than letters alone have. */
+const ALT = 500;
+/** Letters alone stay under this. */
+const LETTERS = 200;
+/** Letters of one word the person may leave out in a row. */
+const LEFT_OUT = 2;
 
 const isWordStart = (text: string, i: number) => i === 0 || text[i - 1] === ' ';
 
+/** The best way the letters go through the text, or null: on to the next one, a little further in the same word, or to the start of a later word. */
+function letterScore(letters: string, text: string): number | null {
+  let ends = new Map<number, number>([...text].flatMap((ch, i): [number, number][] => (ch === letters[0] && isWordStart(text, i) ? [[i, 5]] : [])));
+  for (const ch of letters.slice(1)) {
+    const next = new Map<number, number>();
+    for (const [at, score] of ends) {
+      for (let i = at + 1; i < text.length; i++) {
+        if (text[i] !== ch) continue;
+        const left = i - at - 1;
+        const near = left <= LEFT_OUT && !text.slice(at, i).includes(' ');
+        if (!near && !isWordStart(text, i)) continue;
+        next.set(i, Math.max(next.get(i) ?? 0, score + (near ? 4 - left : 5)));
+      }
+    }
+    ends = next;
+  }
+  return ends.size === 0 ? null : Math.min(LETTERS - 1, Math.max(...ends.values()));
+}
+
 /**
- * Score of `query` against `text`, higher is better; null when the letters are not all there in
- * order. An empty query scores 0 for everything, so the given order holds.
+ * Score of `query` against `text`, higher is better; null when it does not match. An empty query
+ * scores 0 for everything, so the given order holds.
  */
 export function fuzzyScore(query: string, text: string): number | null {
-  const q = normalize(query).replace(/ /g, '');
+  const words = foldText(query);
+  const q = words.replace(/ /g, '');
   if (q === '') return 0;
-  const t = normalize(text);
+  const t = foldText(text);
 
-  // Exact substring beats any scattered match; earlier and at a word start is better.
-  const at = t.indexOf(q);
-  if (at >= 0) return 1000 + (at === 0 ? 200 : isWordStart(t, at) ? 100 : 0) - at;
-
-  let score = 0;
-  let run = 0;
-  let from = 0;
-  for (const ch of q) {
-    const i = t.indexOf(ch, from);
-    if (i < 0) return null;
-    run = i === from && from > 0 ? run + 1 : 0;
-    score += 1 + run * 3 + (isWordStart(t, i) ? 4 : 0) - Math.min(i - from, 8) * 0.25;
-    from = i + 1;
+  // Earlier, at a word start and a whole word are better.
+  const typed = t.indexOf(words);
+  const at = typed >= 0 ? typed : t.indexOf(q);
+  if (at >= 0) {
+    const end = at + (typed >= 0 ? words : q).length;
+    return EXACT + (at === 0 ? 200 : isWordStart(t, at) ? 100 : 0) + (isWordStart(t, at) && !/[\p{L}\p{N}]/u.test(t[end] ?? '') ? 40 : 0) - at;
   }
-  return score;
+  if (words.includes(' ') && words.split(' ').every((w) => ` ${t}`.includes(` ${w}`))) return WORDS;
+  return letterScore(q, t);
 }
 
 export interface Filterable {
-  /** What the row shows, in the UI language. */
+  /** What the row shows. */
   label: string;
-  /** Other names that also find it (the other language's label). Ranked below the label. */
+  /** Other words that also find it. Ranked below the label, and above letters alone. */
   alt: readonly string[];
+  /** A bot or room inside the label. Where the query matches it, every row about it scores the same. */
+  bot?: { name: string };
+  /** Not in the list before something is typed. */
+  whenAsked?: boolean;
 }
 
-/** Rows that match, best first; ties keep the given order. */
-export function filterCommands<C extends Filterable>(items: readonly C[], query: string): C[] {
+/**
+ * Rows that match, best first; ties keep the given order. Letters alone count only while nothing has
+ * the words, here or (`found`) in what the caller searched itself.
+ */
+export function filterCommands<C extends Filterable>(items: readonly C[], query: string, found = false): C[] {
+  if (foldText(query) === '') return items.filter((item) => !item.whenAsked);
   const scored: { item: C; score: number; order: number }[] = [];
   items.forEach((item, order) => {
-    const main = fuzzyScore(query, item.label);
-    const alts = item.alt.map((a) => fuzzyScore(query, a)).filter((s): s is number => s !== null);
-    const best = main ?? (alts.length > 0 ? Math.max(...alts) - 500 : null);
-    if (best !== null) scored.push({ item, score: best, order });
+    const bot = item.bot ? fuzzyScore(query, item.bot.name) : null;
+    const label = fuzzyScore(query, item.label);
+    const main = bot !== null && (bot >= LETTERS || (label ?? 0) < LETTERS) ? bot : label;
+    const alts = item.alt.map((a) => fuzzyScore(query, a)).filter((s): s is number => s !== null && s >= LETTERS);
+    const best = Math.max(main ?? -Infinity, ...alts.map((a) => a - ALT));
+    if (best !== -Infinity) scored.push({ item, score: best, order });
   });
-  return scored.sort((a, b) => b.score - a.score || a.order - b.order).map((s) => s.item);
+  const words = found || scored.some((s) => s.score >= LETTERS);
+  return scored
+    .filter((s) => !words || s.score >= LETTERS)
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .map((s) => s.item);
 }

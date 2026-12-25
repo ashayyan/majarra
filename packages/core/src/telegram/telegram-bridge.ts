@@ -12,6 +12,7 @@
  * Nothing here logs message text, chat ids or the token: log entries carry an event name and, at
  * most, a short code or a count. The token sits in the request path, so no error text is logged.
  */
+import { replyWords } from '@majarra/shared';
 
 export type TelegramState = 'off' | 'connecting' | 'on' | 'failed';
 
@@ -31,20 +32,6 @@ export interface TelegramChat {
   continue(threadId: string, text: string): { answer: Promise<string | null> };
 }
 
-export interface TelegramWords {
-  readonly notPaired: string;
-  readonly paired: string;
-  readonly help: string;
-  readonly newChat: string;
-  readonly busy: string;
-  readonly failed: string;
-  readonly noAnswer: string;
-  readonly cut: string;
-  readonly fileIgnored: string;
-  readonly fileNote: string;
-  readonly stale: string;
-}
-
 export interface TelegramBridgeOptions {
   /** Read on every poll, so a new token applies at once. */
   readonly token: () => string | null;
@@ -54,8 +41,6 @@ export interface TelegramBridgeOptions {
   /** A chat just sent the right code: keep it as paired. */
   readonly onPaired: (chatId: string) => void;
   readonly chat: TelegramChat;
-  /** In the app's language, read for each line sent. */
-  readonly words: () => TelegramWords;
   readonly fetch: TelegramFetch;
   readonly log: (entry: { event: string; code?: string; count?: number }) => void;
   readonly onState?: (state: TelegramState) => void;
@@ -85,33 +70,18 @@ const SEND_TIMEOUT_MS = 15_000;
 const POLL_TIMEOUT_MS = (TELEGRAM_POLL_SECONDS + 15) * 1000;
 const RETRY_AFTER_MAX_SECONDS = 300;
 
-export const TELEGRAM_WORDS: Readonly<Record<'ar' | 'en', TelegramWords>> = Object.freeze({
-  en: Object.freeze({
-    notPaired: 'This chat is not paired.',
-    paired: 'Paired. What you send here now goes to Majarra on your PC.',
-    help: 'Send me a message and Majarra on your PC answers here. Send /new to start a new chat.',
-    newChat: 'Your next message starts a new chat.',
-    busy: 'I am still working on your last message. Send this again once I answer.',
-    failed: 'I could not start on that. Open Majarra on your PC to see why.',
-    noAnswer: 'I stopped without an answer. Open Majarra on your PC to see this chat.',
-    cut: '\n\n(The rest is in Majarra on your PC.)',
-    fileIgnored: 'I cannot read files or pictures from Telegram yet. Send your message as text.',
-    fileNote: '\n\n(I did not read the file you sent: files from Telegram are not read yet.)',
-    stale: 'This reached me while Majarra was closed. Send it again if you still need it.',
-  }),
-  ar: Object.freeze({
-    notPaired: 'هذه المحادثة غير مقترنة.',
-    paired: 'تم الاقتران. ما ترسله هنا يصل الآن إلى مجرة على حاسوبك.',
-    help: 'أرسل لي رسالة وستجيبك مجرة هنا من حاسوبك. أرسل ‎/new‎ لبدء محادثة جديدة.',
-    newChat: 'رسالتك القادمة تبدأ محادثة جديدة.',
-    busy: 'ما زلت أعمل على رسالتك السابقة. أرسل هذه مرة أخرى بعد أن أجيب.',
-    failed: 'لم أستطع البدء بهذا. افتح مجرة على حاسوبك لمعرفة السبب.',
-    noAnswer: 'توقفت دون جواب. افتح مجرة على حاسوبك لرؤية هذه المحادثة.',
-    cut: '\n\n(البقية في مجرة على حاسوبك.)',
-    fileIgnored: 'لا أستطيع بعدُ قراءة الملفات أو الصور من تيليجرام. أرسل رسالتك نصًا.',
-    fileNote: '\n\n(لم أقرأ الملف الذي أرسلته: ملفات تيليجرام لا تُقرأ بعد.)',
-    stale: 'وصلتني هذه ومجرة مغلقة. أرسلها مرة أخرى إن كنت ما زلت تحتاجها.',
-  }),
+export const TELEGRAM_WORDS = Object.freeze({
+  notPaired: 'This chat is not paired.',
+  paired: 'Paired. What you send here now goes to Majarra on your PC.',
+  help: 'Send me a message and Majarra on your PC answers here. Send /new to start a new chat.',
+  newChat: 'Your next message starts a new chat.',
+  busy: 'I am still working on your last message. Send this again once I answer.',
+  failed: 'I could not start on that. Open Majarra on your PC to see why.',
+  noAnswer: 'I stopped without an answer. Open Majarra on your PC to see this chat.',
+  cut: '\n\n(The rest is in Majarra on your PC.)',
+  fileIgnored: 'I cannot read files or pictures from Telegram yet. Send your message as text.',
+  fileNote: '\n\n(I did not read the file you sent: files from Telegram are not read yet.)',
+  stale: 'This reached me while Majarra was closed. Send it again if you still need it.',
 });
 
 /** Message parts that carry a file, a picture or other content that is not text. */
@@ -151,15 +121,15 @@ export function readTelegramMessage(update: unknown): TelegramMessage | 'ignored
 }
 
 /** The answer as sent: each reply trimmed, a room member's under their name, cut at TELEGRAM_ANSWER_MAX. */
-export function telegramAnswerText(replies: readonly { name: string | null; text: string }[], words: TelegramWords): string {
+export function telegramAnswerText(replies: readonly { name: string | null; text: string }[]): string {
   const parts = replies
-    .map((r) => ({ name: r.name, text: r.text.trim() }))
+    .map((r) => ({ name: r.name, text: replyWords(r.text).trim() }))
     .filter((r) => r.text.length > 0)
     .map((r) => (r.name === null ? r.text : `${r.name}: ${r.text}`));
   const text = parts.join('\n\n');
-  if (text.length === 0) return words.noAnswer;
+  if (text.length === 0) return TELEGRAM_WORDS.noAnswer;
   if (text.length <= TELEGRAM_ANSWER_MAX) return text;
-  return text.slice(0, TELEGRAM_ANSWER_MAX).trimEnd() + words.cut;
+  return text.slice(0, TELEGRAM_ANSWER_MAX).trimEnd() + TELEGRAM_WORDS.cut;
 }
 
 /** A Telegram API answer, or null when the call itself failed (network, time-out, not JSON). */
@@ -346,7 +316,6 @@ export class TelegramBridge {
       this.#o.log({ event: 'telegram-ignored' });
       return;
     }
-    const words = this.#words();
     if (!this.#paired(message.chatId)) {
       if (this.#o.pairing.attempt(message.text) === 'match') {
         try {
@@ -356,32 +325,32 @@ export class TelegramBridge {
           return;
         }
         this.#o.log({ event: 'telegram-paired' });
-        void this.#send(message.chatId, words.paired, 'telegram-paired-told', generation);
+        void this.#send(message.chatId, TELEGRAM_WORDS.paired, 'telegram-paired-told', generation);
         return;
       }
       this.#o.log({ event: 'telegram-not-paired' });
       if (this.#toldNotPaired.has(message.chatId) || this.#toldNotPaired.size >= NOT_PAIRED_TOLD_MAX) return;
       this.#toldNotPaired.add(message.chatId);
-      void this.#send(message.chatId, words.notPaired, 'telegram-not-paired-told', generation, true);
+      void this.#send(message.chatId, TELEGRAM_WORDS.notPaired, 'telegram-not-paired-told', generation, true);
       return;
     }
     if (this.#now() / 1000 - message.date > TELEGRAM_STALE_SECONDS) {
       this.#o.log({ event: 'telegram-stale' });
-      void this.#send(message.chatId, words.stale, 'telegram-stale-told', generation);
+      void this.#send(message.chatId, TELEGRAM_WORDS.stale, 'telegram-stale-told', generation);
       return;
     }
     if (message.text.length === 0) {
-      void this.#send(message.chatId, message.file ? words.fileIgnored : words.help, 'telegram-file-ignored', generation);
+      void this.#send(message.chatId, message.file ? TELEGRAM_WORDS.fileIgnored : TELEGRAM_WORDS.help, 'telegram-file-ignored', generation);
       return;
     }
     const command = message.text.toLowerCase();
     if (command === '/new' || command.startsWith('/new@')) {
       this.#threads.delete(message.chatId);
-      void this.#send(message.chatId, words.newChat, 'telegram-new-chat', generation);
+      void this.#send(message.chatId, TELEGRAM_WORDS.newChat, 'telegram-new-chat', generation);
       return;
     }
     if (command === '/start' || command.startsWith('/start ') || command.startsWith('/start@') || command === '/help') {
-      void this.#send(message.chatId, words.help, 'telegram-help', generation);
+      void this.#send(message.chatId, TELEGRAM_WORDS.help, 'telegram-help', generation);
       return;
     }
     this.#onAsk(message, generation);
@@ -401,19 +370,17 @@ export class TelegramBridge {
     } catch (error) {
       const busy = error instanceof Error && error.name === 'ThreadBusyError';
       this.#o.log({ event: 'telegram-ask-refused', code: busy ? 'busy' : 'failed' });
-      const words = this.#words();
-      void this.#send(message.chatId, busy ? words.busy : words.failed, 'telegram-refusal-sent', generation);
+      void this.#send(message.chatId, busy ? TELEGRAM_WORDS.busy : TELEGRAM_WORDS.failed, 'telegram-refusal-sent', generation);
       return;
     }
     this.#o.log({ event: 'telegram-asked' });
     void answer.then(
       (reply) => {
-        const words = this.#words();
-        let text = reply === null || reply.trim().length === 0 ? words.noAnswer : reply;
-        if (message.file) text += words.fileNote;
+        let text = reply === null || reply.trim().length === 0 ? TELEGRAM_WORDS.noAnswer : reply;
+        if (message.file) text += TELEGRAM_WORDS.fileNote;
         return this.#send(message.chatId, text, 'telegram-answered', generation);
       },
-      () => this.#send(message.chatId, this.#words().noAnswer, 'telegram-answered', generation),
+      () => this.#send(message.chatId, TELEGRAM_WORDS.noAnswer, 'telegram-answered', generation),
     );
   }
 
@@ -422,14 +389,6 @@ export class TelegramBridge {
       return this.#o.isPaired(chatId);
     } catch {
       return false;
-    }
-  }
-
-  #words(): TelegramWords {
-    try {
-      return this.#o.words();
-    } catch {
-      return TELEGRAM_WORDS.ar;
     }
   }
 

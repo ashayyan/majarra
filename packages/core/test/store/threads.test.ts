@@ -24,13 +24,27 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 
 describe('ThreadStore', () => {
   it('creates a thread with a v4 uuid and timestamps', () => {
-    const thread = store.create({ title: 'خطة الإطلاق' });
+    const thread = store.create({ title: 'Launch plan' });
     expect(thread).toEqual({
       id: expect.stringMatching(UUID),
-      title: 'خطة الإطلاق',
+      title: 'Launch plan',
       createdAt: '2026-12-10T09:00:01.000Z',
       updatedAt: '2026-12-10T09:00:01.000Z',
     });
+  });
+
+  it('a chat made for a first message is there only when that message could go', () => {
+    const { runId } = store.createFor({ title: 'Which lamps sell?' }, (threadId) => {
+      db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES ('r', ?, 'fake', 'done', '2026-12-11T00:00:00.000Z')").run(threadId);
+      return { runId: 'r' };
+    });
+    expect(runId).toBe('r');
+    expect(() =>
+      store.createFor({ title: 'refused' }, () => {
+        throw new RangeError('a cap');
+      }),
+    ).toThrow(RangeError);
+    expect(store.list().map((t) => t.title)).toEqual(['Which lamps sell?']);
   });
 
   it("changes a chat's mode after it started; null drops it, an unknown thread is null", () => {
@@ -86,17 +100,17 @@ describe('ThreadStore', () => {
 
   it('stores a sent message as the user and returns it in order', () => {
     const thread = store.create({ title: 't' });
-    const first = store.send({ threadId: thread.id, text: 'مرحبا' });
+    const first = store.send({ threadId: thread.id, text: 'hello' });
     const second = store.send({ threadId: thread.id, text: '  keeps spacing  ' });
     expect(first).toEqual({
       id: expect.stringMatching(UUID),
       threadId: thread.id,
       role: 'user',
-      text: 'مرحبا',
+      text: 'hello',
       createdAt: '2026-12-10T09:00:02.000Z',
     });
     const detail = store.get(thread.id);
-    expect(detail?.messages.map((m) => m.text)).toEqual(['مرحبا', '  keeps spacing  ']);
+    expect(detail?.messages.map((m) => m.text)).toEqual(['hello', '  keeps spacing  ']);
     expect(detail?.messages.map((m) => m.id)).toEqual([first.id, second.id]);
     expect(detail?.updatedAt).toBe(second.createdAt);
   });

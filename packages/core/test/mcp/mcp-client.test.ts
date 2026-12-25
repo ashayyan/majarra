@@ -53,10 +53,10 @@ describe('MCP client over stdio (P6-B1)', () => {
     expect(tools.map((t) => t.name)).toEqual(['echo', 'send_mail']);
     expect(tools[0]?.hints).toEqual({ readOnly: true });
     expect(tools[1]?.hints).toEqual({ destructive: true, openWorld: true });
-    const result = await client.callTool('echo', { text: 'مرحبا' });
-    expect(result).toMatchObject({ isError: false, text: 'echo: مرحبا', truncated: false });
+    const result = await client.callTool('echo', { text: 'café ☕' });
+    expect(result).toMatchObject({ isError: false, text: 'echo: café ☕', truncated: false });
     expect(result.content).toEqual([
-      { type: 'text', text: 'echo: مرحبا' },
+      { type: 'text', text: 'echo: café ☕' },
       { type: 'image', mimeType: 'image/png', bytes: 3 },
     ]);
   });
@@ -268,7 +268,7 @@ describe('MCP client over Streamable HTTP (P6-B1)', () => {
     const { client } = await httpClient(server);
     expect(client.server).toMatchObject({ name: 'test-http', tools: true });
     expect((await client.listTools()).map((t) => t.name)).toEqual(['search']);
-    expect((await client.callTool('search', { q: 'دومين' })).text).toBe('found دومين');
+    expect((await client.callTool('search', { q: 'domaine' })).text).toBe('found domaine');
     await client.close();
     const [init, initialized, list] = server.seen;
     expect(init?.headers['mcp-session-id']).toBeUndefined();

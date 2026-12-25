@@ -98,6 +98,22 @@ describe('the never-auto floor under just_do_it', () => {
     asks({ tool: 'Grep', engineRisk: 'low', input: { pattern: 'x', path: 'C:\\Users\\u\\.aws\\credentials' } }, 'credential');
     asks({ tool: 'Read', engineRisk: 'low', input: { file_path: 'C:\\Users\\u\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Login Data' } }, 'credential');
     asks({ tool: 'mcp__files__read', engineRisk: 'medium', input: { target: '~/.config/gcloud/creds.db' } }, 'credential');
+    for (const file of [
+      '/home/u/.vault-token',
+      '/home/u/.my.cnf',
+      '/home/u/.config/github-copilot/hosts.json',
+      '/home/u/.config/rclone/rclone.conf',
+      '/home/u/.config/op/config',
+      '/home/u/.local/share/opencode/auth.json',
+      '/home/u/.local/share/keyrings/login.keyring',
+      '/home/u/.gemini/oauth_creds.json',
+      '/home/u/.terraform.d/credentials.tfrc.json',
+      '/etc/kubernetes/admin.conf',
+      '/etc/letsencrypt/live/example.com/privkey.pem',
+      '/proc/self/environ',
+    ]) {
+      asks({ tool: 'Read', engineRisk: 'low', input: { file_path: file } }, 'credential');
+    }
     asks({ tool: 'Read', engineRisk: 'low', input: { file_path: '/home/u/.' + 'claude/settings.json' } }, 'credential');
   });
 

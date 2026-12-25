@@ -14,13 +14,14 @@ import {
   type ServedTools,
 } from '../../src/browser/browser-tools.js';
 import type { FieldInfo } from '../../src/browser/field-guard.js';
+import type { ParkAsk } from '../../src/jobs/god-job.js';
 import { classifyConnectorTool, connectorTool } from '../../src/policy/connector-policy.js';
 import * as core from '../../src/index.js';
 
 const text: FieldInfo = { tag: 'input', type: 'text', name: 'q' };
 const password: FieldInfo = { tag: 'input', type: 'password', name: 'pw' };
 
-function setup(redirects: Record<string, string> = {}) {
+function setup(redirects: Record<string, string> = {}, park?: (threadId: string, ask: ParkAsk) => boolean) {
   const calls: string[] = [];
   let here = BLANK;
   const fields: Record<string, FieldInfo> = { '#q': text, '#pw': password };
@@ -58,10 +59,11 @@ function setup(redirects: Record<string, string> = {}) {
       }
       return current;
     },
+    ...(park && { park }),
   });
   const signal = new AbortController().signal;
   const call = (name: string, args: Record<string, unknown> = {}) => tools.call(`${BROWSER_TOOL_PREFIX}${name}`, args, signal);
-  return { tools, calls, call, made: () => made, browser: () => current };
+  return { tools, driver, calls, call, made: () => made, browser: () => current };
 }
 
 describe('BrowserTools', () => {
@@ -76,6 +78,58 @@ describe('BrowserTools', () => {
     // An app's part of a name is lower-case letters and digits only, never an underscore.
     for (const n of names) expect(connectorTool(`mcp__majarra__${n}`)?.server).toBe('majarra');
     for (const t of await tools.list()) expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
+  });
+
+  it('tells what stands at a target, and clicks only what was told', async () => {
+    let label = 'Next';
+    const { tools, driver, call, calls } = setup();
+    driver.button = async (t) => (t === '#go' ? { label, type: 'button', action: '', method: '', card: false } : null);
+    await call('open', { url: 'https://shop.example/' });
+    expect(await tools.button('chat', '#go')).toMatchObject({ label: 'Next', page: 'https://shop.example/' });
+    expect((await call('click', { target: '#go' })).isError).toBe(false);
+    await tools.button('chat', '#go');
+    label = 'Buy now';
+    expect(await call('click', { target: '#go' })).toMatchObject({ isError: true, text: expect.stringContaining('changed') });
+    expect(calls.filter((c) => c === 'click #go')).toHaveLength(1);
+    expect(await tools.button('chat', '#gone')).toBeNull();
+    expect(await tools.button('chat', 'a'.repeat(BROWSER_TARGET_MAX + 1))).toBeNull();
+    await call('ask_person', { step: 'sign in' });
+    expect(await tools.button('chat', '#go')).toBeNull();
+  });
+
+  it('presses a button that was told in one step with the look at it, where the browser can', async () => {
+    const said = { label: 'Pay now', type: 'button', action: '', method: '', card: false, totals: ['Total: SAR 900.00'], others: [{ text: 'Lamp SAR 900.00', after: false }] };
+    let now = said;
+    const { tools, driver, call, calls } = setup();
+    driver.button = async () => said;
+    driver.clickIf = async (t, same) => same(now) && calls.push(`press ${t}`) > 0;
+    await call('open', { url: 'https://shop.example/' });
+    await tools.button('chat', '#go');
+    expect((await call('click', { target: '#go' })).isError).toBe(false);
+    // A line about money that is no total counts as well.
+    now = { ...said, others: [...said.others, { text: 'Shipping: SAR 1,000.00', after: true }] };
+    await tools.button('chat', '#go');
+    expect(await call('click', { target: '#go' })).toMatchObject({ isError: true, text: expect.stringContaining('changed') });
+    expect(calls.filter((c) => c === 'press #go')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'click #go')).toHaveLength(0);
+  });
+
+  it('opens the address of a link that only leads on, and never presses the link', async () => {
+    const { tools, driver, call, calls } = setup();
+    const link = { label: 'Checkout', type: 'link', action: '', method: '', card: false, totals: ['Total: SAR 900.00'], others: [], href: 'https://shop.example/checkout' };
+    let now: typeof link = link;
+    driver.button = async () => now;
+    driver.clickIf = async (t) => calls.push(`press ${t}`) > 0;
+    await call('open', { url: 'https://shop.example/cart' });
+    await tools.button('chat', '#go');
+    expect((await call('click', { target: '#go' })).isError).toBe(false);
+    expect(calls).toEqual(['open https://shop.example/cart', 'open https://shop.example/checkout']);
+    // A link that leads somewhere else by now is not the one that was judged.
+    await call('open', { url: 'https://shop.example/cart' });
+    await tools.button('chat', '#go');
+    now = { ...link, href: 'https://shop.example/basket' };
+    expect(await call('click', { target: '#go' })).toMatchObject({ isError: true, text: expect.stringContaining('changed') });
+    expect(calls.filter((c) => c.startsWith('press') || c.startsWith('click'))).toEqual([]);
   });
 
   it('does not open a page until a tool is called', async () => {
@@ -153,6 +207,28 @@ describe('BrowserTools', () => {
     // The first step after the hand-back says what the person left, once.
     expect(after.text).toMatch(/^The person handed control back on the same page\. The page open now is https:\/\/shop\.example\/\./);
     expect((await call('where')).text).toBe('The page open now is https://shop.example/. You have control.');
+  });
+
+  it('in God mode the step waits for the person and the browser stays with the bot', async () => {
+    const asked: [string, ParkAsk][] = [];
+    let covered = true;
+    const { tools, call, browser } = setup({}, (threadId, ask) => covered && asked.push([threadId, ask]) > 0);
+    const ask = (step: string) => tools.call(`${BROWSER_TOOL_PREFIX}ask_person`, { step }, new AbortController().signal, { threadId: 'chat' });
+    expect((await ask('Sign in')).isError).toBe(false);
+    await call('open', { url: 'https://shop.example/join?plan=free&session=abc#top' });
+    const said = await ask('Pass the human check');
+    expect(said).toEqual({ text: 'Written down for the person: this step waits for them, and nobody is here to do it now. You keep the browser. Do everything else you can without it, then end this step.', isError: false });
+    await ask('Enter the card number');
+    expect(asked).toEqual([
+      ['chat', { kind: 'login', text: 'Sign in' }],
+      ['chat', { kind: 'captcha', text: 'Pass the human check', pageUrl: 'https://shop.example/join?plan=free' }],
+      ['chat', { kind: 'payment', text: 'Enter the card number', pageUrl: 'https://shop.example/join?plan=free' }],
+    ]);
+    expect(browser()?.control).toBe('bot');
+    expect((await call('click', { target: '#go' })).isError).toBe(false);
+    covered = false;
+    expect((await ask('Sign in')).text).toContain('has control now');
+    expect(browser()?.control).toBe('person');
   });
 
   it('opens a fresh browser after a stop', async () => {

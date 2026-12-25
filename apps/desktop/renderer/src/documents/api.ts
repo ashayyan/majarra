@@ -20,6 +20,12 @@ import {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+/** The most letters in a table's heading, in one of its cells, and in the words that stand for a picture. */
+export const TABLE_HEAD_MAX = 300;
+export const TABLE_CELL_MAX = 1000;
+export const PICTURE_TEXT_MAX = 300;
+const areCells = (v: unknown): v is string[] => Array.isArray(v) && v.every((c) => typeof c === 'string');
+const readPicture = (v: unknown): { path: string; alt: string } | null => (isRecord(v) && isText(v.path, 1024) && isText(v.alt, PICTURE_TEXT_MAX) ? { path: v.path, alt: v.alt } : null);
 
 export function readDeliveredDocument(v: unknown): DeliveredDocumentView | null {
   if (!isRecord(v) || typeof v.id !== 'string' || !UUID.test(v.id) || !isText(v.name, 300) || !isText(v.title, DOCUMENT_TITLE_MAX)) return null;
@@ -37,14 +43,16 @@ function readBlock(v: unknown): DocumentBlockView | null {
   if (v.kind === 'bullets' && Array.isArray(v.items) && v.items.length > 0 && v.items.every((i) => isText(i, DOCUMENT_TEXT_MAX))) {
     return { kind: 'bullets', items: v.items as string[] };
   }
-  return null;
+  if (v.kind === 'table' && areCells(v.header) && Array.isArray(v.rows) && v.rows.every(areCells)) return { kind: 'table', header: v.header, rows: v.rows };
+  const picture = v.kind === 'image' ? readPicture(v) : null;
+  return picture && { kind: 'image', ...picture };
 }
 
 function readSlide(v: unknown): SlideView | null {
   if (!isRecord(v) || !isText(v.title, DOCUMENT_TITLE_MAX)) return null;
-  if (v.bullets === undefined) return { title: v.title };
-  if (!Array.isArray(v.bullets) || !v.bullets.every((b) => isText(b, SLIDE_LINE_MAX))) return null;
-  return { title: v.title, bullets: v.bullets as string[] };
+  const image = v.image === undefined ? undefined : readPicture(v.image);
+  if (image === null || (v.bullets !== undefined && !(Array.isArray(v.bullets) && v.bullets.every((b) => isText(b, SLIDE_LINE_MAX))))) return null;
+  return { title: v.title, ...(v.bullets !== undefined && { bullets: v.bullets as string[] }), ...(image && { image }) };
 }
 
 export function readDocumentWords(v: unknown): DocumentWordsView | null {
@@ -62,7 +70,7 @@ export function readDocumentWords(v: unknown): DocumentWordsView | null {
 
 type Answer = { ok: true; data: unknown } | { ok: false; code: string };
 
-async function call<C extends 'documents.list' | 'documents.get' | 'documents.keep' | 'documents.discard'>(
+async function call<C extends 'documents.get' | 'documents.keep' | 'documents.discard' | 'documents.preview'>(
   bridge: MajarraBridge,
   channel: C,
   payload: Parameters<MajarraBridge['invoke']>[1] & object,
@@ -77,15 +85,6 @@ async function call<C extends 'documents.list' | 'documents.get' | 'documents.ke
   if (!isRecord(reply) || typeof reply.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
   if (!reply.ok) return { ok: false, code: isRecord(reply.error) && typeof reply.error.code === 'string' ? reply.error.code : 'BAD_RESPONSE' };
   return { ok: true, data: reply.data };
-}
-
-export type DocumentListResult = { ok: true; documents: DeliveredDocumentView[] } | { ok: false; code: string };
-
-export async function listDocuments(bridge: MajarraBridge): Promise<DocumentListResult> {
-  const answer = await call(bridge, 'documents.list', {});
-  if (!answer.ok) return answer;
-  if (!isRecord(answer.data) || !Array.isArray(answer.data.documents)) return { ok: false, code: 'BAD_RESPONSE' };
-  return { ok: true, documents: answer.data.documents.map(readDeliveredDocument).filter((d) => d !== null) };
 }
 
 export type DocumentGetResult = { ok: true; document: DeliveredDocumentView; words: DocumentWordsView } | { ok: false; code: string };
@@ -111,6 +110,17 @@ export async function keepDocument(bridge: MajarraBridge, id: string, words: Doc
   return document ? { ok: true, document } : { ok: false, code: 'BAD_RESPONSE' };
 }
 
+const PAGES = /^app:\/\/majarra\/frames\/[0-9a-f-]{36}\.pdf$/;
+
+/** The words as the pages they make, for the frame. The file is not changed. */
+export async function previewDocument(bridge: MajarraBridge, id: string, words: DocumentWordsView): Promise<{ ok: true; url: string } | { ok: false; code: string }> {
+  const answer = await call(bridge, 'documents.preview', { id, words });
+  if (!answer.ok) return answer;
+  const { url, problem } = isRecord(answer.data) ? answer.data : {};
+  if (typeof url === 'string' && PAGES.test(url)) return { ok: true, url };
+  return { ok: false, code: typeof problem === 'string' ? problem : 'BAD_RESPONSE' };
+}
+
 export async function discardDocument(bridge: MajarraBridge, id: string): Promise<{ ok: true } | { ok: false; code: string }> {
   const answer = await call(bridge, 'documents.discard', { id });
   if (!answer.ok) return answer;
@@ -121,10 +131,13 @@ export async function discardDocument(bridge: MajarraBridge, id: string): Promis
 export type EditBlock =
   | { kind: 'heading'; text: string; level?: 1 | 2 }
   | { kind: 'paragraph'; text: string }
-  | { kind: 'bullets'; lines: string };
+  | { kind: 'bullets'; lines: string }
+  | { kind: 'table'; header: string[]; rows: string[][] }
+  | { kind: 'image'; path: string; alt: string };
 export interface EditSlide {
   title: string;
   lines: string;
+  image?: { path: string; alt: string };
 }
 export interface DocumentEdit {
   title: string;
@@ -133,7 +146,7 @@ export interface DocumentEdit {
 }
 
 export function toEdit(words: DocumentWordsView): DocumentEdit {
-  if (words.slides) return { title: words.title, slides: words.slides.map((s) => ({ title: s.title, lines: (s.bullets ?? []).join('\n') })) };
+  if (words.slides) return { title: words.title, slides: words.slides.map((s) => ({ title: s.title, lines: (s.bullets ?? []).join('\n'), ...(s.image && { image: s.image }) })) };
   return {
     title: words.title,
     blocks: (words.blocks ?? []).map((b): EditBlock => (b.kind === 'bullets' ? { kind: 'bullets', lines: b.items.join('\n') } : { ...b })),
@@ -158,13 +171,15 @@ export function editProblems(edit: DocumentEdit): EditProblem[] {
       const lines = linesOf(b.lines);
       if (lines.length === 0) problems.add('partBlank');
       if (lines.length > DOCUMENT_BULLETS_MAX || lines.some((l) => l.length > DOCUMENT_TEXT_MAX)) problems.add('tooLong');
-    } else {
+    } else if (b.kind === 'image') {
+      if (b.alt.trim() === '') problems.add('partBlank');
+    } else if (b.kind !== 'table') {
       if (b.text.trim() === '') problems.add('partBlank');
       if (b.text.length > (b.kind === 'heading' ? DOCUMENT_TITLE_MAX : DOCUMENT_TEXT_MAX)) problems.add('tooLong');
     }
   }
   for (const s of edit.slides ?? []) {
-    if (s.title.trim() === '') problems.add('partBlank');
+    if (s.title.trim() === '' || s.image?.alt.trim() === '') problems.add('partBlank');
     const lines = linesOf(s.lines);
     if (s.title.length > DOCUMENT_TITLE_MAX || lines.length > SLIDE_BULLETS_MAX || lines.some((l) => l.length > SLIDE_LINE_MAX)) problems.add('tooLong');
   }
@@ -179,12 +194,16 @@ export function fromEdit(edit: DocumentEdit): DocumentWordsView {
       title,
       slides: edit.slides.map((s) => {
         const bullets = linesOf(s.lines);
-        return bullets.length > 0 ? { title: s.title.trim(), bullets } : { title: s.title.trim() };
+        return { title: s.title.trim(), ...(bullets.length > 0 && { bullets }), ...(s.image && { image: { ...s.image, alt: s.image.alt.trim() } }) };
       }),
     };
   }
   return {
     title,
-    blocks: (edit.blocks ?? []).map((b): DocumentBlockView => (b.kind === 'bullets' ? { kind: 'bullets', items: linesOf(b.lines) } : { ...b, text: b.text.trim() })),
+    blocks: (edit.blocks ?? []).map((b): DocumentBlockView => {
+      if (b.kind === 'bullets') return { kind: 'bullets', items: linesOf(b.lines) };
+      if (b.kind === 'table') return b;
+      return b.kind === 'image' ? { ...b, alt: b.alt.trim() } : { ...b, text: b.text.trim() };
+    }),
   };
 }

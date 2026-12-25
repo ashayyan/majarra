@@ -7,7 +7,7 @@ import { expectNoAxeViolations } from './axe';
 const THREADS = [
   {
     id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01',
-    title: 'خطة إطلاق النسخة الأولى',
+    title: 'Launch plan for version one',
     updatedAt: '2026-12-10T05:40:00.000Z',
   },
   {
@@ -15,7 +15,7 @@ const THREADS = [
     title: 'Fix CI on Windows runner',
     updatedAt: '2026-12-09T18:05:00.000Z',
   },
-  { id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e03', title: 'مراجعة تصميم Suhail', updatedAt: '2026-12-10T06:10:00.000Z' },
+  { id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e03', title: 'Review the Suhail design', updatedAt: '2026-12-10T06:10:00.000Z' },
 ];
 
 async function stubPreload(page: Page): Promise<void> {
@@ -53,14 +53,14 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   // The rail lists the threads once thread.list answers.
-  await expect(page.getByRole('button', { name: /مراجعة تصميم Suhail/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Review the Suhail design/ })).toBeVisible();
 });
 
 test('Ctrl+K, type, Enter jumps to the thread and gives the composer focus', async ({ page }) => {
   await page.keyboard.press('Control+KeyK');
-  const dialog = page.getByRole('dialog', { name: 'الأوامر' });
+  const dialog = page.getByRole('dialog', { name: 'Commands' });
   await expect(dialog).toBeVisible();
-  const combo = page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ });
+  const combo = page.getByRole('combobox', { name: 'Commands' });
   await expect(combo).toBeFocused();
   // UX-14: the palette, open over the app.
   await expectNoAxeViolations(page, 'palette');
@@ -69,32 +69,31 @@ test('Ctrl+K, type, Enter jumps to the thread and gives the composer focus', asy
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(chatTitle(page)).toHaveText('Fix CI on Windows runner');
-  await expect(page.getByRole('textbox', { name: 'رسالتك' })).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Your message' })).toBeFocused();
 });
 
 test('arrows walk the options and Esc gives focus back to the rail search', async ({ page }) => {
-  // UX-9: on a wide window the rail's search opens the palette; the title bar's Commands button is for narrower ones.
-  const button = page.getByRole('button', { name: 'ابحث أو نفّذ أمرًا' });
+  const button = page.getByRole('button', { name: 'Search or command' });
   await button.click();
-  const combo = page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ });
+  const combo = page.getByRole('combobox', { name: 'Commands' });
   const active = () =>
     combo.evaluate((el) => document.getElementById(el.getAttribute('aria-activedescendant') ?? '')?.textContent);
   const first = await active();
   await page.keyboard.press('ArrowDown');
   expect(await active()).not.toBe(first);
-  // The gold marker: the 4px focus ring belongs to the field, the active option wears gold.
+  // The focus ring belongs to the field; the active option is the filled one.
   expect(await combo.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(button).toBeFocused();
 });
 
-test('Ctrl+3 on the Arabic layout jumps to the third thread in the rail', async ({ page }) => {
+test('Ctrl+3 jumps to the third thread in the rail', async ({ page }) => {
   // Playwright sends the physical key; the keymap reads event.code, not the typed character.
   await page.keyboard.press('Control+Digit3');
   await expect(chatTitle(page)).toHaveText('Fix CI on Windows runner');
   await page.keyboard.press('Control+Digit1');
-  await expect(chatTitle(page)).toHaveText('مراجعة تصميم Suhail');
+  await expect(chatTitle(page)).toHaveText('Review the Suhail design');
 });
 
 test('the palette fits a 360px window with no sideways scroll', async ({ page }) => {

@@ -1,26 +1,28 @@
 import type { ReactNode } from 'react';
-import { Suhail } from '../sprites';
+import { LineIcon, type LineIconName } from '../icons/LineIcon';
 
 /**
- * Something went wrong, said by Suhail (UX-6, docs/UX.md §4): what happened and what to do, in
- * words, with the ember edge only repeating it. Suhail holds still here: an error is calm.
- * Never shows engine text; callers pass translated copy only.
+ * Something the app says in passing: what happened and what to do, in words; the icon beside them
+ * only repeats it. Nothing moves here: an error is calm. Never shows engine text; callers pass
+ * translated copy only.
  *
  * `tone="notice"`: nothing failed, the app kept a limit the person set (P2-B5: a bot's daily
- * budget). A polite status with a sky (info) edge instead of an alert with an ember one.
+ * budget) or has news. A polite status with an info icon, or the one given, instead of an alert.
  */
 export function SuhailNote({
   children,
   action,
   tone = 'error',
+  icon = tone === 'notice' ? 'info' : 'warning',
 }: {
   children: ReactNode;
   action?: ReactNode;
   tone?: 'error' | 'notice';
+  icon?: LineIconName;
 }) {
   return (
     <div role={tone === 'notice' ? 'status' : 'alert'} className="suhail-note" data-tone={tone}>
-      <Suhail scale={2} reducedMotion className="suhail-note-star" />
+      <LineIcon name={icon} className="suhail-note-mark" />
       <div className="suhail-note-body">
         {children}
         {action}

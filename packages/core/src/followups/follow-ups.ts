@@ -6,7 +6,7 @@ import type { DatabaseSync } from 'node:sqlite';
  * - a chat whose last reply stopped with an error or at a budget or spending cap a day ago, with
  *   nothing the person said in it since, and no open job of its own (the job is followed up instead).
  * Each item is raised once: its key holds the moment it went quiet, so only a new stop raises the
- * same chat or job again. Items quiet for over a week are left alone. Only ids, titles and times
+ * same chat or job again. Items quiet for over a week, and archived or deleted chats, are left alone. Only ids, titles and times
  * are read; never a message's words.
  */
 
@@ -45,6 +45,7 @@ export class MemoryFollowUpSeen implements FollowUpSeen {
 }
 
 const JOBS_SQL = `SELECT j.id, j.thread_id, j.goal, j.updated_at FROM goal_job j
+  JOIN thread t ON t.id = j.thread_id AND t.archived_at IS NULL AND t.deleted_at IS NULL
   WHERE j.status = 'blocked' AND j.updated_at <= ? AND j.updated_at >= ?
   ORDER BY j.updated_at, j.rowid`;
 
@@ -52,6 +53,7 @@ const JOBS_SQL = `SELECT j.id, j.thread_id, j.goal, j.updated_at FROM goal_job j
 const CHATS_SQL = `SELECT t.id, t.title, r.id AS run_id, r.ended_at FROM thread t
   JOIN run r ON r.id = (SELECT r2.id FROM run r2 WHERE r2.thread_id = t.id ORDER BY r2.started_at DESC, r2.rowid DESC LIMIT 1)
   WHERE (r.status = 'error' OR r.stopped_by IS NOT NULL)
+    AND t.archived_at IS NULL AND t.deleted_at IS NULL
     AND r.ended_at IS NOT NULL AND r.ended_at <= ? AND r.ended_at >= ?
     AND NOT EXISTS (SELECT 1 FROM message m WHERE m.thread_id = t.id AND m.role = 'user' AND m.created_at > r.ended_at)
     AND NOT EXISTS (SELECT 1 FROM goal_job j WHERE j.thread_id = t.id AND j.status IN ('planning', 'running', 'blocked'))

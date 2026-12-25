@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { folderPath, folderRootId } from './library.js';
+import { sheetBookSchema } from './sheets.js';
 
 /**
  * The chat composer (owner, 2026-12-19): which connected apps a chat may use, a viewer and editor
@@ -25,7 +27,7 @@ const chatToolsSchema = z.strictObject({ tools: z.array(chatToolSchema).max(CHAT
 export type ChatToolsResponse = z.output<typeof chatToolsSchema>;
 
 /** Formats the viewer opens. */
-export const FILE_VIEW_FORMATS = ['csv', 'tsv', 'text', 'markdown', 'json', 'pdf'] as const;
+export const FILE_VIEW_FORMATS = ['csv', 'tsv', 'text', 'markdown', 'json', 'pdf', 'sheet', 'image'] as const;
 export type FileViewFormat = (typeof FILE_VIEW_FORMATS)[number];
 /** Largest file the viewer opens, in bytes. */
 export const FILE_VIEW_BYTES_MAX = 10 * 1024 * 1024;
@@ -39,11 +41,11 @@ export const FILE_VIEW_PATH_MAX = 1024;
  * canceled (the person closed main's dialog), changed (the file changed on disk since it opened),
  * unwritable.
  */
-export const FILE_VIEW_PROBLEMS = ['gone', 'outside', 'too_large', 'not_supported', 'unreadable', 'canceled', 'changed', 'unwritable'] as const;
+export const FILE_VIEW_PROBLEMS = ['gone', 'outside', 'too_large', 'not_supported', 'unreadable', 'canceled', 'changed', 'unwritable', 'locked_file'] as const;
 export type FileViewProblem = (typeof FILE_VIEW_PROBLEMS)[number];
 
 export const FILE_VIEW_FRAME_PREFIX = 'app://majarra/frames/';
-const FRAME_URL = /^app:\/\/majarra\/frames\/[0-9a-f-]{36}(?:\.pdf)?$/;
+const FRAME_URL = /^app:\/\/majarra\/frames\/[0-9a-f-]{36}(?:\.pdf|\.png|\.jpg|\.webp)?$/;
 
 export const fileViewSchema = z.strictObject({
   /** The open file's handle for fileView.save. */
@@ -59,6 +61,8 @@ export const fileViewSchema = z.strictObject({
   canSave: z.boolean(),
   /** True when Save will ask main's own save dialog where to write (a dropped or pasted file). */
   savesAs: z.boolean(),
+  /** A 'sheet' only: the open book. `text` is then empty and `token` is the book's. */
+  book: sheetBookSchema.optional(),
 });
 export type FileView = z.output<typeof fileViewSchema>;
 
@@ -91,6 +95,8 @@ export const composerRequestSchemas = {
     z.strictObject({ attachmentId: z.uuid() }),
     z.strictObject({ threadId: z.uuid(), path: z.string().min(1).max(FILE_VIEW_PATH_MAX) }),
     z.strictObject({ pick: z.literal(true) }),
+    z.strictObject({ libraryId: z.uuid() }),
+    z.strictObject({ root: folderRootId, path: folderPath.min(1) }),
   ]),
   // Write the edited text back. The renderer asks the person first; main checks the file again.
   'fileView.save': z.strictObject({ token: z.uuid(), text: z.string().max(FILE_VIEW_TEXT_MAX) }),

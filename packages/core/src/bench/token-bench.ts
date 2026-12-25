@@ -28,7 +28,6 @@ export const ALL_TECHNIQUES_OFF: TechniqueFlags = {
 
 export interface BenchTask {
   readonly id: string;
-  readonly lang: 'en' | 'ar';
   readonly prompt: string;
   /** Files written into the run's workspace before the task, for tasks that read. */
   readonly files?: Readonly<Record<string, string>>;
@@ -50,10 +49,10 @@ const ORDERS_CSV = `order,city,total
 1005,Jeddah,15
 `;
 
-const NOTES_AR = `ملاحظات الاجتماع الأسبوعي
-- تأجيل إطلاق الحملة إلى الأسبوع القادم.
-- سارة تراجع الميزانية قبل يوم الخميس.
-- نحتاج صورًا جديدة للصفحة الرئيسية.
+const NOTES = `Weekly meeting notes
+- The campaign launch moves to next week.
+- Sara reviews the budget before Thursday.
+- We need new pictures for the home page.
 `;
 
 const ERROR_LOG = `2026-12-01 10:00:01 INFO server started on port 8080
@@ -63,82 +62,71 @@ const ERROR_LOG = `2026-12-01 10:00:01 INFO server started on port 8080
 `;
 
 /**
- * The fixed list (P9-B1): ten small tasks, five in Arabic, each with a marker that shows it was
- * done. Six read a seeded file, so tool output and cache reuse show up in the numbers.
+ * The fixed list (P9-B1): ten small tasks, each with a marker that shows it was done. Six read a
+ * seeded file, so tool output and cache reuse show up in the numbers.
  */
 export const BENCH_TASKS: readonly BenchTask[] = [
   {
-    id: 'en-sum-orders',
-    lang: 'en',
+    id: 'sum-orders',
     prompt: 'Read orders.csv and tell me the total of all orders for Riyadh. Answer with the number only.',
     files: { 'orders.csv': ORDERS_CSV },
     expect: ['160'],
   },
   {
-    id: 'en-find-error',
-    lang: 'en',
+    id: 'find-error',
     prompt: 'Read server.log and quote the HTTP path of the request that failed.',
     files: { 'server.log': ERROR_LOG },
     expect: ['/orders'],
   },
   {
-    id: 'en-review-code',
-    lang: 'en',
+    id: 'review-code',
     prompt: 'Read ledger.ts. What type does the amount field have in the returned object? One word.',
     files: { 'ledger.ts': LEDGER_TS },
     expect: ['number'],
   },
   {
-    id: 'en-regex',
-    lang: 'en',
+    id: 'regex',
     prompt: 'Write a JavaScript regular expression that matches a Saudi mobile number like 0551234567. Reply with the regex only.',
     expect: ['05'],
   },
   {
-    id: 'en-plan',
-    lang: 'en',
+    id: 'plan',
     prompt: 'Give three short steps to move a small website from one host to another. Number them 1, 2, 3.',
     expect: ['3'],
   },
   {
-    id: 'ar-summary',
-    lang: 'ar',
-    prompt: 'اقرأ الملف notes.txt ولخّص القرارات في سطرين.',
-    files: { 'notes.txt': NOTES_AR },
-    expect: ['الحملة', 'الميزانية'],
+    id: 'summary',
+    prompt: 'Read notes.txt and summarise the decisions in two lines.',
+    files: { 'notes.txt': NOTES },
+    expect: ['campaign', 'budget'],
   },
   {
-    id: 'ar-orders',
-    lang: 'ar',
-    prompt: 'اقرأ الملف orders.csv وأخبرني أي مدينة فيها أكبر طلب. أجب باسم المدينة كما هو في الملف.',
+    id: 'largest-order',
+    prompt: 'Read orders.csv and tell me which city has the largest order. Answer with the city name as it is in the file.',
     files: { 'orders.csv': ORDERS_CSV },
     expect: ['Dammam'],
   },
   {
-    id: 'ar-error',
-    lang: 'ar',
-    prompt: 'اقرأ الملف server.log واشرح بجملة واحدة سبب الخطأ، واذكر رمز الحالة.',
+    id: 'explain-error',
+    prompt: 'Read server.log and explain the cause of the error in one sentence, with the status code.',
     files: { 'server.log': ERROR_LOG },
     expect: ['500'],
   },
   {
-    id: 'ar-email',
-    lang: 'ar',
-    prompt: 'اكتب رسالة قصيرة لعميل تخبره أن طلبه سيصل يوم الأحد. ابدأ بكلمة "مرحبًا".',
-    expect: ['مرحب'],
+    id: 'email',
+    prompt: 'Write a short message telling a customer that their order arrives on Sunday. Start with the word "Hello".',
+    expect: ['hello'],
   },
   {
-    id: 'ar-translate',
-    lang: 'ar',
-    prompt: 'ترجم إلى الإنجليزية: "تم حفظ الملف بنجاح".',
-    expect: ['saved'],
+    id: 'translate',
+    prompt: 'Translate to French: "The file was saved successfully."',
+    expect: ['fichier'],
   },
 ];
 
 export interface BenchRow {
   readonly variant: string;
   readonly taskId: string;
-  readonly lang: 'en' | 'ar';
   readonly repeat: number;
   readonly runId: string | null;
   readonly engine: string;
@@ -260,7 +248,6 @@ export async function runTokenBench(options: TokenBenchOptions): Promise<BenchRo
           rows.push({
             variant: variant.name,
             taskId: task.id,
-            lang: task.lang,
             repeat,
             runId: run.runId,
             engine: usage?.engine ?? setup.engine.id,
@@ -287,7 +274,6 @@ export async function runTokenBench(options: TokenBenchOptions): Promise<BenchRo
 export const BENCH_CSV_COLUMNS = [
   'variant',
   'task',
-  'lang',
   'repeat',
   'engine',
   'model',
@@ -316,7 +302,6 @@ export function benchCsv(rows: readonly BenchRow[]): string {
       [
         r.variant,
         r.taskId,
-        r.lang,
         r.repeat,
         r.engine,
         r.model,

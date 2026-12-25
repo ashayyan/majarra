@@ -1,708 +1,954 @@
-/* UX-1 app shell (docs/UX.md §2). Logical properties only: the galaxy rail sits on the
-   inline-start side, the right in Arabic and the left in English. Layout classes come from
-   useShellLayout: shell--wide (>= 1024), shell--compact (< 1024), shell--narrow (< 600). */
-
-.sr-only {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
+/* The window: the sidebar, the main surface with its title bar, and the work panel. The layout class
+   comes from useShellLayout: shell--wide (from 1100), shell--compact (760 to 1099), shell--narrow
+   (under 760). data-side says whether the sidebar has its column or is a drawer, data-panel whether
+   the work panel is open. Every width is one window high: only lists, logs and views scroll.
+   Logical sides only. */
 
 /* ---------- Frame ---------- */
 
 .shell {
+  --side-w: 268px;
+  /* What the panel gets: WorkPanel.tsx sets the person's width, less where the chat would have no room to read. */
+  --panel-w: var(--work-w, 440px);
   position: relative;
   isolation: isolate;
   display: grid;
-  min-block-size: 100vh;
+  grid-template-columns: var(--side-w) minmax(0, 1fr) 0px;
+  /* What acts on the whole PC, the app, and the notices. */
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  block-size: 100vh;
+  block-size: 100dvh;
+  /* Clip, not hidden: a hidden box still scrolls when something in it is brought into view. */
+  overflow: clip;
+  background: var(--side);
+  transition: grid-template-columns var(--dur-panel) var(--ease-out);
 }
 
-/* Night sky behind everything: sparse stars under 20% opacity (BRAND.md §5). */
-.sky {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
+.shell[data-panel='open'] {
+  grid-template-columns: var(--side-w) minmax(0, 1fr) var(--panel-w);
+}
+
+.shell--compact[data-panel='open'] {
+  grid-template-columns: 0px minmax(0, 1fr) var(--panel-w);
+}
+
+.shell--narrow,
+.shell--narrow[data-panel='open'] {
+  --panel-w: 100vw;
+  grid-template-columns: 0px minmax(0, 1fr) 0px;
+}
+
+/* The sidebar in its column shares these rows, so a notice comes in between its list and its places:
+   the places stay where they are, and the list gives up the room. */
+.shell[data-side='column'] {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+}
+
+/* The edge follows the pointer, not an animation. */
+.shell[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+  transition: none;
+}
+
+/* ---------- Sidebar ---------- */
+
+.side {
+  grid-row: 2;
+  grid-column: 1;
+  z-index: 3;
+  inline-size: var(--side-w);
+  min-block-size: 0;
+  background: var(--side);
+}
+
+.side[data-mode='column'],
+.side[data-mode='column'] > .side-in {
+  display: grid;
+  grid-row: 2 / -1;
+  grid-template-rows: subgrid;
+}
+
+.side[data-mode='column'] > .side-in {
+  grid-row: 1 / -1;
+}
+
+.side[data-mode='column'] .side-foot {
+  grid-row: 4;
+}
+
+/* The menu of More opens over a notice, so the sidebar lies on top and lets the notice through. */
+.side[data-mode='column'] {
+  background: none;
   pointer-events: none;
 }
 
-.shell--wide {
-  block-size: 100vh;
-  grid-template-columns: 264px minmax(0, 1fr) auto;
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas:
-    'top top top'
-    'rail main run';
+.side[data-mode='column'] > .side-in > * {
+  pointer-events: auto;
 }
 
-.shell--compact {
-  grid-template-columns: 96px minmax(0, 1fr);
-  grid-template-rows: auto auto auto 1fr;
-  grid-template-areas:
-    'top top'
-    'rail run'
-    'rail main'
-    'rail threads';
+/* A drawer, its veil and a covering panel lie over the app and leave the strip over the window free. */
+.side[data-mode='drawer'] {
+  position: absolute;
+  grid-row: 2 / -1;
+  grid-column: 1 / -1;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: 16;
+  inline-size: min(284px, 100vw - 48px);
+  border-inline-end: 1px solid var(--line);
+  /* Shown at once, so it can take the focus on its first frame; hidden once it has slid away. */
+  transition: transform var(--dur-enter) var(--ease-out);
 }
 
-.shell--narrow {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    'top'
-    'rail'
-    'run'
-    'main'
-    'threads';
-  align-content: start;
+.side[data-mode='drawer'][data-open='false'] {
+  visibility: hidden;
+  transform: translateX(-100%);
+  transition:
+    transform var(--dur-enter) var(--ease-out),
+    visibility var(--dur-enter) linear;
 }
 
-/* ---------- Header ---------- */
+.side-veil {
+  position: absolute;
+  grid-row: 2 / -1;
+  grid-column: 1 / -1;
+  inset: 0;
+  z-index: 15;
+  background: var(--veil);
+  animation: veil-in 200ms ease-out;
+}
 
-.topbar {
-  grid-area: top;
+.side-in {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  block-size: 100%;
+  padding: 10px 10px 8px;
+}
+
+.side-brand {
   display: flex;
   align-items: center;
-  gap: var(--s-4);
-  min-inline-size: 0;
-  padding-block: var(--s-2);
-  padding-inline: var(--s-5);
-}
-
-.brand {
-  grid-area: brand;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-.brand-mark {
-  margin-inline-start: calc(-1 * var(--s-2));
-}
-
-.brand-name {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-3);
-  white-space: nowrap;
-}
-
-.brand-ar {
-  font: 700 20px/1 var(--f-display);
-  color: var(--canopus);
+  gap: 10px;
+  min-block-size: 36px;
+  padding-inline-start: var(--s-2);
 }
 
 .wordmark {
-  font: 600 16px/1 var(--f-pixel);
-  color: var(--gold);
-  letter-spacing: 0.12em;
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ink);
+  font: 650 var(--t-read)/20px var(--font);
+  font-stretch: var(--wide);
 }
 
-/* Today's cost: one quiet chip; the usage screen holds the rest of the day's numbers. */
-.kpi-today {
+/* Bots, rooms and chats scroll as one list, with no bar to look at. */
+.side-scroll {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  /* Room for a focus ring at the edges. */
+  margin-inline: -4px;
+  padding-inline: 4px;
+  padding-block-end: var(--s-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  container-type: scroll-state;
+}
+
+/* A line over the places below, only while there is more to scroll to. */
+.side-scroll::after {
+  content: '';
+  position: sticky;
+  inset-block-end: calc(-1 * var(--s-2));
+  display: block;
+  block-size: 1px;
+}
+
+@container scroll-state(scrollable: block-end) {
+  .side-scroll::after {
+    background: var(--line);
+  }
+}
+
+.side-section,
+.side .threads {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-block-size: 42px;
+  padding-block-start: 14px;
+  padding-inline-end: var(--s-1);
+}
+
+.side-heading,
+.side .section-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--mute);
+  font: 500 var(--t-small)/18px var(--font);
+}
+
+.side-heading:not(:has(button)) {
+  padding-inline-start: var(--s-2);
+}
+
+.side .section-title {
+  padding-block: 19px 5px;
+  padding-inline-start: var(--s-2);
+}
+
+.side-fold {
   display: inline-flex;
   align-items: center;
+  gap: var(--s-1);
+  min-block-size: 26px;
+  padding-block: 0;
+  padding-inline: var(--s-2);
+  color: inherit;
+  font: inherit;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.side-fold:hover {
+  color: var(--ink);
+}
+
+/* Which way it folds shows when you are about to use it, or once it is folded. */
+.side-fold-mark {
+  opacity: 0;
+  transform: rotate(90deg);
+  transition:
+    opacity var(--dur-hover),
+    transform var(--dur-hover);
+}
+
+.side-fold[aria-expanded='false'] .side-fold-mark {
+  transform: none;
+}
+
+:is(.side-fold:hover, .side-fold:focus-visible, .side-fold[aria-expanded='false']) .side-fold-mark {
+  opacity: 1;
+}
+
+.side-count {
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.side-add,
+.side-acts .btn-icon {
+  inline-size: 28px;
+  min-block-size: 28px;
+}
+
+.side-note {
+  margin: 0;
+  padding-block: 2px;
+  padding-inline: var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+  text-wrap: pretty;
+}
+
+.side-note:empty {
+  display: none;
+}
+
+.side-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--s-2);
+  padding-block-end: var(--s-1);
+}
+
+.side-empty .btn {
+  margin-inline-start: var(--s-2);
+}
+
+.side-cut {
+  flex: 1 1 auto;
   min-inline-size: 0;
-  min-block-size: var(--control-h);
-  margin-inline-start: auto;
-  padding-inline: var(--s-3);
-  background: var(--raised);
-  border-radius: var(--radius-m);
-  font: 400 14px/1.2 var(--f-body);
-  color: var(--sand);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.kpi-cost {
-  font-weight: 600;
-  color: var(--canopus);
-  font-variant-numeric: tabular-nums;
+/* A bot: a 34px planet, its name, and what it does now or did last. The planet has air of its own
+   around it, so its box is larger than the space it is given. */
+.side-bot {
+  min-block-size: 52px;
 }
 
-.kpi-cap {
-  font-size: 12px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.kpi-today[data-near-cap] {
-  box-shadow: inset 0 0 0 1px var(--ember);
-}
-
-.kpi-today[data-near-cap] .kpi-cost,
-.kpi-today[data-near-cap] .kpi-cap {
-  color: var(--ember);
-}
-
-/* Controls: Commands, then Stop all. */
-.topbar-actions {
-  display: flex;
+.side-mark {
+  display: grid;
   flex: none;
-  align-items: center;
-  gap: var(--s-2);
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
 }
 
-/* The title bar's icon buttons stay 40px wide next to the 40px Stop all (STYLE.md §6 base in app.css). */
-.topbar-actions .btn-icon {
-  inline-size: 40px;
+.side-mark > * {
+  margin: -8px;
 }
 
-.lang-switch {
+/* The name, the sign that the row opens, and the time, on one baseline. */
+.side-name.side-name {
   display: flex;
-}
-
-.lang-switch .btn {
-  font-size: 14px;
-  padding-inline: var(--s-3);
-}
-
-.lang-switch .btn + .btn {
-  margin-inline-start: -2px;
-}
-
-.lang-switch .btn[aria-pressed='true'] {
-  background: var(--raised);
-  border-color: var(--muted);
-}
-
-.btn-palette {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: 14px;
-}
-
-.btn-palette[aria-disabled='true'] {
-  color: var(--sand);
-}
-
-.keys {
-  display: inline-flex;
+  align-items: baseline;
   gap: var(--s-1);
 }
 
-.keys kbd {
-  font: 400 12px/18px var(--f-body);
-  padding-inline: 5px;
-  color: var(--sand);
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 3px;
+.side-name > .side-cut {
+  flex: 0 1 auto;
 }
 
-.btn-stop {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  background: transparent;
-  color: var(--ember);
-  border: 1px solid var(--ember);
-  white-space: nowrap;
+.side-name > .row-end {
+  padding-inline-start: var(--s-1);
+  font-weight: 400;
 }
 
-.btn-stop:hover {
-  background: var(--raised);
-}
-
-.stop-glyph {
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--ember);
-}
-
-/* ---------- Galaxy rail ---------- */
-
-.rail {
-  grid-area: rail;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-5);
-  min-inline-size: 0;
-  overflow-y: auto;
-  padding-block: var(--s-5);
-  padding-inline: var(--s-5) var(--s-4);
-}
-
-.rail-galaxy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-  min-inline-size: 0;
-}
-
-.rail-sun {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--s-3);
-}
-
-.rail-sun .sprite-suhail {
-  justify-self: center;
-}
-
-.rail-sun-name {
-  font: 700 24px/1.2 var(--f-display);
-}
-
-.rail-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  min-inline-size: 0;
-}
-
-/* Section titles wear the board's small two-tone pixel square. */
-.rail-heading {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font: 700 14px/1.4 var(--f-display);
-  color: var(--sand);
-}
-
-.rail-heading::before {
-  content: '';
+/* That a row opens shows when you are about to use it, or once it is open. */
+.side-open-mark {
+  /* Until then the name has its place. */
+  display: none;
   flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--gold);
-  box-shadow: none;
+  align-self: center;
+  color: var(--mute);
+  transition: transform var(--dur-hover);
 }
 
-/* Bots on the orbit line: a dotted pixel spine through the planet centres. */
-.orbit-list {
-  position: relative;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.orbit-list::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 22px;
-  inline-size: 4px;
-  background: linear-gradient(var(--line) 4px, transparent 4px) 0 0 / 4px 8px repeat-y;
-}
-
-.orbit-bot {
-  position: relative;
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--s-3);
-  padding-block: var(--s-1);
-}
-
-/* The planet's frame is see-through, so the spine runs into each planet and out again. */
-.orbit-planet {
+:is(.row:hover, .row:focus-visible, .row[aria-expanded='true']) .side-open-mark {
   display: block;
 }
 
-.orbit-text,
-.room-text {
-  display: flex;
-  flex-direction: column;
-  /* Names set their own direction (dir=auto) and shrink-wrap, so they still sit at the UI's start. */
-  align-items: flex-start;
-  min-inline-size: 0;
+.row[aria-expanded='true'] .side-open-mark {
+  transform: rotate(90deg);
 }
 
-.bot-name {
-  max-inline-size: 100%;
-  font-weight: 600;
-  line-height: 1.4;
+[data-state='thinking'] .side-line.side-line {
+  color: var(--ink-2);
+}
+
+[data-state='waiting'] .side-line.side-line {
+  color: var(--sun);
+}
+
+:is([data-state='limit'], [data-state='error']) .side-line.side-line {
+  color: var(--bad);
+}
+
+/* Why no bot can be added: for a screen reader always, on screen once the person is at the button. */
+.side-section:not(:has([data-bot-add]:focus)) > .side-full {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
-.bot-state {
+/* A row's own buttons lie over its end: shown under the pointer, with the keyboard's focus and while
+   their menu is open. The row and its buttons have one ground. */
+.side-row {
+  --row-ground: transparent;
+  position: relative;
+}
+
+.side-row:is(:hover, :focus-within, :has(> .side-acts [aria-expanded='true'])) {
+  --row-ground: var(--raise);
+}
+
+.side-row:has(> [aria-current]:not([aria-current='false'])) {
+  --row-ground: var(--hover);
+}
+
+.side-acts {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
   display: flex;
   align-items: center;
-  gap: var(--s-2);
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--sand);
+  padding-inline: 14px var(--s-1);
+  border-radius: 0 var(--r-row) var(--r-row) 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
-.state-dot {
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--muted);
+.side-row:is(:hover, :focus-within) .side-acts {
+  opacity: 1;
+  pointer-events: auto;
 }
 
-[data-state='thinking'] .state-dot {
-  background: var(--oasis);
+.side-row > :is(.row, .thread-pick, .side-acts) {
+  background: var(--row-ground);
 }
 
-[data-state='waiting'] .state-dot {
-  background: var(--gold);
+.side-row:is(:hover, :focus-within, :has(> .side-acts [aria-expanded='true'])) > :is(.row, .thread-pick) {
+  color: var(--ink);
 }
 
-[data-state='waiting'] .bot-state {
-  color: var(--gold);
+/* The buttons take the end of the row and the time's place; what the bot does ends before them. */
+@media (hover: hover) {
+  .side-row:is(:hover, :focus-within):has(> .side-acts) > .row > :is(.row-text, .side-cut) {
+    padding-inline-end: 70px;
+  }
+
+  .side-row:is(:hover, :focus-within):has(> .side-acts) .row-end {
+    display: none;
+  }
+
+  /* One button: the time stands before it. */
+  .side-row:is(:hover, :focus-within, :has(> .side-acts [aria-expanded='true'])) > .thread-pick {
+    padding-inline-end: 50px;
+  }
 }
 
-[data-state='error'] .state-dot {
-  background: var(--ember);
+/* Touch has no hover: they keep a place of their own. */
+@media (hover: none) {
+  .side-row {
+    display: flex;
+    align-items: center;
+  }
+
+  .side-acts {
+    position: static;
+    flex: none;
+    padding-inline: 0;
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
-[data-state='error'] .bot-state {
-  color: var(--ember);
+/* The chats of an opened bot or room, in line with its name. */
+.side-chats {
+  margin-inline-start: 45px;
+  padding-block-end: var(--s-1);
 }
 
-/* Rooms: constellations. */
-.room-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.side-chats .row {
+  min-block-size: 30px;
+  padding-block: 3px;
+}
+
+.side-item:has(> .side-row .room-mark) .side-chats {
+  margin-inline-start: 29px;
+}
+
+.side-hidden > .row {
+  color: var(--mute);
+}
+
+.side-hidden .side-mark {
+  scale: 0.7;
+}
+
+/* Recent: titles; the time shows on the row you point at. */
+.side .thread-list {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
 }
 
-.room {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--s-3);
-}
-
-.room .constellation {
-  justify-self: center;
-}
-
-.room-name {
-  max-inline-size: 100%;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.4;
-}
-
-.room-members {
-  max-inline-size: 100%;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--sand);
-}
-
-/* No bots yet: an empty orbit and Suhail's line. */
-.galaxy-empty {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--s-3);
-  row-gap: var(--s-3);
-}
-
-.galaxy-empty-orbit {
-  justify-self: center;
-}
-
-.galaxy-empty-text {
-  margin: 0;
-  font-size: 14px;
-  color: var(--sand);
-}
-
-.galaxy-empty .sprite-sadu {
-  grid-column: 1 / -1;
-}
-
-/* Threads sit in the rail on the sky, not in a box of their own. */
-.rail-threads {
-  min-inline-size: 0;
-}
-
-.rail .threads {
-  background: none;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-  padding-block-start: var(--s-4);
-  border-block-start: 2px dashed var(--line);
-}
-
-.rail .threads .section-title {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: 14px;
-}
-
-.rail .threads .section-title::before {
-  content: '';
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--gold);
-  box-shadow: none;
-}
-
-.rail .thread-item {
-  padding-block: 0;
-  border-block-end: 0;
-}
-
-.rail .thread-pick {
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
-}
-
-/* ---------- Thread and run slot ---------- */
-
-.content {
-  grid-area: main;
-  min-inline-size: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-  padding-block: var(--s-5);
-  padding-inline: var(--s-2) var(--s-5);
-}
-
-/* The engine gate stays mounted (aria-busy is read by tests) but takes no room once ready. */
-.content > .engine-gate:empty {
-  display: none;
-}
-
-.content > .empty {
-  flex: 1 0 auto;
-  justify-content: center;
-}
-
-.run-slot {
-  grid-area: run;
-  min-inline-size: 0;
-  min-block-size: 0;
-}
-
-/* The panel itself: runpanel.css (UX-4). */
-.run-slot:empty {
-  display: none;
-}
-
-/* Wide: the window is the app. Header fixed, rail and thread scroll on their own, composer at the foot. */
-.shell--wide .content {
-  overflow-y: auto;
-}
-
-.shell--wide .content > .chat {
-  flex: 1 1 auto;
-  min-block-size: 320px;
-}
-
-/* Wide: the header stays one row, so the log keeps its height; the mode button gives way first. */
-.shell--wide .chat-head-actions {
-  flex: 1 0 auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.shell--wide .chat-head-actions > * {
-  flex-shrink: 0;
-}
-
-/* Fills what the title and the other buttons leave; below its minimum it goes to the next row. */
-.shell--wide .chat-head-actions > .chat-head-picks {
-  flex: 1 1 auto;
-  inline-size: 0;
-  min-inline-size: 6rem;
-}
-
-.shell--wide .chat-log-wrap {
-  flex: 1 1 auto;
-  min-block-size: 0;
-}
-
-.shell--wide .chat-log {
-  flex: 1 1 auto;
-  min-block-size: 0;
-  overflow-y: auto;
-}
-
-/* Below 1024 the page scrolls, so the log gets its own bounded box: the virtualized log needs a
-   viewport to window against (P1.5-F2), or every row of a long thread would mount. */
-.shell:not(.shell--wide) .chat-log {
-  max-block-size: min(70vh, 48rem);
-  overflow-y: auto;
-}
-
-.shell--wide .chat-composer {
-  margin-block-start: auto;
-}
-
-/* ---------- UX-9 rail head, folds and foot (DESIGN.md §4, F11) ---------- */
-
-.rail-top {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.rail-search,
-.rail-new-chat,
-.rail-place {
+.thread-pick {
   display: flex;
   align-items: center;
   gap: var(--s-2);
   inline-size: 100%;
-  min-block-size: var(--control-h);
-  padding-inline: var(--s-3);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-m);
-  font: 400 14px/1.2 var(--f-body);
-  color: var(--canopus);
+  min-inline-size: 0;
+  min-block-size: 36px;
+  padding: 6px var(--s-2);
+  color: var(--ink-2);
+  font: inherit;
   text-align: start;
+  background: transparent;
+  border-radius: var(--r-row);
   cursor: pointer;
 }
 
-.rail-search {
-  background: var(--raised);
-  color: var(--sand);
+.thread-pick:hover {
+  color: var(--ink);
+  background: var(--raise);
 }
 
-.rail-search-label {
+.thread-pick[aria-current='true'] {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.thread-pick .thread-title {
   flex: 1 1 auto;
   min-inline-size: 0;
+}
+
+.thread-pick .thread-time {
+  display: none;
+  flex: none;
+}
+
+.thread-pick:is(:hover, :focus-visible) .thread-time,
+.side-row:hover > .thread-pick .thread-time {
+  display: block;
+}
+
+/* The chats of a team's roles, folded under the chat they work for. */
+.thread-roles {
+  margin-inline-start: var(--s-2);
+}
+
+.thread-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  inline-size: 100%;
+  min-block-size: 28px;
+  padding: 3px var(--s-1);
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  text-align: start;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.thread-fold:hover {
+  color: var(--ink);
+  background: var(--raise);
+}
+
+.thread-fold > .line-icon {
+  transition: transform var(--dur-hover);
+}
+
+.thread-fold[aria-expanded='true'] > .line-icon {
+  transform: rotate(90deg);
+}
+
+.thread-roles .thread-list {
+  padding-inline-start: 14px;
+}
+
+.side .threads > p {
+  margin: 0;
+  padding-inline: var(--s-2);
+}
+
+.side-foot {
+  flex: none;
+  padding-block-start: 6px;
+}
+
+.side-foot .row {
+  min-block-size: 38px;
+}
+
+.side-foot .chat-menu {
+  margin: 0;
+}
+
+/* The plan most in use: the ring says how much is gone, the words say it exactly. */
+.plan-line {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  inline-size: 100%;
+  min-block-size: 50px;
+  padding: 6px var(--s-2);
+  text-align: start;
+  border-radius: var(--r-row);
+  cursor: pointer;
+  transition: background var(--dur-hover);
+}
+
+.plan-line:hover {
+  background: var(--raise);
+}
+
+.plan-line[aria-current='page'] {
+  background: var(--hover);
+}
+
+.plan-line .plan-line-use {
+  font-weight: 500;
+}
+
+.plan-ring {
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.plan-ring circle {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3.5;
+}
+
+.plan-ring .plan-ring-used {
+  stroke: var(--ink-2);
+  stroke-dasharray: var(--used, 0) 1;
+  transition: stroke-dasharray var(--dur-panel) var(--ease-out);
+}
+
+.plan-line[data-full] .plan-ring-used {
+  stroke: var(--bad);
+}
+
+.plan-line[data-full] .plan-line-use {
+  color: var(--bad);
+}
+
+/* A short window, or a zoomed one: the whole sidebar scrolls, so the list keeps room to read. */
+@media (max-height: 560px) {
+  .side-in {
+    overflow-y: auto;
+  }
+
+  .side[data-mode='column'] > .side-in {
+    display: flex;
+    grid-row: 1 / 3;
+    min-block-size: 0;
+  }
+
+  .side-scroll {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+/* ---------- Main surface ---------- */
+
+.content {
+  position: relative;
+  grid-row: 2 / -1;
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin-block: 8px;
+  margin-inline: 0 8px;
+  overflow: hidden;
+  background: var(--bg);
+  border-radius: var(--r-card);
+  view-transition-name: main;
+  transition: margin var(--dur-panel) var(--ease-out);
+}
+
+/* With a panel beside it the main surface touches it; with no sidebar it keeps its own margin. */
+.shell[data-panel='open'] .content {
+  margin-inline-end: 0;
+}
+
+.shell--compact[data-panel='open'] .content {
+  margin-inline-start: 8px;
+}
+
+.shell--narrow .content,
+.shell--narrow[data-panel='open'] .content {
+  margin: 0;
+  border-radius: 0;
+}
+
+.content-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  padding-inline: var(--s-5);
+  overflow-y: auto;
+}
+
+.shell--narrow .content-body {
+  padding-inline: var(--s-4);
+}
+
+/* Only the main surface changes with the view; the rest of the window holds still and stays live. */
+:root {
+  view-transition-name: none;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+.app-notices {
+  view-transition-name: notices;
+}
+
+/* The chat fills what the title bar leaves: the log scrolls, the composer stays at the foot. */
+.chat-layer {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-block-size: 0;
+  padding-block: var(--s-1) var(--s-4);
+}
+
+.chat-layer[hidden] {
+  display: none;
+}
+
+/* The engine gate stays mounted (aria-busy is read by tests) but takes no room once ready. */
+.chat-layer > .engine-gate:empty {
+  display: none;
+}
+
+.chat-layer > .empty {
+  flex: 1 0 auto;
+  justify-content: center;
+}
+
+.chat-layer > .chat {
+  flex: 1 1 auto;
+  min-block-size: 280px;
+}
+
+/* On a short window the words scroll, never the message box. */
+@media (max-height: 560px) {
+  .chat-layer > .chat {
+    min-block-size: 200px;
+  }
+}
+
+.chat-log-wrap,
+.chat-log {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.chat-log {
+  overflow-y: auto;
+}
+
+/* The log reaches the edges of the main surface, over the body's own padding, so its scroll bar does. */
+.chat-layer .chat-log-wrap {
+  margin-inline: calc(-1 * var(--s-5));
+}
+
+.chat-layer .chat-log {
+  padding-inline: var(--s-5);
+}
+
+.shell--narrow .chat-log-wrap {
+  margin-inline: calc(-1 * var(--s-4));
+}
+
+.shell--narrow .chat-log {
+  padding-inline: var(--s-4);
+}
+
+/* Everything else in a chat keeps to the column of its words. */
+.chat-layer > .chat:not(:has(> .galaxy)) > :is(.run-line, .chat-dock, .chat-room, .chat-helpers, .chat-empty, .suhail-note, .chat-alert, .skeleton) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 744px;
+  margin-inline: auto;
+}
+
+.chat-dock {
+  margin-block-start: auto;
+}
+
+/* ---------- Title bar ---------- */
+
+.title-bar {
+  container: title-bar / inline-size;
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-1);
+  min-block-size: 52px;
+  padding-inline: 16px 10px;
+}
+
+.shell--narrow .title-bar,
+.title-bar:has(> [data-menu]) {
+  padding-inline-start: 10px;
+}
+
+.title-bar-chat {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.title-bar-actions {
+  flex: none;
+}
+
+/* Out of sight but in its place, so the end of the bar stays at the end. */
+.title-bar-chat[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+/* The title, whose chat it is and how it stands, on one baseline. */
+.chat-head-words {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 10px;
+  min-inline-size: 0;
+}
+
+.title-bar .chat-head {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.chat-head-mark {
+  flex: none;
+  color: var(--ink-2);
+}
+
+span.chat-head-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+}
+
+.chat-title {
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--ink);
+  font: 600 var(--t-ui)/20px var(--font);
+}
+
+.title-bar .chat-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.rail-new-chat:hover,
-.rail-place:hover,
-.rail-search:hover {
-  background: var(--raised);
-}
-
-.rail-place[aria-current='page'] {
-  background: var(--raised);
-  box-shadow: inset 2px 0 0 var(--gold);
-}
-
-.rail-place[aria-current='page']:dir(rtl) {
-  box-shadow: inset -2px 0 0 var(--gold);
-}
-
-.rail-search:focus-visible,
-.rail-new-chat:focus-visible,
-.rail-place:focus-visible,
-.rail-fold:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-.rail-fold {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  padding: 0;
-  background: none;
-  border: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-.rail-fold-mark {
-  transform: rotate(90deg);
-  opacity: 0.7;
-}
-
-.rail-fold[aria-expanded='false'] .rail-fold-mark {
-  transform: none;
-}
-
-.rail-fold[aria-expanded='false'] .rail-fold-mark:dir(rtl) {
-  transform: scaleX(-1);
-}
-
-/* Folded (the wide rail and the drawer): the head and its polite line stay, the list goes. */
-.rail-section[data-folded] > :not(.rail-bots-head):not([role='status']) {
-  display: none;
-}
-
-.rail-places {
-  list-style: none;
-  margin: 0;
-  margin-block-start: auto;
-  padding: 0;
-  padding-block-start: var(--s-3);
-  border-block-start: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-/* Wide: the rail's search replaces the title bar's Commands button. Compact and narrow keep the
-   button; the rail's head and foot come back there with the drawer. */
-.shell--wide .topbar .btn-palette,
-.shell--compact .rail-top,
-.shell--narrow .rail-top,
-.shell--compact .rail-places,
-.shell--narrow .rail-places {
-  display: none;
-}
-
-/* UX-9: below 720 px the full rail opens as a modal drawer from the inline start (RailDrawer). */
-.rail-drawer {
-  position: fixed;
-  inset-block: 0;
-  inset-inline-start: 0;
-  inset-inline-end: auto;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-inline-end: 1px solid var(--line);
-  inline-size: min(264px, calc(100vw - 48px));
-  max-inline-size: none;
-  block-size: 100dvh;
-  max-block-size: none;
-  background: var(--night);
-  color: var(--canopus);
-  overflow: hidden;
-}
-
-.rail-drawer::backdrop {
-  background: rgb(0 0 0 / 0.5);
-}
-
-.rail-drawer > .rail {
-  block-size: 100%;
-  box-sizing: border-box;
-}
-
-.btn-menu {
+.chat-head-who,
+.chat-head-state {
   flex: none;
-  inline-size: var(--control-h);
-  padding: 0;
-  justify-content: center;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  white-space: nowrap;
 }
 
-/* ---------- Compact (< 1024): the rail shows planets only ---------- */
+/* The bot's name gives way before the title does. */
+.title-bar .chat-head-who {
+  flex: 0 1000 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
-/* Below 1280 the chip drops the cap's words; it still turns ember near the cap. */
-/* Below 1280 px the cap sentence leaves the screen but stays in the chip's spoken text. */
-@media (max-width: 1279.98px) {
-  .kpi-cap {
+.chat-head-state {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.chat-head-state .run-elapsed {
+  margin: 0;
+  color: inherit;
+}
+
+.chat-head-state[data-standing='thinking'] {
+  color: var(--ink-2);
+}
+
+.chat-head-state[data-needs-you] {
+  color: var(--sun);
+}
+
+.chat-head-state:is([data-standing='limit'], [data-standing='error']) {
+  color: var(--bad);
+}
+
+.title-bar .chat-head-actions {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: var(--s-1);
+  margin-inline-start: auto;
+}
+
+.btn-stop {
+  color: var(--bad);
+  white-space: nowrap;
+}
+
+.btn-stop:hover {
+  color: var(--bad);
+}
+
+.stop-glyph {
+  flex: none;
+  inline-size: 9px;
+  block-size: 9px;
+  border: 1.6px solid currentColor;
+  border-radius: 2px;
+}
+
+/* Alone, with no word beside it. */
+.btn-icon > .stop-glyph {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 3px;
+}
+
+.title-bar > .btn-stop {
+  padding-inline: 11px;
+}
+
+/* Something in the shut panel waits for the person: a dot as well as the words in its name. */
+.panel-switch {
+  position: relative;
+}
+
+.panel-switch[data-needs-you]::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  inline-size: 7px;
+  block-size: 7px;
+  background: var(--sun);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* As the bar gets short the bot's name goes, which its planet stands for. */
+@container title-bar (max-width: 620px) {
+  .chat-head-who {
+    display: none;
+  }
+}
+
+/* A phone-wide bar: the state goes under the title, and beside a title the stop is its sign alone. Its
+   word stays for a screen reader. */
+@container title-bar (max-width: 440px) {
+  .title-bar .chat-head-words {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .title-bar .chat-title {
+    line-height: 19px;
+  }
+
+  .chat-head-state {
+    line-height: 17px;
+  }
+
+  .title-bar-chat:not([hidden]):has(.chat-head) ~ .btn-stop .btn-stop-words {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -710,169 +956,201 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+
+  .title-bar-chat:not([hidden]):has(.chat-head) ~ .btn-stop {
+    justify-content: center;
+    inline-size: 36px;
+    padding: 0;
+  }
+
+  .title-bar-chat:not([hidden]):has(.chat-head) ~ .btn-stop .stop-glyph {
+    inline-size: 12px;
+    block-size: 12px;
+    border-radius: 3px;
+  }
 }
 
-.shell--compact .btn-palette-label,
-.shell--narrow .btn-palette-label {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+/* ---------- What acts on the whole PC, over the whole window ---------- */
 
-.shell--compact .rail,
-.shell--narrow .rail {
-  display: contents;
-}
-
-.shell--compact .rail-galaxy {
-  grid-area: rail;
-  align-self: start;
-  position: sticky;
-  inset-block-start: 0;
-  align-items: center;
-  padding-block: var(--s-5);
-  padding-inline: var(--s-4) 0;
-}
-
-.shell--compact .rail-sun {
-  grid-template-columns: 48px;
-  justify-items: center;
-  gap: var(--s-1);
-}
-
-.shell--compact .rail-sun-name {
-  font-size: 14px;
-  text-shadow: none;
-}
-
-.shell--compact .rail-heading,
-.shell--compact .orbit-text,
-.shell--compact .room-text,
-.shell--compact .galaxy-empty-text,
-.shell--narrow .rail-heading,
-.shell--narrow .room-members,
-.shell--narrow .galaxy-empty .sprite-sadu {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.shell--compact .orbit-bot,
-.shell--compact .room,
-.shell--compact .galaxy-empty {
-  grid-template-columns: 48px;
-}
-
-.shell--compact .room-list {
-  padding-block-start: var(--s-3);
-  border-block-start: 2px dashed var(--line);
-}
-
-.shell--compact .galaxy-empty .sprite-sadu {
-  display: none;
-}
-
-.shell--compact .rail-threads,
-.shell--narrow .rail-threads {
-  grid-area: threads;
-  padding-block-end: var(--s-5);
-  padding-inline: var(--s-2) var(--s-5);
-}
-
-/* ---------- Narrow (< 600): one column, a top strip of planets ---------- */
-
-/* Narrow: still one row. The name and the chip's label go first; Stop all always stays. */
-.shell--narrow .topbar {
-  gap: var(--s-2);
-  padding-inline: var(--s-3);
-}
-
-.shell--narrow .brand-ar,
-.shell--narrow .kpi-today-label {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.shell--narrow .wordmark {
-  display: none;
-}
-
-.shell--narrow .rail-galaxy {
-  grid-area: rail;
-  flex-direction: row;
-  align-items: flex-start;
-  gap: var(--s-2);
-  overflow-x: auto;
-  padding-block: var(--s-4) var(--s-2);
-  padding-inline: var(--s-4);
-}
-
-.shell--narrow .rail-section,
-.shell--narrow .orbit-list,
-.shell--narrow .room-list {
-  flex-direction: row;
-  gap: var(--s-2);
-}
-
-.shell--narrow .orbit-list::before {
-  display: none;
-}
-
-.shell--narrow .rail-sun,
-.shell--narrow .orbit-bot,
-.shell--narrow .room {
+.status-strip {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  display: flex;
   flex: none;
-  inline-size: 60px;
-  grid-template-columns: 1fr;
-  justify-items: center;
-  text-align: center;
-  gap: var(--s-1);
+  flex-direction: column;
 }
 
-.shell--narrow .rail-sun-name {
-  font-size: 14px;
-  text-shadow: none;
+.status-strip:empty {
+  display: none;
 }
 
-.shell--narrow .orbit-text,
-.shell--narrow .room-text {
+/* ---------- Work panel ---------- */
+
+.work-panel {
+  grid-row: 2 / -1;
+  grid-column: 3;
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.work-panel[data-open='false'] {
+  visibility: hidden;
+  transition: visibility var(--dur-panel) linear;
+}
+
+/* Its own width from the first frame: the column opens over it, and nothing in it reflows. */
+.work-panel-in {
+  display: flex;
+  flex-direction: column;
+  inline-size: var(--panel-w);
+  block-size: 100%;
+}
+
+.shell--narrow .work-panel {
+  position: absolute;
+  grid-column: 1 / -1;
+  inset: 0;
+  z-index: 14;
+  background: var(--side);
+  transition: transform var(--dur-enter) var(--ease-out);
+}
+
+.shell--narrow .work-panel[data-open='false'] {
+  transform: translateX(100%);
+  transition:
+    transform var(--dur-enter) var(--ease-out),
+    visibility var(--dur-enter) linear;
+}
+
+.work-panel-head {
+  display: flex;
+  flex: none;
   align-items: center;
-  inline-size: 100%;
+  gap: var(--s-2);
+  min-block-size: 52px;
+  margin-block-start: 8px;
+  padding-inline: 14px 10px;
 }
 
-.shell--narrow .bot-name,
-.shell--narrow .room-name {
-  font-size: 14px;
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.shell--narrow .work-panel-head {
+  margin-block-start: 0;
 }
 
-.shell--narrow .bot-state {
-  font-size: 12px;
-  gap: var(--s-1);
+.work-panel-head .tabs {
+  flex: 1 1 auto;
+  min-inline-size: 0;
 }
 
-.shell--narrow .galaxy-empty {
-  grid-template-columns: 48px minmax(0, 1fr);
+.work-panel-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  padding: 12px 18px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.shell--narrow .content {
-  padding-inline: var(--s-4);
-  padding-block: var(--s-2) var(--s-4);
+.work-panel-body[hidden] {
+  display: none;
 }
 
-.shell--narrow .rail-threads {
-  padding-inline: var(--s-4);
+.work-host {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 28px;
+  min-inline-size: 0;
+}
+
+/* These fill the panel and scroll inside themselves. */
+.work-panel-body:is([data-tab='browser'], [data-tab='files'], [data-tab='terminal']) > .work-host {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+/* The tab is their frame: no box of their own inside it. */
+.work-host > :is(.job, .code, .terminal, .browser-panel) {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.work-host > .terminal {
+  flex: 1 1 auto;
+}
+
+.work-host > .terminal > .terminal-screen {
+  flex: 1 1 auto;
+  min-block-size: 8rem;
+}
+
+.work-host > .browser-panel {
+  flex: 1 0 auto;
+}
+
+.work-panel-edge {
+  position: absolute;
+  inset-block: 8px;
+  /* Wide enough to catch: most of it over the panel's own margin, where there is nothing else to press. */
+  inset-inline-start: -4px;
+  z-index: 3;
+  inline-size: 18px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.work-panel-edge::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 4px;
+  inline-size: 1px;
+  background: var(--control);
+  opacity: 0;
+  transition: opacity var(--dur-hover);
+}
+
+.work-panel-edge:is(:hover, :focus-visible)::before,
+.shell[data-resizing] .work-panel-edge::before {
+  opacity: 1;
+}
+
+/* The ring stays off the panel's words, which begin where the catching area ends. */
+.work-panel-edge:focus-visible {
+  outline-offset: -3px;
+}
+
+/* ---------- Windows high contrast: surfaces lose their shades, so edges draw them ---------- */
+
+@media (forced-colors: active) {
+  .content,
+  .work-panel[data-open='true'] {
+    border: 1px solid CanvasText;
+  }
+
+  .work-panel-edge::before {
+    background: CanvasText;
+  }
+
+  .panel-switch[data-needs-you]::after {
+    background: Highlight;
+  }
+
+  .plan-ring circle {
+    stroke: GrayText;
+  }
+
+  .plan-ring .plan-ring-used {
+    stroke: CanvasText;
+  }
+}
+
+/* Little height or little width: a question that waits in the chat has the room to itself. */
+@media (max-height: 560px), (max-width: 480px) {
+  .shell:has(.chat-layer:not([hidden]) .approval-card:not([data-decision])) > .app-notices {
+    display: none;
+  }
 }

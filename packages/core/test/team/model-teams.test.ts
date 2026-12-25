@@ -1,77 +1,32 @@
 /**
- * Model teams: roles with their own engine, model, effort and cap, run as a pipeline through the
- * real orchestrator and store; estimates from the person's own past runs only.
+ * Model teams: roles with their own engine, model, effort and cap: saved, shared as packs, and
+ * estimated from the person's own past runs only.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent, TeamRole } from '@majarra/shared';
+import type { TeamDraft, TeamRole } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
-import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
-import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
 import { BotStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
-import { ModelTeamError, ModelTeams, spread } from '../../src/team/model-teams.js';
-import { Pipeline } from '../../src/team/pipeline.js';
-
-const done = { kind: 'emit', event: { type: 'result', status: 'completed' } } as const;
-const costly = (t: string, costUsd: number): FakeScript => [
-  { kind: 'delay', ms: 5 },
-  { kind: 'emit', event: { type: 'usage', inputTokens: 1000, outputTokens: 500, costUsd, model: 'gpt-x' } },
-  { kind: 'emit', event: { type: 'text_delta', text: t } },
-  done,
-];
-
-/** Records each turn's engine, model and effort; picks a script by the first rule in the prompt. */
-class Rules implements EngineAdapter {
-  readonly id = 'fake';
-  readonly seen: { engine?: string; model?: string; effort?: string; prompt: string }[] = [];
-  rules: [string, () => FakeScript][] = [];
-  /** Scripts by the turn's engine, tried before the word rules. */
-  byEngine: Record<string, () => FakeScript> = {};
-  readonly #inner = new FakeEngine({ scripts: {} });
-  detect = () => this.#inner.detect();
-  send = (...args: Parameters<EngineAdapter['send']>) => this.#inner.send(...args);
-  engineIdFor = (engine: string | undefined): string => engine ?? 'fake';
-  async *start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
-    this.seen.push({
-      prompt: request.prompt,
-      ...(request.engine !== undefined && { engine: request.engine }),
-      ...(request.model !== undefined && { model: request.model }),
-      ...(request.effort !== undefined && { effort: request.effort }),
-    });
-    const hit = this.rules.find(([words]) => request.prompt.includes(words));
-    const byEngine = request.engine === undefined ? undefined : this.byEngine[request.engine];
-    const script = byEngine ? byEngine() : hit ? hit[1]() : costly('ok', 0.01);
-    yield* new FakeEngine({ scripts: { [request.prompt]: script } }).start(request, signal);
-  }
-}
+import { ModelTeamError, ModelTeams } from '../../src/team/model-teams.js';
+import { TeamFigures, spread } from '../../src/team/team-figures.js';
+import { TeamRows } from '../../src/team/team-rows.js';
+import { draftOf, role } from './team-roles.js';
 
 const book = { lookup: (model: string | null | undefined) => (model === 'gpt-x' ? { price: { input: 1, output: 2 }, source: 'pinned' as const } : null) };
 
 let db: DatabaseSync;
 let threads: ThreadStore;
 let bots: BotStore;
-let engine: Rules;
 let teams: ModelTeams;
 let botId: string;
 
-const role = (over: Partial<TeamRole> = {}): TeamRole => ({ kind: 'planner', label: '', engine: 'openai', model: 'gpt-x', effort: 'high', capUsd: null, ...over });
+const draft = (name: string, roles: TeamRole[], over: Partial<TeamDraft> = {}): TeamDraft => draftOf(botId, name, roles, over);
 
 beforeEach(() => {
   db = openDatabase(':memory:');
   runMigrations(db);
   threads = new ThreadStore(db);
   bots = new BotStore(db);
-  engine = new Rules();
-  const orchestrator = new Orchestrator({
-    db,
-    threads,
-    engine,
-    onEvent: () => undefined,
-    threadConfigFor: (id) => bots.threadConfig(id),
-    threadChoiceFor: (id) => threads.choice(id),
-  });
-  const pipeline = new Pipeline({ db, threads, bots, orchestrator, pollMs: 5 });
-  teams = new ModelTeams({ db, bots, pipeline, book });
+  teams = new ModelTeams({ db, bots, book });
   botId = bots.create({ name: 'Lead', avatar: 'sky', engine: 'claude', approvalLevel: 'ask_always' }).id;
 });
 afterEach(() => db.close());
@@ -97,12 +52,12 @@ function pastRun(i: number, over: { engine: string; model: string | null; effort
 
 describe('ModelTeams', () => {
   it('saves, lists, changes and deletes teams; a gone bot is refused', () => {
-    const team = teams.save({ name: 'Ship it', botId, roles: [role(), role({ kind: 'reviewer', engine: 'claude', model: null, effort: 'max' })] });
+    const team = teams.save(draft('Ship it', [role(), role({ kind: 'reviewer', engine: 'claude', model: null, effort: 'max' })]));
     expect(teams.list().map((t) => t.name)).toEqual(['Ship it']);
-    const changed = teams.save({ id: team.id, name: 'Ship it 2', botId, roles: team.roles });
+    const changed = teams.save(draft('Ship it 2', team.roles, { id: team.id }));
     expect(changed.name).toBe('Ship it 2');
-    expect(() => teams.save({ name: 'x', botId: '00000000-0000-4000-8000-000000000009', roles: team.roles })).toThrow(ModelTeamError);
-    expect(() => teams.save({ id: '00000000-0000-4000-8000-000000000009', name: 'x', botId, roles: team.roles })).toThrow(/NOT_FOUND/);
+    expect(() => teams.save(draft('x', team.roles, { botId: '00000000-0000-4000-8000-000000000009' }))).toThrow(ModelTeamError);
+    expect(() => teams.save(draft('x', team.roles, { id: '00000000-0000-4000-8000-000000000009' }))).toThrow(/NOT_FOUND/);
     expect(teams.delete(team.id)).toBe(true);
     expect(teams.list()).toEqual([]);
   });
@@ -129,75 +84,35 @@ describe('ModelTeams', () => {
     expect(spread([3, 1, 2])).toEqual({ low: 1, high: 3 });
   });
 
-  it('runs as a pipeline: each role on its own engine, model and effort, always as the team bot', async () => {
-    const team = teams.save({
-      name: 'Feature',
-      botId,
-      roles: [role(), role({ kind: 'builder', engine: 'codex', model: null, effort: 'max' }), role({ kind: 'reviewer', engine: 'claude', model: 'opus', effort: 'low' })],
+  it('lists what the last runs took beside the estimate shown before them, also one from before a team worked in a chat', () => {
+    const roles = [role(), role({ kind: 'reviewer', engine: 'claude', model: null, effort: 'max' })];
+    const team = teams.save(draft('Feature', roles));
+    const rows = new TeamRows(db);
+    const figures = new TeamFigures({ db, book });
+    const chat = threads.create({ title: 'Ship it', botId }).id;
+    const stored = rows.team(team.id);
+    if (stored === null) throw new Error('no team');
+    rows.startRun({ id: 'new', team: stored, threadId: chat });
+    rows.addRoles('new', team.roles.map((r) => ({ role: r, stage: r.stage, threadId: threads.create({ title: r.label }).id, estimate: figures.estimateRole(r) })));
+    [{ engine: 'openai', model: 'gpt-x', effort: 'high', costUsd: 0.01 }, { engine: 'claude', model: null, effort: 'max', costUsd: null }].forEach((run, i) => {
+      pastRun(i, { ...run, seconds: 60 });
+      rows.addTurn('new', i, `r${String(i)}`);
+      rows.finishRole('new', i, { status: 'done', state: 'done', ...figures.taken(rows.turns('new', i)) });
     });
-    const started = teams.run(team.id, 'Add a dark mode switch.');
-    const run = await started.done;
-    expect(run.status).toBe('done');
-    expect(engine.seen.map((s) => [s.engine, s.model, s.effort])).toEqual([
-      ['openai', 'gpt-x', 'high'],
-      ['codex', undefined, 'max'],
-      ['claude', 'opus', 'low'],
-    ]);
-    expect(engine.seen[0]?.prompt).toContain('Your role in this team: Planner.');
-    // Every role's chat is the team bot's, so it has that bot's level and tools, never more.
-    const owners = started.threadIds.map((id) => (db.prepare('SELECT bot_id FROM thread WHERE id = ?').get(id) as { bot_id: string }).bot_id);
-    expect(new Set(owners)).toEqual(new Set([botId]));
-    expect(threads.list().find((t) => t.id === started.threadIds[2])?.title).toBe('Feature (3/3: Reviewer)');
-    // Real cost and time per role beside the estimate; the runs keep their effort for next time.
-    expect(run.roles.map((r) => [r.status, r.turns, r.estimate.runs])).toEqual([
-      ['done', 1, 0],
-      ['done', 1, 0],
-      ['done', 1, 0],
-    ]);
-    expect(run.roles[0]?.costUsd).toBe(0.01);
-    // Codex and Claude Code are plan accounts: no dollar cost, but a list value.
-    expect(run.roles[1]?.costUsd).toBeNull();
-    expect(run.roles[1]?.listUsd).toBeCloseTo(0.002, 6);
-    const efforts = db.prepare('SELECT engine, effort FROM run ORDER BY started_at, rowid').all();
-    expect(efforts).toEqual([
-      { engine: 'openai', effort: 'high' },
-      { engine: 'codex', effort: 'max' },
-      { engine: 'claude', effort: 'low' },
+    rows.finishRun('new', 'done');
+    db.prepare("INSERT INTO model_team_run (id, team_id, team_json, status, started_at, ended_at) VALUES ('old', ?, '{}', 'done', '2026-12-17T10:00:00.000Z', '2026-12-17T10:01:00.000Z')").run(team.id);
+    const [now, before] = teams.runs(team.id);
+    expect([now?.id, before?.id]).toEqual(['new', 'old']);
+    // Claude Code is a plan account: no dollar cost, but a list value. The estimate is the one from before the run.
+    expect(now?.roles.map((r) => [r.label, r.status, r.turns, r.estimate.runs, r.costUsd, r.listUsd, r.seconds])).toEqual([
+      ['Planner', 'done', 1, 0, 0.01, 1, 60],
+      ['Reviewer', 'done', 1, 0, null, 1, 60],
     ]);
     expect(teams.estimate([role()]).roles[0]?.runs).toBe(1);
-    expect(teams.runs(team.id)[0]?.id).toBe(started.runId);
-  });
-
-  it('the reviewer can still send the work back, at most twice', async () => {
-    engine.byEngine = { claude: () => costly('SEND BACK: tighten it', 0.01) };
-    const team = teams.save({ name: 'Loop', botId, roles: [role({ kind: 'builder' }), role({ kind: 'reviewer', engine: 'claude', model: null })] });
-    const run = await teams.run(team.id, 'Write it.').done;
-    expect(run.status).toBe('sent_back_limit');
-    expect(run.sentBack).toBe(2);
-    expect(run.roles[0]?.turns).toBe(3);
-  });
-
-  it('a cap stops the role mid-run, ends the team there, and leaves the rest not started', async () => {
-    engine.rules = [
-      [
-        'step 1 of 3',
-        () => [
-          { kind: 'emit', event: { type: 'usage', inputTokens: 1, outputTokens: 1, costUsd: 0.6, model: 'gpt-x' } },
-          { kind: 'delay', ms: 2000 },
-          { kind: 'emit', event: { type: 'text_delta', text: 'late' } },
-          done,
-        ],
-      ],
-    ];
-    const team = teams.save({ name: 'Capped', botId, roles: [role({ capUsd: 0.5 }), role({ kind: 'builder' }), role({ kind: 'reviewer' })] });
-    const run = await teams.run(team.id, 'Plan it.').done;
-    expect(run.status).toBe('cap');
-    expect(run.roles.map((r) => r.status)).toEqual(['cap', 'not_started', 'not_started']);
-    expect(engine.seen).toHaveLength(1);
   });
 
   it('exports a pack with no bot or key and imports it for a bot the person picks', () => {
-    const team = teams.save({ name: 'Share me', botId, roles: [role(), role({ kind: 'custom', label: 'Translator', engine: 'claude', model: null, effort: null, capUsd: 2 })] });
+    const team = teams.save(draft('Share me', [role(), role({ kind: 'custom', label: 'Translator', engine: 'claude', model: null, effort: null, capUsd: 2 })]));
     const text = teams.exportPack(team.id);
     expect(text).not.toContain(botId);
     const other = bots.create({ name: 'Other', avatar: 'oasis' }).id;
@@ -208,5 +123,59 @@ describe('ModelTeams', () => {
     expect(() => teams.importPack(JSON.stringify(withKey), other)).toThrow(/PACK_SECRET/);
     expect(() => teams.importPack('{"format":"majarra.bot-pack"}', other)).toThrow(/PACK_INVALID/);
     expect(() => teams.importPack('not json', other)).toThrow(/PACK_INVALID/);
+  });
+
+  it('a version 1 and a version 2 pack both import; a version 3 pack is PACK_INVALID', () => {
+    const old = (kind: string, over = {}) => ({ kind, label: '', engine: 'claude', model: 'opus', effort: 'high', capUsd: 1, ...over });
+    const first = { format: 'majarra.team-pack', version: 1, name: 'From before', roles: [old('builder'), old('builder', { effort: null }), old('reviewer')] };
+    const team = teams.importPack(JSON.stringify(first), botId);
+    expect(team.roles.map((r) => [r.label, r.stage, r.capUsd, r.reviews])).toEqual([
+      ['Builder', 0, 1, null],
+      ['Builder 2', 1, 1, null],
+      ['Reviewer', 2, 1, { sendBacks: 2 }],
+    ]);
+    const second = JSON.parse(teams.exportPack(team.id)) as Record<string, unknown>;
+    expect(second).toMatchObject({ version: 2, style: 'work', quick: false, asks: 10 });
+    expect(teams.importPack(JSON.stringify(second), botId).roles).toEqual(team.roles);
+    expect(() => teams.importPack(JSON.stringify({ ...second, version: 3 }), botId)).toThrow(/PACK_INVALID/);
+  });
+
+  it("a pack leaves a role's own bot behind", () => {
+    const other = bots.create({ name: 'Other', avatar: 'oasis' }).id;
+    const team = teams.save(draft('Two bots', [role(), role({ kind: 'builder', botId: other })]));
+    const text = teams.exportPack(team.id);
+    expect(text).not.toContain(other);
+    expect(teams.importPack(text, botId).roles.map((r) => r.botId)).toEqual([null, null]);
+  });
+
+  it('a team from before saves again without an error, and one it cannot read is not listed as a shorter one', () => {
+    const old = [
+      { kind: 'builder', label: '', engine: 'claude', model: null, effort: null, capUsd: 3 },
+      { kind: 'builder', label: '', engine: 'openai', model: 'gpt-x', effort: null, capUsd: null },
+    ];
+    const insert = db.prepare("INSERT INTO model_team (id, name, bot_id, roles_json, created_at, updated_at) VALUES (?, ?, ?, ?, 'a', 'a')");
+    const id = '00000000-0000-4000-8000-000000000001';
+    insert.run(id, 'Old', botId, JSON.stringify(old));
+    insert.run('00000000-0000-4000-8000-000000000002', 'Broken', botId, JSON.stringify([old[0], { ...old[1], engine: 'gone' }]));
+    const [team, ...rest] = teams.list();
+    expect(rest).toEqual([]);
+    expect(team?.roles.map((r) => [r.id, r.label, r.capUsd])).toEqual([['r1', 'Builder', 3], ['r2', 'Builder 2', null]]);
+    if (team === undefined) throw new Error('not listed');
+    const { id: saved, name, style, quick, asks, roles } = team;
+    expect(teams.save({ id: saved, name, botId, style, quick, asks, roles }).roles).toEqual(roles);
+  });
+
+  it('a role with a bot of its own needs that bot; the refusal names the role', () => {
+    const gone = '00000000-0000-4000-8000-000000000009';
+    expect(() => teams.save(draft('x', [role(), role({ kind: 'builder', botId: gone })]))).toThrow(/BOT_GONE \(Builder\)/);
+  });
+
+  it('antigravity with an Opus model is refused on save, as a backup too, and the refusal names the role', () => {
+    const opus = { engine: 'antigravity', model: 'claude-opus' } as const;
+    expect(() => teams.save(draft('x', [role(), role({ kind: 'executor', effort: null, ...opus })]))).toThrow(/ENGINE_NOT_ALLOWED \(Executor\)/);
+    expect(() => teams.save(draft('x', [role({ backups: [opus] })]))).toThrow(/ENGINE_NOT_ALLOWED \(Planner\)/);
+    // An engine that may work only while the person is here is not refused: that depends on use.
+    expect(teams.save(draft('x', [role({ engine: 'antigravity', model: 'gemini-3-pro', effort: null })])).roles).toHaveLength(1);
+    expect(() => teams.save(draft('x', [role({ engine: 'devin', model: 'swe-1', effort: null })]))).toThrow(/ENGINE_NOT_ALLOWED \(Planner\)/);
   });
 });

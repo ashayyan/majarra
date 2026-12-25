@@ -27,7 +27,7 @@ export function skillNameFrom(title: string): string {
 
 const firstSentence = (text: string): string => {
   const flat = text.replace(/\s+/g, ' ').trim();
-  const end = flat.search(/[.!?؟](\s|$)/u);
+  const end = flat.search(/[.!?](\s|$)/);
   return end === -1 ? flat : flat.slice(0, end + 1);
 };
 

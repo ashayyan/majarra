@@ -2,10 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MajarraBridge, OwnServerView } from '../src/bridge';
-import { OwnServerSection } from '../src/connections/OwnServerSection';
+import { OWN_SERVER_INSTALL, OWN_SERVER_UNINSTALL, OwnServerSection } from '../src/connections/OwnServerSection';
 import { getOwnServer, pasteOwnServerPairing, readOwnServerView, sendOwnServerKey } from '../src/connections/ownServerApi';
-import ar from '../src/i18n/ar.json';
-import { I18nProvider, type Locale } from '../src/i18n';
+import en from '../src/i18n/en.json';
 import { SAMPLE_BOTS, SAMPLE_ROUTINES, createMockBridge } from '../src/mockBridge';
 
 // P10-B5: Majarra on the person's own server.
@@ -21,13 +20,11 @@ const API_BOT = SAMPLE_BOTS[1]?.id ?? '';
 const API_ROUTINE = SAMPLE_ROUTINES[0]?.id ?? '';
 const bots = SAMPLE_BOTS.map((b) => (b.id === API_BOT ? { ...b, engine: 'openai' as const } : b));
 
-function renderOwnServer(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderOwnServer(bridge: MajarraBridge) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <OwnServerSection bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -61,17 +58,34 @@ describe('P10-B5 own-server reader', () => {
 });
 
 describe('P10-B5 own-server section', () => {
+  it('each command to run on the server can be copied, and breaks only between words or after a slash', async () => {
+    const user = userEvent.setup();
+    const copyText = vi.fn(async () => true);
+    for (const [view, command] of [[{ ...VIEW, server: null, reachable: false, routines: [] }, OWN_SERVER_INSTALL], [VIEW, OWN_SERVER_UNINSTALL]] as const) {
+      const bridge = { ...createMockBridge({ bots, routines: SAMPLE_ROUTINES }), invoke: vi.fn(async () => ({ ok: true, data: view })), copyText } as unknown as MajarraBridge;
+      const { unmount } = render(<OwnServerSection bridge={bridge} />);
+      const code = await screen.findByText((_, el) => el?.tagName === 'CODE' && el.textContent === command);
+      for (const wbr of code.querySelectorAll('wbr')) expect(wbr.previousSibling?.textContent).toMatch(/\/$/);
+      expect([...code.querySelectorAll('.engine-command-word')].map((w) => w.textContent)).toContain('install-server.sh');
+      expect(code.querySelectorAll('wbr').length).toBeGreaterThan(5);
+      await user.click(screen.getByRole('button', { name: en.engineCopy }));
+      expect(copyText).toHaveBeenLastCalledWith(command);
+      expect(await screen.findByText(en.engineCopied)).toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it('shows the install command, refuses a stray clipboard, then pairs', async () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ ownServerClipboard: 'hello' });
-    renderOwnServer(bridge, 'ar');
-    const paste = await screen.findByRole('button', { name: ar.ownServerPaste });
-    expect(screen.getByText(/install-server\.sh \| sudo bash$/)).toBeTruthy();
+    renderOwnServer(bridge);
+    const paste = await screen.findByRole('button', { name: en.ownServerPaste });
+    expect(screen.getByText((_, el) => el?.tagName === 'CODE' && el.textContent === OWN_SERVER_INSTALL)).toBeTruthy();
     await user.click(paste);
-    expect((await screen.findByRole('alert')).textContent).toBe(ar.ownServerErrTextShape);
+    expect((await screen.findByRole('alert')).textContent).toBe(en.ownServerErrTextShape);
     bridge.setOwnServerClipboard('majarra-pair:1:abc');
     await user.click(paste);
-    expect((await screen.findByText(ar.ownServerPairedNotice)).textContent).toBe(ar.ownServerPairedNotice);
+    expect((await screen.findByText(en.ownServerPairedNotice)).textContent).toBe(en.ownServerPairedNotice);
     expect(screen.getByText(/vps\.example\.com:47720/)).toBeTruthy();
     expect(bridge.ownServerView().server?.host).toBe('vps.example.com');
   });
@@ -80,7 +94,7 @@ describe('P10-B5 own-server section', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ bots, routines: [...SAMPLE_ROUTINES], ownServer: { ...VIEW, routines: [] } });
     renderOwnServer(bridge);
-    await user.click(await screen.findByRole('button', { name: 'Send' }));
+    await user.click(await screen.findByRole('button', { name: 'Send the OpenAI key' }));
     await waitFor(() => expect(bridge.ownServerView().keysThere).toEqual(['openai']));
     expect(await screen.findByText('Key sent.')).toBeTruthy();
 
@@ -91,8 +105,12 @@ describe('P10-B5 own-server section', () => {
     await user.selectOptions(select, API_ROUTINE);
     await user.click(screen.getByRole('button', { name: 'Copy' }));
     await waitFor(() => expect(bridge.ownServerView().routines).toHaveLength(1));
-    await user.click(await screen.findByRole('button', { name: 'Run now' }));
+    await user.click(await screen.findByRole('button', { name: /^Run now, .+$/ }));
     await waitFor(() => expect(bridge.ownServerView().routines[0]?.lastStatus).toBe('running'));
+    // What was sent can be taken back from the row's menu.
+    await user.click(screen.getByRole('button', { name: 'More for OpenAI' }));
+    await user.click(screen.getByRole('menuitem', { name: en.ownServerRemoveKey }));
+    await waitFor(() => expect(bridge.ownServerView().keysThere).toEqual([]));
 
     await user.click(screen.getByRole('button', { name: 'Remove this server' }));
     await waitFor(() => expect(bridge.ownServerView().server).toBeNull());

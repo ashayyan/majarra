@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent, RunEventPayload } from '@majarra/shared';
+import type { RunEventPayload, RunPushEvent } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BackgroundScheduler } from '../../src/background/background-queue.js';
 import { FakeEngine } from '../../src/engines/fake-engine.js';
@@ -74,7 +74,7 @@ async function waitGone(pids: readonly number[], ms: number): Promise<boolean> {
   return pids.every((p) => !alive(p));
 }
 
-const eventsOf = (runId: string): EngineEvent[] => pushed.map((p) => p.event).filter((e) => e.runId === runId);
+const eventsOf = (runId: string): RunPushEvent[] => pushed.map((p) => p.event).filter((e) => e.runId === runId);
 const statusOf = (runId: string): unknown =>
   (db.prepare('SELECT status FROM run WHERE id = ?').get(runId) as { status: string } | undefined)?.status;
 
@@ -93,8 +93,8 @@ const pidsStarted = (log: string): number[] =>
  * shared file would race), and every process logs its pid to the shared argv log.
  */
 function routedEngine(stuckThread: string, argvLog: string, pidfile: string): EngineAdapter {
-  const stuck = replayAdapter({ env: { MAJARRA_REPLAY_ARGV_LOG: argvLog, MAJARRA_REPLAY_PIDFILE: pidfile } });
-  const rest = replayAdapter({ env: { MAJARRA_REPLAY_ARGV_LOG: argvLog } });
+  const stuck = replayAdapter({ env: { CLAUDE_REPLAY_ARGV_LOG: argvLog, MAJARRA_REPLAY_PIDFILE: pidfile } });
+  const rest = replayAdapter({ env: { CLAUDE_REPLAY_ARGV_LOG: argvLog } });
   const pick = (threadId: string) => (threadId === stuckThread ? stuck : rest);
   return {
     id: 'claude',
@@ -239,7 +239,7 @@ describe('Orchestrator.cancelThread (P1-B7 run.cancel)', () => {
 
   it('interrupts a warm Claude turn and leaves the process for the next turn', async () => {
     const argvLog = join(dir, 'argv.log');
-    const orch = make(replayAdapter({ env: { MAJARRA_REPLAY_ARGV_LOG: argvLog } }));
+    const orch = make(replayAdapter({ env: { CLAUDE_REPLAY_ARGV_LOG: argvLog } }));
     const threadId = newThread();
     const slow = orch.send({ threadId, text: 'slow' });
     await waitFor(() => eventsOf(slow.runId).some((e) => e.type === 'text_delta'));

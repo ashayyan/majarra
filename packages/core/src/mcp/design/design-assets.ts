@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { lstat, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { McpToolResult } from '../client/mcp-client.js';
+import { moveInto } from '../../workspace-tools/move-into.js';
 
 /**
  * Design connectors (P11-B7): bring a Figma frame or a Canva design into a job's workspace as a
@@ -370,7 +371,7 @@ export class DesignAssets {
     const temp = path.join(dir, `.${file}.${randomBytes(6).toString('hex')}.tmp`);
     try {
       await writeFile(temp, data, { flag: 'wx' });
-      await rename(temp, target);
+      await moveInto(temp, target);
     } catch {
       await rm(temp, { force: true }).catch(() => undefined);
       throw new DesignError('WORKSPACE', 'The file could not be written');

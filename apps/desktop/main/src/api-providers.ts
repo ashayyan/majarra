@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { API_ENGINES, isBotModelId, type ApiEngineId, type ApiProviderHealth, type ApiProvidersView } from '@majarra/shared';
 import { isProviderKey, providerPreset } from '@majarra/core';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 import { ApiProviderRuleError } from './ipc-router.js';
 
 /**

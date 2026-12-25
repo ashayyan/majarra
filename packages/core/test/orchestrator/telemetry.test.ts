@@ -19,7 +19,7 @@ beforeEach(() => {
   db = openDatabase(':memory:');
   runMigrations(db);
   threads = new ThreadStore(db);
-  threadId = threads.create({ title: 'سرعة' }).id;
+  threadId = threads.create({ title: 'Speed' }).id;
   pushed = [];
 });
 afterEach(() => db.close());
@@ -73,8 +73,8 @@ describe('run speed telemetry', () => {
     const engine = new ClockedEngine(clock, [
       { at: 1_004, mark: 'spawn' },
       { at: 1_250, mark: 'init' },
-      { at: 1_900, body: { type: 'text_delta', text: 'أ' } },
-      { at: 1_950, body: { type: 'text_delta', text: 'ب' } },
+      { at: 1_900, body: { type: 'text_delta', text: 'a' } },
+      { at: 1_950, body: { type: 'text_delta', text: 'b' } },
       { at: 2_000, body: { type: 'usage', inputTokens: 10, outputTokens: 5, cacheReadTokens: 60, cacheWriteTokens: 30 } },
       { at: 2_100, body: { type: 'result', status: 'completed' } },
     ]);
@@ -98,7 +98,7 @@ describe('run speed telemetry', () => {
   it('a turn on a warm process records no spawn/init and warm = 1', async () => {
     const clock = { t: 0 };
     const engine = new ClockedEngine(clock, [
-      { at: 30, body: { type: 'text_delta', text: 'أ' } },
+      { at: 30, body: { type: 'text_delta', text: 'a' } },
       { at: 40, body: { type: 'result', status: 'completed' } },
     ]);
     const run = make(engine, () => clock.t).send({ threadId, text: 'x' });
@@ -130,7 +130,7 @@ describe('run speed telemetry', () => {
   it('reportPaint: first report wins; unknown runs are refused', async () => {
     const clock = { t: 0 };
     const engine = new ClockedEngine(clock, [
-      { at: 10, body: { type: 'text_delta', text: 'أ' } },
+      { at: 10, body: { type: 'text_delta', text: 'a' } },
       { at: 20, body: { type: 'result', status: 'completed' } },
     ]);
     const orch = make(engine, () => clock.t);

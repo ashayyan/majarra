@@ -27,6 +27,21 @@ describe('memory.* handlers (P2-B3)', () => {
     await expect(handlers['memory.add']({ scope: 'user', text: 'x' })).rejects.toBeInstanceOf(NotImplementedError);
   });
 
+  it('a fact that holds a key is kept only when the person says to save it as it is, and that yes is not stored', async () => {
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', memory }));
+    const add = vi.spyOn(memory, 'add');
+    const text = `The key is ${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+    await expect(dispatch('memory.add', { scope: 'user', text })).resolves.toMatchObject({ ok: false, error: { code: 'SECRET_IN_TEXT' } });
+    expect(memory.list({ scope: 'user' })).toEqual([]);
+
+    await expect(dispatch('memory.add', { scope: 'user', text, secretOk: true })).resolves.toMatchObject({ ok: true });
+    expect(add).toHaveBeenCalledExactlyOnceWith({ scope: 'user', text, pinned: 'if_room' });
+    const [fact] = memory.list({ scope: 'user' });
+    const changed = { id: fact?.id ?? '', text: `${text} now` };
+    await expect(dispatch('memory.update', changed)).resolves.toMatchObject({ ok: false, error: { code: 'SECRET_IN_TEXT' } });
+    await expect(dispatch('memory.update', { ...changed, secretOk: true })).resolves.toMatchObject({ ok: true });
+  });
+
   it('add, list, update (supersede) and forget', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', memory });
     const { fact } = await handlers['memory.add']({ scope: 'user', text: 'Lives in Riyadh' });

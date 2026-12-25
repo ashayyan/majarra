@@ -24,6 +24,10 @@ export interface ActivityStep {
   cut: boolean;
   tool?: { toolCallId: string; name: string; input: unknown };
   approval?: { approvalId: string; toolCallId: string; summary: string };
+  /** A tool call refused with no card, by a Never rule or otherwise. */
+  refused?: 'never' | 'denied';
+  /** Asked for together with a step before it that waits for the person: it has not begun. */
+  notBegun?: true;
 }
 
 export type RunOutcome = { kind: 'completed' } | { kind: 'cancelled' } | { kind: 'error'; code: EngineErrorCode };
@@ -90,6 +94,11 @@ export function resumedActivity(runId: string, gate: { approvalId: string; toolC
 
 const known = (at: number | undefined) => at ?? null;
 
+/** A step that had not begun: whatever comes next, its turn has come. */
+function begun({ notBegun, ...step }: ActivityStep): ActivityStep {
+  return notBegun ? { ...step, startedAt: null } : step;
+}
+
 function closeOpen(steps: readonly ActivityStep[], at: number | undefined, keep?: string, cut = false): ActivityStep[] {
   return steps.map((s) =>
     s.open && s.id !== keep ? { ...s, open: false, endedAt: known(at), cut } : s,
@@ -119,8 +128,9 @@ function addUsage(usage: UsageTotals | null, e: Extract<RunEvent, { type: 'usage
 }
 
 /** One in-order, non-final event of the run. */
-export function stepActivity(activity: RunActivity, e: RunEvent, at: number | undefined): RunActivity {
-  const base = activity.runId === e.runId ? activity : { ...activity, runId: e.runId };
+export function stepActivity(activity: RunActivity, e: RunEvent, at: number | undefined, later: ReadonlySet<string> = new Set()): RunActivity {
+  const own = activity.runId === e.runId ? activity : { ...activity, runId: e.runId };
+  const base = e.type === 'usage' || e.type === 'tool_refused' || !own.steps.some((s) => s.notBegun) ? own : { ...own, steps: own.steps.map(begun) };
   switch (e.type) {
     case 'usage':
       return { ...base, usage: addUsage(base.usage, e) };
@@ -143,6 +153,10 @@ export function stepActivity(activity: RunActivity, e: RunEvent, at: number | un
       };
       return { ...base, steps: [...closeOpen(base.steps, at), step] };
     }
+    case 'tool_refused': {
+      const refused = e.never ? 'never' : 'denied';
+      return { ...base, steps: base.steps.map((s) => (s.id === e.toolCallId ? { ...s, open: false, endedAt: known(at), refused } : s)) };
+    }
     case 'approval_request': {
       if (base.steps.some((s) => s.id === e.approvalId)) return base;
       const step: ActivityStep = {
@@ -155,7 +169,12 @@ export function stepActivity(activity: RunActivity, e: RunEvent, at: number | un
         approval: { approvalId: e.approvalId, toolCallId: e.toolCallId, summary: e.summary },
       };
       // The gate's own tool stays open: it runs once the person allows it.
-      return { ...base, steps: [...closeOpen(base.steps, at, e.toolCallId), step] };
+      const steps = closeOpen(base.steps, at, e.toolCallId).map((s): ActivityStep => {
+        if (s.kind !== 'tool' || s.refused) return s;
+        if (later.has(s.id)) return { ...s, open: false, endedAt: null, notBegun: true };
+        return s.id === e.toolCallId ? { ...s, open: true, startedAt: s.startedAt ?? known(at), endedAt: null } : s;
+      });
+      return { ...base, steps: [...steps, step] };
     }
     default:
       return base;
@@ -170,7 +189,7 @@ export function endActivity(activity: RunActivity, e: RunEvent, at: number | und
     ...activity,
     runId: activity.runId ?? e.runId,
     endedAt: known(at),
-    steps: closeOpen(activity.steps, at, undefined, outcome.kind !== 'completed'),
+    steps: closeOpen(activity.steps.map((s) => (s.notBegun ? { ...begun(s), open: true } : s)), at, undefined, outcome.kind !== 'completed'),
     outcome,
   };
 }
@@ -181,9 +200,11 @@ export type StepStatus =
   | 'active'
   | 'running'
   | 'done'
+  | 'notStarted'
   | 'waiting'
   | 'approved'
   | 'denied'
+  | 'never'
   | 'expired'
   | 'stopped'
   | 'completed'
@@ -219,15 +240,17 @@ export interface ActivityView {
 
 const OPEN_GATE: ReadonlySet<ApprovalStatus> = new Set(['pending', 'sending']);
 
-function stepStatus(step: ActivityStep, approvals: readonly ApprovalEntry[]): StepStatus {
+function stepStatus(step: ActivityStep, runId: string | null, approvals: readonly ApprovalEntry[]): StepStatus {
   if (step.kind === 'approval') {
     const gate = approvals.find((a) => a.approvalId === step.approval?.approvalId);
     if (!gate || OPEN_GATE.has(gate.status)) return step.open ? 'waiting' : step.cut ? 'stopped' : 'expired';
     return gate.status as 'approved' | 'denied' | 'expired';
   }
   if (step.kind === 'tool') {
-    const gate = approvals.find((a) => a.toolCallId === step.tool?.toolCallId);
-    if (gate?.status === 'denied') return 'denied';
+    if (step.refused) return step.refused;
+    const gate = approvals.find((a) => a.runId === runId && a.toolCallId === step.tool?.toolCallId);
+    if (gate?.status === 'denied' || gate?.status === 'expired') return gate.status;
+    if (step.notBegun) return 'notStarted';
     if (step.open) return gate && OPEN_GATE.has(gate.status) ? 'waiting' : 'running';
     return step.cut ? 'stopped' : 'done';
   }
@@ -239,7 +262,7 @@ const span = (from: number | null, to: number | null) => (from !== null && to !=
 
 function build(activity: RunActivity, approvals: readonly ApprovalEntry[]): ActivityView {
   const steps: StepView[] = activity.steps.map((step) => {
-    const view: StepView = { id: step.id, kind: step.kind, status: stepStatus(step, approvals), ms: span(step.startedAt, step.endedAt) };
+    const view: StepView = { id: step.id, kind: step.kind, status: stepStatus(step, activity.runId, approvals), ms: span(step.startedAt, step.endedAt) };
     if (step.tool) view.tool = { name: step.tool.name, target: toolTarget(step.tool.input), kind: toolKind(step.tool.name) };
     if (step.approval) view.summary = step.approval.summary;
     return view;

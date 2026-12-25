@@ -1,5 +1,7 @@
 import { CHAT_MODES, type ChatMode, type MajarraBridge, type PendingApproval } from '../bridge';
-import type { CapFigures, ChatMessage, EngineErrorCode, RunEvent, ToolEntry } from './chatState';
+import { TEAM_EFFORTS, type TeamEffort } from '../teams/model';
+import { isEngine, type ModelChoice } from './modelChoice';
+import { REPLY_WHY_CODES, type CapFigures, type ChatMessage, type EngineErrorCode, type NeverStop, type ReplyWhy, type RunEvent, type ToolEntry } from './chatState';
 
 /** Same limit main applies to a thread title (thread.create). */
 export const TITLE_MAX = 60;
@@ -10,6 +12,8 @@ const ENGINE_ERROR_CODES: readonly EngineErrorCode[] = [
   'NETWORK',
   'ENGINE_CRASHED',
   'INVALID_OUTPUT',
+  'TEAM_LIMIT',
+  'TEAM_REFUSED',
   'UNKNOWN',
 ];
 
@@ -64,12 +68,19 @@ function isPlanUnits(v: unknown): boolean {
   );
 }
 
+function readNeverStop(v: unknown): NeverStop | null {
+  if (!isRecord(v) || !(v.ruleId === null || isId(v.ruleId))) return null;
+  return { ruleId: v.ruleId };
+}
+
 function hasEventFields(e: Record<string, unknown>): boolean {
   switch (e.type) {
     case 'text_delta':
       return isText(e.text);
     case 'tool_call':
       return isId(e.toolCallId) && isText(e.name);
+    case 'tool_refused':
+      return isId(e.toolCallId) && (e.never === undefined || readNeverStop(e.never) !== null);
     case 'approval_request':
       return isId(e.approvalId) && isId(e.toolCallId) && isText(e.tool) && isText(e.summary) && isText(e.risk);
     case 'usage':
@@ -111,10 +122,16 @@ export function readRunEvent(raw: unknown): { threadId: string; event: RunEvent 
   return { threadId: raw.threadId, event };
 }
 
-type Called = { ok: true; data: unknown } | { ok: false; code: string; budget?: unknown; cap?: unknown };
+/** A run that began, from the same channel; null for every other event. */
+export function readRunStart(raw: unknown): { threadId: string; runId: string; botId?: string } | null {
+  if (!isRecord(raw) || !isId(raw.threadId) || !isRecord(raw.event) || raw.event.type !== 'run_started' || !isId(raw.event.runId)) return null;
+  return { threadId: raw.threadId, runId: raw.event.runId, ...(isId(raw.botId) && { botId: raw.botId }) };
+}
+
+export type Called = { ok: true; data: unknown } | { ok: false; code: string; budget?: unknown; cap?: unknown };
 
 /** Never throws, and never passes main's error text on: the UI only gets a code. */
-async function call(run: () => Promise<unknown>): Promise<Called> {
+export async function call(run: () => Promise<unknown>): Promise<Called> {
   let answer: unknown;
   try {
     answer = await run();
@@ -145,6 +162,10 @@ export interface LoadedThread {
   model?: string;
   /** The chat's own mode; absent: the bot's level, or a plain chat's default. */
   mode?: ChatMode;
+  /** The chat's own engine; absent: the bot's or the default. */
+  engine?: string;
+  /** How long the engine thinks in this chat; absent: its own level. */
+  effort?: TeamEffort;
   /** Set when the chat is a bot's. */
   botId?: string;
   /** The chat's newest run failed: its code and whether it left text. Absent otherwise. */
@@ -166,12 +187,21 @@ export interface HistoryPage {
 
 const TOOL_RUN_STATUSES = ['pending', 'approved', 'denied', 'done', 'error'];
 
+/** Which run is on a step now: undefined when none is, null when off-shape. */
+function readLive(v: unknown): ToolEntry['live'] | null {
+  if (v === undefined) return undefined;
+  return isRecord(v) && isId(v.runId) && isId(v.toolCallId) ? { runId: v.runId, toolCallId: v.toolCallId } : null;
+}
+
 /** A stored tool row from a history page: name, target and status; the input is fetched on open. */
 function readStoredTool(v: unknown): ToolEntry | null {
   if (!isRecord(v) || !isId(v.id) || !isText(v.name) || !TOOL_RUN_STATUSES.includes(v.status as string)) return null;
   if (v.target !== null && !isText(v.target)) return null;
+  const never = v.status === 'denied' ? readNeverStop(v.never) : null;
+  const live = readLive(v.live);
+  if (live === null) return null;
   // done and approved (the engine reported no end) ran; error and pending (never decided) did not finish.
-  const state = v.status === 'done' || v.status === 'approved' ? 'done' : 'stopped';
+  const state = v.status === 'done' || v.status === 'approved' || live ? 'done' : 'stopped';
   return {
     toolCallId: v.id,
     name: v.name,
@@ -179,8 +209,26 @@ function readStoredTool(v: unknown): ToolEntry | null {
     state,
     storedId: v.id,
     target: v.target,
-    ...(v.status === 'denied' ? { denied: true } : {}),
+    ...(v.status === 'denied' && { denied: true }),
+    ...(never && { never }),
+    ...(v.status === 'denied' && v.unanswered === true && { unanswered: true }),
+    ...(live && { live }),
+    ...(live && v.status === 'approved' && { allowed: true }),
   };
+}
+
+/** A reply's stored steps: the run at work is on the last of those that are not over. */
+function readStoredTools(rows: readonly unknown[]): (ToolEntry | null)[] {
+  const tools = rows.map(readStoredTool);
+  const at = tools.length - 1;
+  return tools[at]?.live ? tools.with(at, { ...(tools[at] as ToolEntry), state: 'running' }) : tools;
+}
+
+/** Why a stored reply came from elsewhere, or null when absent or off-shape. */
+function readWhy(v: unknown): ReplyWhy | null {
+  if (!isRecord(v) || !isText(v.detail)) return null;
+  const code = REPLY_WHY_CODES.find((c) => c === v.code);
+  return code === undefined ? null : { code, detail: v.detail };
 }
 
 export async function getThread(
@@ -200,14 +248,17 @@ export async function getThread(
     if (!isRecord(m) || !isId(m.id) || !isText(m.text)) return { ok: false, code: 'BAD_RESPONSE' };
     // Tool and system rows belong to P1-F2b; the chat view shows the conversation only.
     if (m.role !== 'user' && m.role !== 'assistant') continue;
-    const message: ChatMessage = { id: m.id, role: m.role, text: m.text };
+    const message: ChatMessage = { id: m.id, role: m.role, text: m.text, ...(isText(m.createdAt) && { at: m.createdAt }) };
     // P2-B2: who wrote a reply in a room.
     if (m.role === 'assistant' && isId(m.botId)) message.botId = m.botId;
+    const why = m.role === 'assistant' ? readWhy(m.why) : null;
+    if (why) message.why = why;
     // P7-B1: a note the person handed a run while it worked.
     if (m.role === 'user' && m.steering === true) message.steering = true;
+    if (m.role === 'user' && m.fromBot === true) message.fromBot = true;
     if (m.role === 'assistant' && m.tools !== undefined) {
       if (!Array.isArray(m.tools)) return { ok: false, code: 'BAD_RESPONSE' };
-      const tools = (m.tools as unknown[]).map(readStoredTool);
+      const tools = readStoredTools(m.tools);
       if (tools.some((t) => t === null)) return { ok: false, code: 'BAD_RESPONSE' };
       if (tools.length > 0) message.tools = tools as ToolEntry[];
     }
@@ -215,6 +266,7 @@ export async function getThread(
   }
   const runError = readRunError(d.lastRunError);
   const mode = readMode(d.mode);
+  const effort = readEffort(d.effort);
   return {
     ok: true,
     thread: {
@@ -223,6 +275,8 @@ export async function getThread(
       messages,
       hasMore: d.hasMore === true,
       ...(isText(d.model) && d.model !== '' && { model: d.model }),
+      ...(isText(d.engine) && d.engine !== '' && { engine: d.engine }),
+      ...(effort !== undefined && { effort }),
       ...(mode !== null && { mode }),
       ...(isId(d.botId) && { botId: d.botId }),
       ...(runError && { runError }),
@@ -230,16 +284,30 @@ export async function getThread(
   };
 }
 
-/** P8-F2 `/model`: a plain chat's model for its later messages; null is the default. Never throws. */
+const readEffort = (v: unknown): TeamEffort | undefined => TEAM_EFFORTS.find((e) => e === v);
+
+/**
+ * What a chat runs on for its later messages. Main is told what changes from `now`: the engine and the
+ * thinking level stay as they are when they are left out. Never throws.
+ */
 export async function setThreadModel(
   bridge: MajarraBridge,
   threadId: string,
-  model: string | null,
-): Promise<{ ok: true; model: string | null } | { ok: false; code: string }> {
-  const r = await call(() => bridge.invoke('thread.setModel', { threadId, model }));
+  next: ModelChoice,
+  now: ModelChoice,
+): Promise<{ ok: true; choice: ModelChoice } | { ok: false; code: string }> {
+  const r = await call(() =>
+    bridge.invoke('thread.setModel', {
+      threadId,
+      model: next.model === '' ? null : next.model,
+      ...(next.engine !== now.engine && { engine: next.engine }),
+      ...(next.effort !== now.effort && { effort: next.effort }),
+    }),
+  );
   if (!r.ok) return r;
-  if (!isRecord(r.data) || r.data.id !== threadId) return { ok: false, code: 'BAD_RESPONSE' };
-  return { ok: true, model: isText(r.data.model) && r.data.model !== '' ? r.data.model : null };
+  const d = r.data;
+  if (!isRecord(d) || d.id !== threadId) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, choice: { engine: isEngine(d.engine) ? d.engine : null, model: isText(d.model) ? d.model : '', effort: readEffort(d.effort) ?? null } };
 }
 
 const readMode = (v: unknown): ChatMode | null => CHAT_MODES.find((m) => m === v) ?? null;
@@ -268,6 +336,9 @@ export async function getToolDetail(
   return { ok: true, input: r.data.input };
 }
 
+/** A chat's name from the words it starts with. By code point, so a cut never lands inside a surrogate pair. */
+export const titleFrom = (words: string): string => Array.from(words.trim().replace(/\s+/g, ' ')).slice(0, TITLE_MAX).join('');
+
 export async function createThread(
   bridge: MajarraBridge,
   prompt: string,
@@ -275,15 +346,18 @@ export async function createThread(
   owner?: string | { botId?: string; roomId?: string },
   /** The chat's own mode and model; a room keeps its members' own, so they are dropped there. */
   picks?: { mode?: ChatMode; model?: string },
+  /** The person read that the words hold a key and wants them sent as they are; the chat's name still leaves it out. */
+  secretOk = false,
 ): Promise<{ ok: true; threadId: string } | { ok: false; code: string }> {
-  // Array.from splits by code point, so a cut never lands inside a surrogate pair.
-  const title = Array.from(prompt.trim().replace(/\s+/g, ' ')).slice(0, TITLE_MAX).join('');
+  const title = titleFrom(prompt);
+  // Main looks for a key in all the words, also in what the name leaves out.
+  const said = { title, ...(title !== prompt.trim() && { words: prompt }), ...(secretOk && { secretOk: true as const }) };
   const { botId, roomId } = typeof owner === 'string' ? { botId: owner, roomId: undefined } : (owner ?? {});
   const own = {
     ...(picks?.mode !== undefined && { mode: picks.mode }),
     ...(picks?.model !== undefined && picks.model !== '' && { model: picks.model }),
   };
-  const payload = roomId ? { title, roomId } : botId ? { title, botId, ...own } : { title, ...own };
+  const payload = roomId ? { ...said, roomId } : botId ? { ...said, botId, ...own } : { ...said, ...own };
   const r = await call(() => bridge.invoke('thread.create', payload));
   if (!r.ok) return r;
   if (!isRecord(r.data) || !isId(r.data.id)) return { ok: false, code: 'BAD_RESPONSE' };
@@ -325,12 +399,19 @@ export async function sendPrompt(
   threadId: string,
   text: string,
   attachments?: readonly string[],
+  extra: { research?: boolean; secretOk?: boolean } = {},
 ): Promise<
   | { ok: true; messageId?: string }
   | { ok: false; code: string; budget?: { capUsd: number; spentUsd: number; botId?: string }; cap?: CapFigures }
 > {
   // P12-O3: attached files go by id only; main reads their text as outside text.
-  const payload = attachments && attachments.length > 0 ? { threadId, text, attachments: [...attachments] } : { threadId, text };
+  const payload = {
+    threadId,
+    text,
+    ...(attachments && attachments.length > 0 && { attachments: [...attachments] }),
+    ...(extra.research && { research: true as const }),
+    ...(extra.secretOk && { secretOk: true as const }),
+  };
   const r = await call(() => bridge.invoke('thread.send', payload));
   // P7-B1: the stored prompt's id, so the person can edit from it without reopening the chat.
   if (r.ok) return isRecord(r.data) && isId(r.data.id) ? { ok: true, messageId: r.data.id } : { ok: true };
@@ -349,8 +430,9 @@ export async function forkThread(
   threadId: string,
   messageId: string,
   text: string,
+  secretOk = false,
 ): Promise<{ ok: true; threadId: string; title: string; messageId: string } | { ok: false; code: string }> {
-  const r = await call(() => bridge.invoke('thread.fork', { threadId, messageId, text }));
+  const r = await call(() => bridge.invoke('thread.fork', { threadId, messageId, text, ...(secretOk && { secretOk: true as const }) }));
   if (!r.ok) return { ok: false, code: r.code };
   const d = r.data;
   if (!isRecord(d) || !isRecord(d.thread) || !isRecord(d.message)) return { ok: false, code: 'BAD_RESPONSE' };

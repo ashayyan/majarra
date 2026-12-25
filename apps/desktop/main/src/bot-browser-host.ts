@@ -9,6 +9,7 @@ import {
   type BrowserLogEntry,
   type BrowserTab,
   type BrowserTabsDriver,
+  type ButtonInfo,
   type FieldInfo,
   type PageResume,
 } from '@majarra/core';
@@ -167,6 +168,18 @@ export class BrowserHost {
   takeControl(step = 'You took control'): BrowserState {
     this.#live()?.takeControl(step);
     return this.state();
+  }
+
+  /**
+   * Opens a page that waits for the person (a sign-in, a human check) in a tab of its own, in their
+   * hands: what the bot has open stays as it is. False for an address no bot may open, and with no
+   * room for a tab.
+   */
+  async openForPerson(url: string): Promise<boolean> {
+    if (botAddressProblem(url) !== null) return false;
+    const blank = this.#live() === null;
+    this.browser().takeControl('You opened this page');
+    return (await this.act(blank ? 'go' : 'newTab', { url })).done;
   }
 
   handBack(): BrowserState {
@@ -387,8 +400,16 @@ class TabbedDriver implements BrowserDriver {
     return this.#tab().type(target, text);
   }
 
+  button(target: string): Promise<ButtonInfo | null> {
+    return this.#tab().button(target);
+  }
+
   click(target: string): Promise<void> {
     return this.#tab().click(target);
+  }
+
+  clickIf(target: string, same: (now: ButtonInfo | null) => boolean): Promise<boolean> {
+    return this.#tab().clickIf(target, same);
   }
 
   read(): Promise<string> {
@@ -476,6 +497,10 @@ export class BotBrowsers {
   takeControl(botId: string | null): BrowserState {
     this.#existing(botId)?.takeControl();
     return this.state(botId);
+  }
+
+  openForPerson(botId: string | null, url: string): Promise<boolean> {
+    return this.host(botId).openForPerson(url);
   }
 
   handBack(botId: string | null): BrowserState {

@@ -316,7 +316,10 @@ export async function fetchRecentRuns(
       // A room thread's runs belong to its members: each run names its own bot (P2-Q1).
       const nameOf = (id: string | null) => (id ? (bots.get(id)?.name ?? null) : null);
       return runs.map(
-        (run): UsageRunView => ({ ...run, threadId: thread.id, threadTitle: thread.title, botName: nameOf(run.botId ?? thread.botId ?? null) }),
+        (run): UsageRunView => {
+          const botId = run.botId ?? thread.botId ?? null;
+          return { ...run, botId, threadId: thread.id, threadTitle: thread.title, botName: nameOf(botId) };
+        },
       );
     }),
   );

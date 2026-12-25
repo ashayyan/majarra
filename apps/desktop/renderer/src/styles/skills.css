@@ -1,266 +1,195 @@
-/* Skills pop-up (STYLE v2): a level 2 dialog, a centred panel with the level 1 shadow over a
-   scrim. It eases in over 120 ms with opacity and transform only, and rests at once under reduced
-   motion. Logical sides only. */
-
-.skills-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: grid;
-  justify-items: center;
-  align-items: start;
-  padding-block-start: 8vh;
-  padding-inline: var(--s-4);
-}
-
-.skills-scrim {
-  position: fixed;
-  inset: 0;
-  background: rgb(0 0 0 / 0.5);
-}
-
-.skills-dialog {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  inline-size: min(720px, 100%);
-  max-block-size: min(720px, 84vh);
-  background: var(--surface);
-  color: var(--canopus);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  box-shadow: var(--elev-1);
-  overflow: hidden;
-  animation: skills-in 120ms cubic-bezier(0.2, 0, 0, 1) both;
-}
-
-.skills-dialog[data-motion='still'] {
-  animation: none;
-}
-
-@keyframes skills-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.skills-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  padding: var(--s-4) var(--s-5) var(--s-2);
-}
-
-.skills-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-}
+/* Skills: the pop-up (.dialog-tall, in states.css) and the parts it shares with the skills
+   under Memory. A skill is a plain row (.app-row, in ui.css). */
 
 .skills-tabs {
-  display: flex;
-  gap: var(--s-4);
-  padding-inline: var(--s-5);
-  border-block-end: 1px solid var(--line);
+  flex: none;
+  margin: 0;
+  padding: 4px calc(var(--s-5) - 11px) var(--s-2);
 }
 
-.skills-tab {
-  padding-block: var(--s-2);
-  padding-inline: 0;
-  background: none;
-  border: 0;
-  border-block-end: 2px solid transparent;
-  color: var(--muted);
-  font: 500 14px/1.4 var(--f-body);
+.skills-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.skills-pane .app-row {
+  align-items: start;
+}
+
+.skills-pane .app-words > .app-state {
+  max-inline-size: 60ch;
+}
+
+.app-row[data-off] .connection-name {
+  color: var(--ink-2);
+}
+
+/* A skill a bot suggests: it is kept only when the person says yes. */
+.skills-ask .skills-name::after {
+  content: '';
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-start: 7px;
+  vertical-align: 2px;
+  background: var(--sun);
+  border-radius: 50%;
+}
+
+.skills-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.skills-question p {
+  margin: 0;
+}
+
+/* ---------- The steps, read as text ---------- */
+
+.skills-steps {
+  margin-block-start: 0;
+}
+
+.skills-steps summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-block-size: 24px;
+  color: var(--mute);
+  font: 500 var(--t-small)/18px var(--font);
+  list-style: none;
+  border-radius: var(--r-small);
   cursor: pointer;
 }
 
-.skills-tab[aria-selected='true'] {
-  color: var(--canopus);
-  border-block-end-color: var(--gold);
+.skills-steps summary::-webkit-details-marker {
+  display: none;
 }
 
-.skills-tab:focus-visible,
-.skills-way:focus-visible,
+.skills-steps summary:hover {
+  color: var(--ink);
+}
+
 .skills-steps summary:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
-}
-
-.skills-panel {
-  overflow-y: auto;
-  padding: var(--s-4) var(--s-5) var(--s-5);
-}
-
-.skills-panel > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-}
-
-.skills-section-title {
-  margin: var(--s-2) 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--muted);
-}
-
-.skills-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.skills-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--s-3);
-  padding: var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-}
-
-.skills-row-proposed {
-  border-color: var(--gold);
-}
-
-.skills-row-off {
-  opacity: 0.8;
-}
-
-.skills-row-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1) var(--s-2);
-  min-inline-size: 0;
-  flex: 1;
-}
-
-.skills-row-main > p,
-.skills-row-main > details,
-.skills-row-main > pre {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-.skills-row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  flex: none;
-}
-
-.skills-name {
-  font-weight: 500;
-  font-variant-ligatures: none;
-}
-
-.skills-chip {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 24px;
-  padding-inline: var(--s-2);
-  background: var(--raised);
-  border-radius: var(--radius-s);
-  font-size: 12px;
-}
-
-.skills-line {
-  overflow-wrap: anywhere;
 }
 
 .skills-steps pre,
 .skills-full {
+  max-block-size: 240px;
   margin: var(--s-2) 0 0;
-  padding: var(--s-2) var(--s-3);
-  background: var(--raised);
-  border-radius: var(--radius-s);
+  padding-inline-start: var(--s-4);
+  overflow-y: auto;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/22px var(--font);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 13px/1.5 var(--f-body);
-  max-block-size: 240px;
-  overflow-y: auto;
+  border-inline-start: 1px solid var(--line);
 }
 
-.skills-steps summary {
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.skills-note-row {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-}
-
-.skills-note {
-  margin: 0;
-}
-
-.skills-note-alert {
-  color: var(--ember);
-}
+/* ---------- Adding one ---------- */
 
 .skills-ways {
-  display: inline-flex;
-  align-self: flex-start;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  overflow: hidden;
-}
-
-.skills-way {
-  min-block-size: var(--control-h);
-  padding-inline: var(--s-3);
-  background: none;
-  border: 0;
-  color: var(--muted);
-  font: 500 14px/1 var(--f-body);
-  cursor: pointer;
-}
-
-.skills-way[aria-pressed='true'] {
-  background: var(--raised);
-  color: var(--canopus);
+  margin-inline: -10px;
+  margin-block: calc(-1 * var(--s-2));
 }
 
 .skills-form {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  flex: 1;
+  gap: var(--s-4);
 }
 
-.skills-form label {
-  font-size: 13px;
-  font-weight: 500;
+.skills-editing {
+  padding-block: var(--s-3);
 }
 
-.skills-form input,
-.skills-form textarea {
-  background: var(--surface);
-  color: var(--canopus);
-  border: 1px solid var(--control);
-  border-radius: var(--radius-s);
-  padding: var(--s-2);
-  font: 14px/1.5 var(--f-body);
+/* A file's skill, laid open to read before it is kept: its words line up under the tick's name. */
+.skills-found > li > :not(.check) {
+  margin-block-start: var(--s-1);
+  margin-inline-start: 28px;
 }
 
-.skills-tick {
-  display: inline-flex;
+.skills-found > li + li {
+  margin-block-start: var(--s-5);
+}
+
+.skills-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.skills-when {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.skills-note-row {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2);
-  font-weight: 500;
+  gap: var(--s-2) var(--s-3);
 }
 
+.skills-note {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.skills-note-alert {
+  color: var(--bad);
+}
+
+/* ---------- Under Memory: ways to begin ---------- */
+
+.skills-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.skills-status {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.skills-status:empty {
+  margin-block-start: calc(-1 * var(--s-3));
+}
+
+.skills-start,
+.skills-section .memory-import:not(.memory-import-open) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-inline: calc(-1 * var(--s-2));
+}
+
+.skills-start + .memory-import:not(.memory-import-open) {
+  margin-block-start: calc(2px - var(--s-3));
+}
+
+@media (max-width: 760px) {
+  .skills-tabs {
+    padding-inline: calc(var(--s-4) - 11px);
+  }
+}
+
+@media (max-width: 599.98px) {
+  /* A row with more than one thing to press keeps them on a line of their own, the menu at its end. */
+  .skills-pane .app-row:has(.row-menu) .app-end,
+  .skills-ask .app-end {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    margin-block-start: var(--s-2);
+  }
+
+  .skills-ask .app-end {
+    justify-content: flex-start;
+  }
+}

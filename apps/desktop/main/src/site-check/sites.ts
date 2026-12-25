@@ -25,12 +25,7 @@ export const NIGHTLY_SITES: readonly SiteCheck[] = Object.freeze([
       { kind: 'click', target: 'a', lands: 'iana.org' },
     ],
   },
-  { name: 'wikipedia (English)', url: 'https://en.wikipedia.org/wiki/Main_Page', steps: [{ kind: 'read', contains: ['Wikipedia'] }] },
-  {
-    name: 'wikipedia (Arabic)',
-    url: 'https://ar.wikipedia.org/wiki/%D8%A7%D9%84%D8%B5%D9%81%D8%AD%D8%A9_%D8%A7%D9%84%D8%B1%D8%A6%D9%8A%D8%B3%D9%8A%D8%A9',
-    steps: [{ kind: 'read', contains: ['ويكيبيديا'] }],
-  },
+  { name: 'wikipedia', url: 'https://en.wikipedia.org/wiki/Main_Page', steps: [{ kind: 'read', contains: ['Wikipedia'] }] },
   { name: 'MDN', url: 'https://developer.mozilla.org/en-US/', steps: [{ kind: 'read', contains: ['MDN'] }] },
   {
     name: 'httpbin form',

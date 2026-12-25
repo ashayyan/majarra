@@ -27,6 +27,7 @@ function job(over: Partial<JobView> = {}): JobView {
     goal: 'Build the bakery site and buy its domain',
     status: 'blocked',
     block: { kind: 'payment', question: 'Pay $12 for bakery.com?', prepared: 'Cart at the registrar', position: 2 },
+    items: [],
     ...over,
   } as JobView;
 }
@@ -63,31 +64,29 @@ describe('phone settings (P11-B2)', () => {
 
 describe('phone pushes (P11-B2)', () => {
   it('says why a job waits, hides the goal unless shown, and never sends the question or what was prepared', () => {
-    const hidden = phoneAlert(job(), 'en', false);
+    const hidden = phoneAlert(job(), false);
     expect(hidden).toEqual({ title: 'Majarra', body: 'Waiting on you: a payment only you can make.', urgent: true });
-    expect(phoneAlert(job(), 'en', true)?.title).toBe('Build the bakery site and buy its domain');
-    expect(phoneAlert(job(), 'ar', false)?.title).toBe('مجرة');
-    const all = JSON.stringify([phoneAlert(job(), 'en', true), phoneAlert(job(), 'ar', true)]);
+    expect(phoneAlert(job(), true)?.title).toBe('Build the bakery site and buy its domain');
+    const all = JSON.stringify(phoneAlert(job(), true));
     expect(all).not.toContain('$12');
     expect(all).not.toContain('registrar');
-    expect(phoneAlert(job({ status: 'done', block: null }), 'en', false)).toEqual({
+    expect(phoneAlert(job({ status: 'done', block: null }), false)).toEqual({
       title: 'Majarra',
       body: 'Done. Every step passed its check.',
       urgent: false,
     });
-    expect(phoneAlert(job({ status: 'running', block: null }), 'en', false)).toBeNull();
+    expect(phoneAlert(job({ status: 'running', block: null }), false)).toBeNull();
   });
 
   it('sends nothing while off, and once per moment when the window is not in front', async () => {
     const send = vi.fn<PhoneSender>(async () => undefined);
     const settings = openPhoneSettings(tempDir(), topics);
-    const phone = createPhone({ settings, send, locale: () => 'en' });
+    const phone = createPhone({ settings, send });
     let focused = false;
     const alerter = createJobAlerter({
       notify: () => undefined,
       isFocused: () => focused,
       focus: () => undefined,
-      locale: () => 'en',
       toPhone: (j) => phone.alert(j),
     });
     alerter(job());
@@ -106,7 +105,7 @@ describe('phone pushes (P11-B2)', () => {
 
   it('pushes a follow-up only while on, with its title hidden unless shown (P12-G2)', () => {
     const send = vi.fn<PhoneSender>(async () => undefined);
-    const phone = createPhone({ settings: openPhoneSettings(tempDir(), topics), send, locale: () => 'en' });
+    const phone = createPhone({ settings: openPhoneSettings(tempDir(), topics), send });
     const alert = { title: 'Renew the parking permit', body: 'Still waiting on you since yesterday.' };
     phone.notice(alert);
     expect(send).not.toHaveBeenCalled();
@@ -125,12 +124,12 @@ describe('phone pushes (P11-B2)', () => {
     });
     const settings = openPhoneSettings(tempDir(), topics);
     settings.set({ enabled: true, server: 'https://ntfy.sh', showGoal: false });
-    const phone = createPhone({ settings, send, locale: () => 'ar', onFailure: (code) => failures.push(code) });
+    const phone = createPhone({ settings, send, onFailure: (code) => failures.push(code) });
     expect(() => phone.alert(job())).not.toThrow();
     await new Promise((r) => setTimeout(r, 0));
     expect(failures).toEqual(['PHONE_REFUSED']);
     await expect(phone.test()).rejects.toMatchObject({ code: 'PHONE_REFUSED' });
-    expect(send.mock.calls.at(-1)?.[1].title).toBe('مجرة');
+    expect(send.mock.calls.at(-1)?.[1].title).toBe('Majarra');
   });
 });
 
@@ -148,7 +147,7 @@ describe('answering a decision from the phone (P12-G3)', () => {
       last: null,
     }));
     const logs: unknown[] = [];
-    const phone = createPhone({ settings, send, locale: () => 'en', answers, poll, answerJob, log: (e) => logs.push(e) });
+    const phone = createPhone({ settings, send, answers, poll, answerJob, log: (e) => logs.push(e) });
     return { send, settings, answers, poll, phone, answerJob, logs };
   }
 

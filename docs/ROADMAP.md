@@ -1,5 +1,7 @@
 # ROADMAP.md — Majarra after v1 (research + design)
 
+2026-12-24: Majarra is English only and dark only (owner). Older Arabic, right-to-left and light-theme rules below are history.
+
 Owner: Architect. Status: proposed 2026-12-10, not started. v1 (PLAN.md §6, Phases 0–5) stays first:
 nothing here starts before Phase 1 exits, and nothing here changes a Phase 0–5 task.
 Tasks live in docs/TASKS.md under "Roadmap phases 6–10". Sources are listed under each section; facts we could
@@ -11,6 +13,13 @@ moves to Phase 3. R7 below maps every gap to a phase; R8 covers the open-source 
 
 **Update 2026-12-12:** R10 maps all 110 Grok Bot features the owner listed to Majarra and to Phase 12 in TASKS.md;
 "Point at it" (hotkey ask bar over any app) is the first Phase 12 slice. Approval rules do not change.
+
+**Update 2026-12-25:** teams of up to twelve roles take the place of pipelines and model teams (ADR 0005), and God mode
+survives a crash and works on a server (ADR 0006). Boards, sheets, web research, plan mode, pin, archive, delete, export
+and a question on the side are built too. What was tested and what was not is in TASKS.md under "Feature packages 1 to 6".
+An approved purchase in God mode pays the approved sum and no more, by the number of things, the words of the button and
+the total of the page. Steps that wait, and yeses that were not used yet, outlive a stop of the session.
+The states in the R10 table are still those of 2026-12-12, except row 68.
 
 Ground rules carried from PLAN.md: local-first, one owner per task, TDD, secrets only in main via `safeStorage`,
 never read vendor token files (AC5), ideas not copied code unless a licence clearly allows it, our own names and art.
@@ -606,7 +615,7 @@ yet; new = no row or code before this section. Counts: have 12, partly 35, plann
 | 65 | Group chats with several Bots | have | Rooms with up to 8 bots, lead, @mention autocomplete | – | – |
 | 66 | Bots assign ownership among themselves | partly | Room lead takes untagged messages | Bots assigning ownership among themselves | P12-H3 |
 | 67 | A generalist Bot forwards out-of-scope work to a specialist | planned | – | Generalist forwarding to a specialist bot | P11-B11, P12-H1 |
-| 68 | A pipeline: one Bot pulls numbers, one drafts, one reviews, then it reaches you | have | Pipelines of 2 to 5 bots from the palette; each step in its own chat; the last bot reviews and can send work back | Saved pipelines to run again | P12-H4 |
+| 68 | A pipeline: one Bot pulls numbers, one drafts, one reviews, then it reaches you | have | A team whose roles each name a bot, in the person's order; the reviewer can send work back; the answer comes in the chat it was asked in | – | P12-H4 |
 | 69 | You can see every step of a handoff | have | Helpers in rail and job view; logbook; run panel | – | – |
 | 70 | Admins can turn off Bot-to-Bot messaging | new | – | Admin switch for bot-to-bot messaging | P12-H5 |
 | 71 | Desktop app for macOS, Windows and Linux | partly | Windows desktop app, per-user installer | macOS and Linux builds (PLAN "v1.2", no row) | P12-P1, P12-P2 |

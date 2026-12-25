@@ -17,6 +17,44 @@ export interface GlobalShortcutLike {
 
 export type StopAll = () => Promise<{ stopped: number }>;
 
+/** What can work on its own in the app. Goals stop first, so none starts another turn once the runs are stopped. */
+export interface StopParts {
+  readonly jobs?: { cancelAll(): number } | undefined;
+  /** God mode, side questions, the ask bar, Slack, Telegram: each only has to let go. */
+  readonly ends?: readonly (() => void)[];
+  /** Every bot's control of the PC. */
+  readonly pc?: { stop(): void } | undefined;
+  /** Every terminal and what it started; answers within one second. */
+  readonly terminals?: { killAll(): Promise<unknown> } | undefined;
+  /** The bots' browser pages; the kill switch forgets them, so nothing goes back to them. */
+  readonly browsers?: (() => Promise<unknown>) | undefined;
+  readonly orchestrator?: { stopAll: StopAll } | undefined;
+}
+
+/** Stops every part, whatever becomes of the others, and counts the goals and replies that ended. */
+export function stopParts({ jobs, ends = [], pc, terminals, browsers, orchestrator }: StopParts): { stopAll: StopAll } {
+  return {
+    async stopAll() {
+      let stopped = 0;
+      const steps = [() => (stopped += jobs?.cancelAll() ?? 0), ...ends, () => pc?.stop()];
+      for (const step of steps) {
+        try {
+          step();
+        } catch {
+          // The others still stop.
+        }
+      }
+      const rest = [terminals?.killAll(), browsers?.()].map((ending) => ending?.catch(() => undefined));
+      try {
+        stopped += (await orchestrator?.stopAll())?.stopped ?? 0;
+      } finally {
+        await Promise.all(rest);
+      }
+      return { stopped };
+    },
+  };
+}
+
 /** Stop-all for the hotkey and IPC: logs the count only and never rejects. */
 export function createStopAll(orchestrator: { stopAll: StopAll }, log: Logger): StopAll {
   return async () => {

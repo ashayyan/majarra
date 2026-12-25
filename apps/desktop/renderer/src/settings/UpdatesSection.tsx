@@ -12,6 +12,7 @@ import {
   setUpdateCheck,
   type UpdatesResult,
 } from './updates';
+import { LoadError } from '../states/Blocks';
 
 /**
  * P5-B3: new versions. On by default for a release build. In auto mode (the Windows installer)
@@ -91,12 +92,7 @@ export function UpdatesSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone update-settings" aria-label={t('updatesTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('updatesLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void retry()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void retry()}>{t('updatesLoadFailed')}</LoadError>
       </section>
     );
   }
@@ -188,7 +184,7 @@ export function UpdatesSection({ bridge }: { bridge: MajarraBridge }) {
           </button>
         )}
         {update.state !== 'ready' && update.state !== 'downloading' && (
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void act(() => checkForUpdate(bridge))}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void act(() => checkForUpdate(bridge))}>
             {t('updatesCheckNow')}
           </button>
         )}

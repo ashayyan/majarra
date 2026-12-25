@@ -1,178 +1,577 @@
-/* God mode (2026-12-17): the full-screen warning, calm and serious, and the red bar while it is on.
-   Motion lives in motion.css (a calm rise in; the bar's dot pulses), resting under reduced motion. */
+/* God mode: the warning over the whole window, and the bars that show while something acts on the
+   PC. Red is only on the button that turns it on and on the bar that says it is on; the words
+   carry the rest. Motion is in motion.css. */
 
 .god-screen {
   position: fixed;
   inset: 0;
   z-index: 200;
   overflow: auto;
-  background: var(--night);
-  color: var(--canopus);
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--bg);
 }
 
+/* The choices and the decision on the start side, what they mean on the end side: both in one look. */
 .god-screen-body {
-  max-inline-size: 960px;
-  margin-inline: auto;
-  padding: var(--s-7) var(--s-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-5);
+  display: grid;
+  grid-template-columns: minmax(0, 520px) minmax(0, 400px);
+  grid-template-rows: auto auto 1fr;
+  gap: var(--s-5) clamp(var(--s-6), 6vw, 88px);
+  justify-content: center;
+  align-items: start;
+  padding-block: clamp(var(--s-6), 7vh, 64px) var(--s-7);
+  padding-inline: var(--s-6);
+}
+
+.god-head {
+  grid-column: 1 / -1;
+  max-inline-size: 640px;
+  margin-block-end: var(--s-3);
 }
 
 .god-title {
   margin: 0;
-  font-family: var(--f-display);
-  font-size: 1.75rem;
-  font-weight: 500;
-  color: var(--ember);
+  font: 620 var(--t-view)/38px var(--font);
+  font-stretch: var(--wide);
+  text-wrap: balance;
 }
 
-.god-title:focus {
+.god-title:focus,
+.god-report-title:focus,
+.god-back[tabindex='-1'] {
   outline: none;
 }
 
 .god-lead {
-  margin: 0;
-  max-inline-size: 60ch;
-  color: var(--sand);
-  line-height: 1.6;
+  margin: var(--s-3) 0 0;
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 27px;
+  text-wrap: pretty;
 }
 
-.god-columns {
+/* What it covers, and what does not apply to this chat. */
+.god-aside {
+  margin: var(--s-1) 0 0;
+  color: var(--mute);
+}
+
+.god-choices,
+.god-confirm {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: var(--s-4);
+  grid-column: 1;
+  gap: var(--s-5);
+  min-inline-size: 0;
 }
 
-.god-section {
-  padding: var(--s-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+.god-read {
+  display: grid;
+  grid-row: 2 / 4;
+  grid-column: 2;
+  gap: var(--s-5);
 }
 
-.god-section h2 {
-  margin: 0 0 var(--s-2);
-  font-size: 1rem;
-  font-weight: 500;
+.god-facts h2 {
+  margin: 0 0 var(--s-1);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
 }
 
-.god-section ul {
+.god-facts ul {
   margin: 0;
-  padding-inline-start: var(--s-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  line-height: 1.5;
+  padding: 0;
+  list-style: none;
 }
 
-.god-risks {
-  border-color: var(--ember);
+.god-facts li {
+  padding-block: 7px;
+  color: var(--ink-2);
+  line-height: 20px;
+  text-wrap: pretty;
+  border-block-end: 1px solid var(--line);
 }
 
-.god-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
+.god-facts li:last-child {
+  border-block-end: 0;
+}
+
+/* The one sentence it all starts from. */
+.god-goal-label {
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+}
+
+.god-goal {
+  min-block-size: 92px;
+  resize: vertical;
+}
+
+.god-goal-open {
+  margin: 0;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .god-field {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-4);
+  display: grid;
+  gap: var(--s-1);
+  min-inline-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.god-field legend,
-.god-field > label > span {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--sand);
-}
-
 .god-field legend {
-  margin-block-end: var(--s-2);
+  margin-block-end: var(--s-1);
+  padding: 0;
+  font: 560 var(--t-ui)/20px var(--font);
 }
 
-.god-field label {
-  display: inline-flex;
-  align-items: center;
+.god-field > .check {
+  margin-block-start: var(--s-1);
+}
+
+.god-place-bot {
+  margin: 0;
+}
+
+.god-pick {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.god-pick:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.god-money {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px;
   gap: var(--s-2);
 }
 
-.god-money label,
-.god-phrase {
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.god-field input[type='number'],
-.god-field input[type='text'],
-.god-field select {
-  block-size: var(--control-h);
-  padding-inline: var(--s-2);
-  border: 1px solid var(--control);
-  border-radius: var(--radius-s);
-  background: var(--surface);
-  color: var(--canopus);
-}
-
-.god-phrase input {
-  inline-size: min(100%, 360px);
-}
-
-.god-check {
-  flex-basis: 100%;
-}
-
-.god-hint,
-.god-note {
-  flex-basis: 100%;
+/* Exactly what the choices above turn on. */
+.god-sum {
   margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.god-failed {
-  margin: 0;
-  color: var(--ember);
+  padding-block-start: var(--s-4);
+  color: var(--ink);
+  font-size: var(--t-read);
+  line-height: 24px;
+  text-wrap: pretty;
+  border-block-start: 1px solid var(--line);
 }
 
 .god-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-3);
+  justify-content: flex-end;
+  gap: var(--s-2);
 }
 
-/* The bar while God mode is on: across the top, ember, with the time left and Stop. */
-.god-bar {
-  position: fixed;
-  inset-block-start: 0;
-  inset-inline: 0;
-  z-index: 150;
+/* The words come between the choices and the decision, so they are read before it. */
+@media (max-width: 859.98px) {
+  .god-screen-body {
+    grid-template-columns: minmax(0, 560px);
+    grid-template-rows: none;
+    padding-block-start: var(--s-6);
+    padding-inline: 20px;
+  }
+
+  .god-head {
+    margin-block-end: 0;
+  }
+
+  .god-read {
+    grid-row: auto;
+    grid-column: 1;
+    padding-block-start: var(--s-5);
+    border-block-start: 1px solid var(--line);
+  }
+
+  .god-title {
+    font-size: var(--t-head);
+    line-height: 28px;
+  }
+
+  .god-lead {
+    font-size: var(--t-read);
+    line-height: 24px;
+  }
+}
+
+/* One line under the title bar each (StatusStrip): what acts on the PC, and its stop at the end. */
+.god-bar,
+.pc-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: var(--s-3);
-  padding: var(--s-2) var(--s-4);
-  background: color-mix(in srgb, var(--ember) 22%, var(--night));
-  border-block-end: 2px solid var(--ember);
-  color: var(--canopus);
+  gap: var(--s-1) var(--s-3);
+  min-block-size: 42px;
+  padding-block: 5px;
+  padding-inline: 18px 10px;
+  color: var(--ink);
+  background: var(--raise);
 }
 
-.god-bar-dot {
+.god-bar {
+  background: color-mix(in oklab, var(--bad) 18%, var(--bg));
+}
+
+:is(.god-bar-actions, .pc-bar > .btn) {
+  margin-inline-start: auto;
+}
+
+.god-bar-actions {
+  display: flex;
+  gap: var(--s-2);
+}
+
+/* It waits for the person and does nothing, so it has lost its red. */
+.god-bar[data-status='paused'] {
+  background: var(--raise);
+}
+
+/* The dot is part of the words, so it never stands on a line of its own. */
+.god-bar-state {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-inline-size: 0;
+}
+
+.god-bar-state::before {
+  flex: none;
   inline-size: 0.6rem;
   block-size: 0.6rem;
+  content: '';
   border-radius: 50%;
-  background: var(--ember);
+  background: var(--bad);
 }
 
+.god-bar[data-status='paused'] .god-bar-state::before {
+  background: var(--control);
+}
+
+.god-bar-place,
 .god-bar-time,
 .god-bar-spent {
-  font-variant-numeric: tabular-nums;
-  color: var(--sand);
+  color: var(--ink-2);
 }
+
+.god-bar-place {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.god-bar-waits[data-needs-you] {
+  color: var(--sun);
+}
+
+.god-bar-failed {
+  margin: 0;
+  padding: var(--s-1) 18px;
+  color: var(--bad);
+  background: var(--raise);
+}
+
+/* ---------- The report: what it did, live and afterwards ---------- */
+
+.god-report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-inline-size: 0;
+  max-inline-size: 45rem;
+  container-type: inline-size;
+}
+
+.god-report-title {
+  margin: 0;
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+}
+
+.god-report-state {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.god-report-stop {
+  margin-block-start: var(--s-3);
+}
+
+/* The answer in one look. */
+.god-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+}
+
+.god-figures div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.god-figures dt {
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.god-figures dd {
+  margin: 0;
+  font: 620 var(--t-head)/28px var(--font);
+}
+
+.god-figures [data-needs-you] dd {
+  color: var(--sun);
+}
+
+@container (max-width: 420px) {
+  .god-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.god-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.god-part h4 {
+  margin: 0;
+  font: 560 var(--t-ui)/20px var(--font);
+}
+
+.god-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--line);
+}
+
+/* What was done, when, and under it why or its proof. */
+.god-lines > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--s-3);
+  padding-block: 7px;
+  overflow-wrap: anywhere;
+  border-block-end: 1px solid var(--line);
+}
+
+.god-line-text {
+  line-height: 20px;
+}
+
+.god-line-time,
+.god-line-why {
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 20px;
+}
+
+.god-line-why {
+  grid-column: 1 / -1;
+}
+
+.god-more {
+  align-self: flex-start;
+  margin-inline-start: -11px;
+}
+
+.god-back {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--s-2);
+  justify-items: start;
+  margin-block-start: 6px;
+}
+
+.god-back p {
+  margin: 0;
+}
+
+.god-paths {
+  margin: 0;
+  padding-inline-start: 1.2em;
+  color: var(--ink-2);
+  font: 400 var(--t-small)/20px var(--mono);
+}
+
+/* One step the person settles in place. Its yellow is the goal's own question (jobs.css). */
+.god-parked-text {
+  min-block-size: 60px;
+  resize: vertical;
+}
+
+.god-secret {
+  display: grid;
+  gap: var(--s-3);
+  justify-items: start;
+}
+
+.god-secret .field-group {
+  inline-size: 100%;
+}
+
+/* It waits for the paste. */
+.god-secret-paste[aria-pressed='true'] {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---------- Words held back for a key ---------- */
+
+.held-key {
+  margin: 0;
+}
+
+/* On the composer, which is as light as the note. */
+.chat-composer .held-key {
+  background: var(--hover);
+}
+
+.chat-composer .held-key-move .btn {
+  background: var(--press);
+}
+
+.held-key-mark {
+  margin-block-start: 1px;
+  color: var(--ink-2);
+}
+
+.held-key-body {
+  display: grid;
+  flex: 1;
+  gap: var(--s-2);
+  justify-items: start;
+  min-inline-size: 0;
+}
+
+.held-key-title {
+  margin: 0;
+  font-weight: 560;
+}
+
+.held-key-send {
+  margin-inline-start: -11px;
+}
+
+.held-key-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2);
+  inline-size: 100%;
+}
+
+.held-key-move .field-group {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+.held-key-move .field-error {
+  flex: 1 1 100%;
+}
+
+/* ---------- In Settings: past sessions, and Undo under the Never rules ---------- */
+
+.god-past-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--line);
+}
+
+.god-past-list > li + li {
+  border-block-start: 1px solid var(--line);
+}
+
+.god-past-list .row-text > * {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.god-past-chevron {
+  color: var(--control);
+}
+
+[aria-expanded='true'] > .god-past-chevron {
+  transform: rotate(90deg);
+}
+
+.god-past-report {
+  padding-block: var(--s-3) var(--s-5);
+  padding-inline: var(--s-2);
+}
+
+.god-undo:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  color: var(--ink-2);
+}
+
+/* ---------- Kept with this screen ---------- */
+
+/* P11-B10: the PC apps a bot may use, in its editor. */
+.pc-app-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pc-app {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-block-size: 40px;
+}
+
+.pc-app + .pc-app {
+  border-block-start: 1px solid var(--line);
+}
+
+.pc-app-name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font: 400 var(--t-small)/18px var(--mono);
+}
+
+.pc-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.pc-add-row {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+
+/* Also the files a bot keeps, in the same editor. */
+.pc-none {
+  margin: 0;
+}
+
+.pc-bar-dot {
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  border-radius: var(--r-row);
+  background: var(--bad);
+}
+

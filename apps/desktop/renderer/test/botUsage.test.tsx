@@ -2,25 +2,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
 import { readUsageBot, readUsageWeek, type UsageWeekView } from '../src/usage/api';
 import { BotUsage } from '../src/usage/BotUsage';
 import { botShares, weekChange } from '../src/usage/format';
 import { sampleUsage } from '../src/usage/sampleUsage';
+import en from '../src/i18n/en.json';
 
-// P12-O4: spend per bot and the weekly meter, from usage.bots and usage.week.
+// P12-O4: tokens per bot and this week beside the last, from usage.bots and usage.week.
 const NOW = new Date(2026, 11, 11, 18, 30);
 const IDS = SAMPLE_THREADS.map((t) => t.id);
 const BOT_IDS = SAMPLE_BOTS.map((b) => b.id);
 
-function renderPanel(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderPanel(bridge: MajarraBridge) {
   return render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <BotUsage bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -46,19 +44,18 @@ describe('per-bot usage readers', () => {
     expect(weekChange(1.02, 1)).toEqual({ kind: 'same' });
     expect(weekChange(1.5, 1)).toEqual({ kind: 'up', percent: 50 });
     expect(weekChange(0.25, 1)).toEqual({ kind: 'down', percent: 75 });
-    expect(botShares([{ costUsd: 3, tokens: 1 }, { costUsd: 1, tokens: 99 }])).toEqual([75, 25]);
-    expect(botShares([{ costUsd: 0, tokens: 30 }, { costUsd: 0, tokens: 10 }])).toEqual([75, 25]);
-    expect(botShares([{ costUsd: 0, tokens: 0 }])).toEqual([0]);
+    expect(botShares([{ tokens: 30 }, { tokens: 10 }])).toEqual([75, 25]);
+    expect(botShares([{ tokens: 0 }])).toEqual([0]);
   });
 });
 
 describe('BotUsage', () => {
-  it('lists each bot by name with the numbers the ledger sent, most spent first', async () => {
+  it('lists each bot by name with the numbers the ledger sent, most tokens first', async () => {
     const sample = sampleUsage(IDS, NOW, BOT_IDS);
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, usage: sample });
     renderPanel(bridge);
     await waitFor(() => expect(screen.getByRole('table')).toBeTruthy());
-    const expected = sample.bots?.(14) ?? [];
+    const expected = [...(sample.bots?.(14) ?? [])].sort((a, b) => b.tokens - a.tokens);
     expect(rows()).toHaveLength(expected.length);
     const names = new Map(SAMPLE_BOTS.map((b) => [b.id, b.name]));
     rows().forEach((row, i) => {
@@ -86,7 +83,7 @@ describe('BotUsage', () => {
     await waitFor(() => expect(screen.getByText('A deleted bot')).toBeTruthy());
   });
 
-  it('shows the week against the week before, and against seven days of the cap when one is set', async () => {
+  it('says how much ran this week, beside the week before', async () => {
     const week: UsageWeekView = {
       from: '2026-12-05',
       to: '2026-12-11',
@@ -101,20 +98,22 @@ describe('BotUsage', () => {
     };
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, usage: { ...sampleUsage(IDS, NOW), week: () => week } });
     renderPanel(bridge);
-    const meter = await screen.findByRole('meter');
-    expect(meter.getAttribute('aria-valuenow')).toBe('21');
-    expect(meter.getAttribute('aria-valuetext')).toContain('seven days');
-    expect(screen.getByText(/50% more than the week before/)).toBeTruthy();
-    expect(screen.getByText(/no cost reported: 2/)).toBeTruthy();
+    expect(await screen.findByText(/^This week, Sat 5 Dec to Fri 11 Dec: 120K tokens in 9 runs\./)).toHaveTextContent(
+      'That is 50% more than the week before (80K).',
+    );
   });
 
-  it('says how to see the week against a cap when none is set, and when nothing ran', async () => {
-    const bridge = createMockBridge({ threads: SAMPLE_THREADS });
-    renderPanel(bridge);
-    await waitFor(() => expect(screen.getByText('Set a daily cap to see this week against it.')).toBeTruthy());
-    expect(screen.getByText('Nothing was spent the week before.')).toBeTruthy();
-    expect(screen.getByText('No bot ran in the last 14 days.')).toBeTruthy();
-    expect(screen.queryByRole('meter')).toBeNull();
+  it('never puts a price on a bot: these sums mix plans and API keys', async () => {
+    renderPanel(createMockBridge({ threads: SAMPLE_THREADS, usage: sampleUsage(IDS, NOW, BOT_IDS) }));
+    const table = await screen.findByRole('table');
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Bot', 'Share', 'Tokens', 'Runs', 'From cache']);
+    expect(document.body.textContent).not.toContain('$');
+  });
+
+  it('says so when nothing ran', async () => {
+    renderPanel(createMockBridge({ threads: SAMPLE_THREADS }));
+    expect(await screen.findByText('No bot ran in the last 14 days.')).toBeInTheDocument();
+    expect(screen.getByText(/Nothing ran the week before\.$/)).toBeInTheDocument();
   });
 
   it('reads again after a usage update, and offers a retry when the ledger fails', async () => {
@@ -140,10 +139,9 @@ describe('BotUsage', () => {
     await waitFor(() => expect(screen.getByRole('table')).toBeTruthy());
   });
 
-  it('reads in Arabic', async () => {
+  it('names the table by its period', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, usage: sampleUsage(IDS, NOW, BOT_IDS) });
-    renderPanel(bridge, 'ar');
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'الصرف حسب البوت، آخر 14 يومًا' })).toBeTruthy());
-    expect(screen.getByText('هذا الأسبوع')).toBeTruthy();
+    renderPanel(bridge);
+    await waitFor(() => expect(screen.getByRole('heading', { name: en.usageBotsTitle.replace('{period}', '14 days') })).toBeTruthy());
   });
 });

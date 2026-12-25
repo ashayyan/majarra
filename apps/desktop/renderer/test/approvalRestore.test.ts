@@ -16,9 +16,9 @@ const PENDING: PendingApproval = {
   risk: 'high',
 };
 const STORED = [
-  { id: 'm1', role: 'user' as const, text: 'وش الخطة؟' },
-  { id: 'm2', role: 'assistant' as const, text: 'نبدأ.' },
-  { id: 'm3', role: 'user' as const, text: 'شغّل dir' },
+  { id: 'm1', role: 'user' as const, text: 'What is the plan?' },
+  { id: 'm2', role: 'assistant' as const, text: 'We start.' },
+  { id: 'm3', role: 'user' as const, text: 'run dir' },
 ];
 
 const feed = (s: ChatState, ...events: RunEvent[]) =>
@@ -58,12 +58,12 @@ describe('restoring pending approvals', () => {
     s = chatReducer(s, { type: 'decided', approvalId: 'ap-shell', outcome: 'denied' });
     s = feed(
       s,
-      { type: 'text_delta', runId: RUN, seq: 3, text: 'لم يُنفَّذ الأمر.' },
+      { type: 'text_delta', runId: RUN, seq: 3, text: 'The command did not run.' },
       { type: 'result', runId: RUN, seq: 4, status: 'completed' },
     );
     expect(s.run).toBeNull();
     expect(s.notice).toBe('done');
-    expect(s.messages.at(-1)).toMatchObject({ id: RUN, role: 'assistant', text: 'لم يُنفَّذ الأمر.' });
+    expect(s.messages.at(-1)).toMatchObject({ id: RUN, role: 'assistant', text: 'The command did not run.' });
     expect(s.approvals[0]?.status).toBe('denied');
   });
 
@@ -76,7 +76,7 @@ describe('restoring pending approvals', () => {
 describe('approval anchor (#35 MINOR)', () => {
   it('ties a live card to the prompt that started its run', () => {
     let s = chatReducer(initialChat(null), { type: 'loaded', messages: [] });
-    s = chatReducer(s, { type: 'submit', localId: 'local-1', text: 'شغّل dir' });
+    s = chatReducer(s, { type: 'submit', localId: 'local-1', text: 'run dir' });
     s = feed(s, {
       type: 'approval_request',
       runId: RUN,

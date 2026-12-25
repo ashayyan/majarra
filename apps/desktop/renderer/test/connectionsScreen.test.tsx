@@ -1,16 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { App } from '../src/App';
 import { GOOGLE_MCP_URLS, type BridgeChannel, type ConnectionView, type MajarraBridge } from '../src/bridge';
 import { connect, isConnectionUrl, listConnections, readConnection, revokeAllConnections, revokeConnection } from '../src/connections/api';
 import { ConnectionsScreen, defaultName } from '../src/connections/ConnectionsScreen';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 // P6-F1: the connected apps screen, its reader and its styles.
@@ -56,53 +53,54 @@ function fakeBridge(answers: Partial<Record<BridgeChannel, (payload: unknown) =>
 const ok = (data: unknown) => ({ ok: true, data });
 const fail = (code: string) => ({ ok: false, error: { code, message: 'x' } });
 
-function renderScreen(bridge: MajarraBridge, locale: Locale = 'en', onClose = vi.fn()) {
+function renderScreen(bridge: MajarraBridge, onClose = vi.fn()) {
   const utils = render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <ConnectionsScreen bridge={bridge} onClose={onClose} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
   return { ...utils, onClose };
 }
 
+/** Opens a row's menu and presses one of its items. */
+const fromMenu = async (row: HTMLElement, name: string, item: string) => {
+  await userEvent.click(within(row).getByRole('button', { name: en.moreFor.replace('{name}', name) }));
+  await userEvent.click(within(row).getByRole('menuitem', { name: item }));
+};
+
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-connection]')];
 
 describe('connected apps in four groups', () => {
-  for (const locale of ['ar', 'en'] as const) {
-    const words = { ar, en }[locale];
-    it(`${locale}: opens on Your apps and shows each group under its own tab`, async () => {
-      renderScreen(createMockBridge(), locale);
-      const list = screen.getByRole('tablist', { name: words.connGroups });
-      const tabs = within(list).getAllByRole('tab');
-      expect(tabs.map((tab) => tab.textContent)).toEqual([words.connGroupApps, words.connGroupOwn, words.connGroupLocal, words.connGroupCatalogue]);
-      expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([tabs[0]]);
-      // UX-12 (DESIGN F9): apps first; adding by server address is the last row, folded.
-      const fold = screen.getByText(words.connAddByAddress);
-      expect(screen.getByLabelText(words.connUrlLabel)).not.toBeVisible();
-      const panel = fold.closest('[role="tabpanel"]');
-      if (!panel) throw new Error('no tab panel');
-      const blocks = [...panel.querySelectorAll(':scope > *')];
-      expect(blocks.at(-1)).toBe(fold.closest('details'));
-      fireEvent.click(fold);
-      expect(screen.getByLabelText(words.connUrlLabel)).toBeVisible();
-      expect(screen.queryByRole('heading', { name: words.catTitle })).toBeNull();
+  it('opens on Your apps and shows each group under its own tab', async () => {
+    renderScreen(createMockBridge());
+    const list = screen.getByRole('tablist', { name: en.connGroups });
+    const tabs = within(list).getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual([en.connGroupApps, en.connGroupOwn, en.connGroupLocal, en.connGroupCatalogue]);
+    expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([tabs[0]]);
+    // UX-12 (DESIGN F9): apps first; adding by server address is the last row, folded.
+    const fold = screen.getByText(en.connAddByAddress);
+    expect(screen.getByLabelText(en.connUrlLabel)).not.toBeVisible();
+    const panel = fold.closest('[role="tabpanel"]');
+    if (!panel) throw new Error('no tab panel');
+    const blocks = [...panel.querySelectorAll(':scope > *')];
+    expect(blocks.at(-1)).toBe(fold.closest('details'));
+    fireEvent.click(fold);
+    expect(screen.getByLabelText(en.connUrlLabel)).toBeVisible();
+    expect(screen.queryByRole('heading', { name: en.catTitle })).toBeNull();
 
-      const show = (name: string) => {
-        fireEvent.click(within(list).getByRole('tab', { name }));
-        const panel = screen.getByRole('tabpanel');
-        expect(panel).toHaveAccessibleName(name);
-        return panel;
-      };
-      const own = show(words.connGroupOwn);
-      expect(await within(own).findByRole('heading', { name: words.gmailTitle })).toBeVisible();
-      expect(await within(own).findByRole('heading', { name: words.githubTitle })).toBeVisible();
-      expect(await within(show(words.connGroupLocal)).findByRole('heading', { name: words.localTitle })).toBeVisible();
-      expect(await within(show(words.connGroupCatalogue)).findByRole('heading', { name: words.catTitle })).toBeVisible();
-      expect(screen.getByLabelText(words.connUrlLabel)).not.toBeVisible();
-    });
-  }
+    const show = (name: string) => {
+      fireEvent.click(within(list).getByRole('tab', { name }));
+      const panel = screen.getByRole('tabpanel');
+      expect(panel).toHaveAccessibleName(name);
+      return panel;
+    };
+    const own = show(en.connGroupOwn);
+    expect(await within(own).findByRole('heading', { name: en.gmailTitle })).toBeVisible();
+    expect(await within(own).findByRole('heading', { name: en.githubTitle })).toBeVisible();
+    expect(await within(show(en.connGroupLocal)).findByRole('heading', { name: en.localTitle })).toBeVisible();
+    expect(await within(show(en.connGroupCatalogue)).findByRole('heading', { name: en.catTitle })).toBeVisible();
+    expect(screen.getByLabelText(en.connUrlLabel)).not.toBeVisible();
+  });
 
   it('keeps an address being typed when the person looks at another group and comes back', async () => {
     const user = userEvent.setup();
@@ -170,23 +168,38 @@ describe('P6-F1 connections reader', () => {
 });
 
 describe('P6-F1 connections screen', () => {
-  for (const locale of ['en', 'ar'] as const) {
-    it(`${locale}: lists each app with its name, address and state, and says when there are none`, async () => {
-      const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [NOTION, LINEAR] }) });
-      renderScreen(bridge, locale);
-      await waitFor(() => expect(rows()).toHaveLength(2));
-      const [first, second] = rows();
-      expect(first?.querySelector('bdi')).toHaveTextContent('Notion');
-      expect(first?.querySelector('.connection-url')).toHaveAttribute('dir', 'ltr');
-      expect(first?.querySelector('.connection-tag')).toHaveTextContent(locale === 'en' ? 'Connected' : 'متصل');
-      expect(second?.dataset.status).toBe('needs_sign_in');
-      expect(second?.querySelector('.connection-tag')).toHaveTextContent(locale === 'en' ? 'Needs sign-in' : 'يحتاج تسجيل دخول');
-      // Only an ended sign-in offers to sign in again.
-      const again = locale === 'en' ? 'Sign in again' : 'سجّل الدخول مجددًا';
-      expect(within(first as HTMLElement).queryByRole('button', { name: again })).toBeNull();
-      expect(within(second as HTMLElement).getByRole('button', { name: again })).toBeInTheDocument();
-    });
-  }
+  it('says what an app is for in its row, and keeps its address in its menu; one of your own shows the address', async () => {
+    const notion = { ...NOTION, serverUrl: 'https://mcp.notion.com/mcp' };
+    const own = { ...NOTION, id: '00000000-0000-4000-8000-0000000000aa', name: 'Our wiki', serverUrl: 'https://wiki.example.com/mcp' };
+    const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [notion, own] }) });
+    renderScreen(bridge);
+    const user = userEvent.setup();
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    const [first, second] = rows() as HTMLElement[];
+    if (!first || !second) throw new Error('no rows');
+    expect(first).toHaveTextContent(en.galAppNotion);
+    expect(first).not.toHaveTextContent(notion.serverUrl);
+    await user.click(within(first).getByRole('button', { name: /^More/ }));
+    await user.click(within(first).getByRole('menuitem', { name: en.connShowAddress }));
+    expect(first.querySelector('.connection-url')).toHaveTextContent(notion.serverUrl);
+    expect(second.querySelector('.connection-url')).toHaveTextContent(own.serverUrl);
+  });
+
+  it('lists each app with its name, address and state, and says when there are none', async () => {
+    const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [NOTION, LINEAR] }) });
+    renderScreen(bridge);
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    const [first, second] = rows();
+    expect(first?.querySelector('bdi')).toHaveTextContent('Notion');
+    expect(first?.querySelector('.connection-url')).toHaveTextContent(NOTION.serverUrl);
+    expect(first?.querySelector('.connection-tag')).toHaveTextContent('Connected');
+    expect(second?.dataset.status).toBe('needs_sign_in');
+    expect(second?.querySelector('.connection-tag')).toHaveTextContent('Needs sign-in');
+    // Only an ended sign-in offers to sign in again.
+    const again = `${en.connReconnect}, Linear`;
+    expect(within(first as HTMLElement).queryByRole('button', { name: again })).toBeNull();
+    expect(within(second as HTMLElement).getByRole('button', { name: again })).toBeInTheDocument();
+  });
 
   it('shows the empty state, and a retry when the list fails', async () => {
     const empty = fakeBridge({ 'connection.list': () => ok({ connections: [] }) });
@@ -260,20 +273,26 @@ describe('P6-F1 connections screen', () => {
     });
     renderScreen(bridge);
     await waitFor(() => expect(rows()).toHaveLength(1));
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in again, Linear' }));
     expect(calls.at(-1)).toEqual(['connection.connect', { serverUrl: LINEAR.serverUrl, name: 'Linear' }]);
     await waitFor(() => expect(rows()[0]?.dataset.status).toBe('connected'));
   });
 
-  it('leaves Google and GitHub out of the list: their own sections sign them in and out, and the list says where they are', async () => {
+  it('lists Google and GitHub too, but their own sections sign them in and out: the row only leads there', async () => {
     const GITHUB: ConnectionView = { ...LINEAR, id: 'c-9', name: 'GitHub', serverUrl: 'https://api.githubcopilot.com/mcp/' };
     const DRIVE: ConnectionView = { ...NOTION, id: 'c-8', name: 'Google Drive', serverUrl: GOOGLE_MCP_URLS.drive };
     const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [GITHUB, DRIVE, LINEAR] }) });
     renderScreen(bridge);
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(rows()[0]).toHaveAttribute('data-connection', LINEAR.id);
-    expect(screen.getByText(en.connOwnElsewhere)).toBeVisible();
     expect(screen.queryByText(en.connEmpty)).toBeNull();
+    const github = document.querySelector<HTMLElement>('[data-own-connection="github"]') as HTMLElement;
+    expect(within(github).getByText(en.connNeedsSignIn)).toBeVisible();
+    // No second way to end the sign-in: only the way to its section.
+    expect(within(github).getAllByRole('button')).toHaveLength(1);
+    await userEvent.click(within(github).getByRole('button', { name: 'Manage GitHub' }));
+    expect(screen.getByRole('tab', { name: en.connGroupOwn })).toHaveAttribute('aria-selected', 'true');
+    expect(document.querySelector('[data-github-status]')).toContainElement(document.activeElement as HTMLElement);
   });
 
   it('a Google app signed in by its address shows as connected under the Google and GitHub tab, where it can be revoked', async () => {
@@ -291,7 +310,7 @@ describe('P6-F1 connections screen', () => {
     await screen.findByText(en.googleDriveStatusNone);
     await userEvent.type(screen.getByLabelText("App's server address"), GOOGLE_MCP_URLS.drive);
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(await screen.findByText(en.connOwnElsewhere)).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Manage mcp.google.com'.replace('mcp.google.com', new URL(GOOGLE_MCP_URLS.drive).host) })).toBeVisible();
     await userEvent.click(screen.getByRole('tab', { name: en.connGroupOwn }));
     expect(await screen.findByText(en.googleDriveStatusConnected)).toBeVisible();
     expect(screen.getByRole('button', { name: en.googleRevokeDrive })).toBeVisible();
@@ -318,12 +337,14 @@ describe('P6-F1 connections screen', () => {
     await waitFor(() => expect(rows()).toHaveLength(3));
 
     const alpha = rows()[0] as HTMLElement;
-    await userEvent.click(within(alpha).getByRole('button', { name: 'Remove' }));
+    await fromMenu(alpha, 'Alpha', en.connRemove);
+    expect(within(alpha).getByRole('button', { name: 'Remove Alpha' })).toHaveFocus();
     // Esc takes back the first press, and does not close the screen.
     await userEvent.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
     expect(within(alpha).queryByRole('button', { name: 'Remove Alpha' })).toBeNull();
-    await userEvent.click(within(alpha).getByRole('button', { name: 'Remove' }));
+    expect(within(alpha).getByRole('button', { name: 'More for Alpha' })).toHaveFocus();
+    await fromMenu(alpha, 'Alpha', en.connRemove);
     await userEvent.click(within(alpha).getByRole('button', { name: 'Remove Alpha' }));
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(screen.getByRole('status')).toHaveTextContent('Removed the sign-in for Alpha.');
@@ -350,31 +371,17 @@ describe('P6-F1 connections screen', () => {
 });
 
 describe('P6-F1 connected apps in the shell', () => {
-  function Shell({ start, bridge }: { start: Locale; bridge: MockBridge }) {
-    const [locale, setLocale] = useState<Locale>(start);
-    return (
-      <I18nProvider locale={locale} onLocaleChange={setLocale}>
-        <App bridge={bridge} />
-      </I18nProvider>
-    );
-  }
-
-  for (const [locale, query] of [
-    ['en', 'connectors'],
-    ['en', 'mcp'],
-    ['ar', 'التطبيقات المتصلة'],
-    ['ar', 'connected apps'],
-  ] as const) {
-    it(`${locale}: the palette finds connected apps by "${query}" and opens them; Esc goes back to the chat`, async () => {
+  for (const query of ['connectors', 'mcp', 'connected apps']) {
+    it(`the palette finds connected apps by "${query}" and opens them; Esc goes back to the chat`, async () => {
       const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
       const user = userEvent.setup();
-      render(<Shell start={locale} bridge={bridge} />);
-      await within(screen.getByRole('navigation')).findByRole('button', { name: /^General/ });
+      render(<App bridge={bridge} />);
+      await within(screen.getByRole('navigation')).findByRole('button', { name: /^General, .*: edit$/ });
       fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
       await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), query);
-      expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent(locale === 'en' ? 'Open connected apps' : 'افتح التطبيقات المتصلة');
+      expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent('Open connected apps');
       await user.keyboard('{Enter}');
-      const title = await screen.findByRole('heading', { level: 2, name: locale === 'en' ? 'Connected apps' : 'التطبيقات المتصلة' });
+      const title = await screen.findByRole('heading', { level: 2, name: 'Connected apps' });
       await waitFor(() => expect(title).toHaveFocus());
       expect(document.querySelector('.shell')).toHaveAttribute('data-view', 'connections');
       fireEvent.keyDown(title, { key: 'Escape' });
@@ -383,7 +390,7 @@ describe('P6-F1 connected apps in the shell', () => {
   }
 });
 
-describe('P6-F1 connections styles (BRAND.md §3-§8)', () => {
+describe('P6-F1 connections styles', () => {
   const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
   const css = read('src/styles/connections.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -399,8 +406,10 @@ describe('P6-F1 connections styles (BRAND.md §3-§8)', () => {
     expect(css).not.toMatch(/\b(rgb|hsl)a?\(/);
   });
 
-  it('does not move, and shows focus in gold', () => {
+  it('does not move, and shows the focus on what it folds away', () => {
     expect(css).not.toMatch(/animation:|transition:/);
-    expect(css).toMatch(/\.connections-input:focus-visible\s*\{\s*outline:\s*var\(--focus-width\) solid var\(--gold\)/);
+    // Every fold of a set-up is the shared one, whose summary shows the ring.
+    expect(read('src/connections/ConnectionsScreen.tsx')).toContain('className="setup-fold connections-add-fold"');
+    expect(read('src/styles/ui.css')).toMatch(/\.setup-fold > summary:focus-visible\s*\{\s*outline:\s*var\(--focus-width\) solid var\(--ink\)/);
   });
 });

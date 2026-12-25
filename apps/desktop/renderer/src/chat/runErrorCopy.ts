@@ -11,5 +11,7 @@ export const RUN_ERROR_COPY: Record<EngineErrorCode, MessageKey> = {
   NETWORK: 'runErrNetwork',
   ENGINE_CRASHED: 'runErrCrashed',
   INVALID_OUTPUT: 'runErrInvalidOutput',
+  TEAM_LIMIT: 'runErrTeamLimit',
+  TEAM_REFUSED: 'runErrTeamRefused',
   UNKNOWN: 'runErrUnknown',
 };

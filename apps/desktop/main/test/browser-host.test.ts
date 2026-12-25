@@ -442,3 +442,22 @@ describe('BotBrowser over a bot browser', () => {
     expect(h.browser()).toBeInstanceOf(BotBrowser);
   });
 });
+
+describe('a page that waits for the person', () => {
+  it('opens in their hands, in a tab of its own when the bot has a page open', async () => {
+    const { all, views } = browsers();
+    await expect(all.openForPerson(A, 'https://bank.example/login')).resolves.toBe(true);
+    expect(views).toHaveLength(1);
+    expect(all.state(A)).toMatchObject({ open: true, control: 'person', url: 'https://bank.example/login' });
+    all.handBack(A);
+    await expect(all.openForPerson(A, 'https://shop.example/')).resolves.toBe(true);
+    expect(all.state(A).tabs.map((t) => t.url)).toEqual(['https://bank.example/login', 'https://shop.example/']);
+    expect(all.state(A).control).toBe('person');
+  });
+
+  it('is not opened when a bot may not open its address', async () => {
+    const { all, views } = browsers();
+    await expect(all.openForPerson(A, 'file:///etc/passwd')).resolves.toBe(false);
+    expect(views).toHaveLength(0);
+  });
+});

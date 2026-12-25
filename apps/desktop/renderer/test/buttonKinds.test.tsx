@@ -1,66 +1,54 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { FactItem } from '../src/memory/FactItem';
-import { LineIcon } from '../src/icons/LineIcon';
-import { SAMPLE_MEMORY } from '../src/mockBridge';
+import { createMockBridge, SAMPLE_MEMORY } from '../src/mockBridge';
+import { allSheets, rulesOf, sheet } from './styleSheet';
 
-// UX-11 (DESIGN.md F4, F14; STYLE.md §6): four button kinds, icon buttons, and list rows whose
-// actions show on hover or keyboard focus.
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
-const app = strip(read('src/styles/app.css'));
-const rule = (selector: string) => {
-  const at = app.indexOf(`${selector} {`);
-  return at < 0 ? '' : app.slice(at, app.indexOf('}', at));
-};
+// UX-11: the button kinds, icon buttons, and list rows whose actions show on hover or keyboard focus.
+const ui = sheet('ui.css');
+const rule = (selector: string) => rulesOf(ui, selector);
+const KINDS = ['.btn-primary', '.btn-quiet', '.btn-bad', '.btn-bad-fill', '.btn-small', '.btn-icon'];
 
 describe('UX-11 button kinds', () => {
-  it('defines every kind once, in app.css, with no hard shadow', () => {
-    for (const kind of ['.btn-primary', '.btn-ghost', '.btn-outline', '.btn-danger', '.btn-ember', '.btn-small', '.btn-icon']) {
+  it('defines every kind once, in ui.css, with no shadow and no border', () => {
+    expect(rule('.btn')).toMatch(/border:\s*0/);
+    for (const kind of KINDS) {
       expect(rule(kind), kind).not.toBe('');
-      expect(rule(kind), kind).not.toMatch(/box-shadow/);
+      expect(rule(kind), kind).not.toMatch(/box-shadow|border:/);
     }
-    const others = readdirSync('src/styles').filter((f) => f !== 'app.css' && f.endsWith('.css'));
-    for (const file of others) {
-      const css = strip(read(`src/styles/${file}`));
-      for (const kind of ['btn-primary', 'btn-ghost', 'btn-outline', 'btn-danger', 'btn-ember', 'btn-small', 'btn-icon']) {
-        expect(css, `${file} restyles .${kind} at top level`).not.toMatch(new RegExp(`(^|\\n)\\.${kind}\\s*[{,]`));
-      }
+    for (const [file, css] of allSheets()) {
+      if (file === 'styles/ui.css') continue;
+      for (const kind of KINDS) expect(rulesOf(css, kind), `${file} restyles ${kind}`).toBe('');
     }
   });
 
-  it('keeps secondaries borderless and only the outline kind bordered', () => {
-    expect(rule('.btn-ghost')).toMatch(/border:\s*0/);
-    expect(rule('.btn-danger')).toMatch(/border:\s*0/);
-    expect(rule('.btn-outline')).toMatch(/border:\s*var\(--border-card\) solid var\(--control\)/);
-    expect(rule('.btn-danger')).toMatch(/color:\s*var\(--ember\)/);
+  it('fills the one main action with the text colour, and writes the ones that destroy in red', () => {
+    expect(rule('.btn-primary')).toMatch(/color:\s*var\(--on-ink\);\s*background:\s*var\(--ink\)/);
+    expect(rule('.btn-quiet')).toMatch(/background:\s*transparent/);
+    expect(rule('.btn-bad')).toMatch(/color:\s*var\(--bad\)/);
+    expect(rule('.btn-bad-fill')).toMatch(/background:\s*var\(--bad\)/);
+  });
+
+  it('a pressed toggle looks different when it is on', () => {
+    expect(rule(".btn[aria-pressed='true']")).toMatch(/background:\s*var\(--press\);\s*box-shadow:\s*inset 0 0 0 1px var\(--control\)/);
+    expect(rule(".btn-icon[aria-pressed='true']")).toMatch(/background:\s*var\(--hover\)/);
   });
 
   it('makes icon buttons as square as a control', () => {
     expect(rule('.btn-icon')).toMatch(/inline-size:\s*var\(--control-h\)/);
   });
-
-  it('draws line icons in the text colour and hides them from screen readers', () => {
-    const { container } = render(<LineIcon name="pin" />);
-    const svg = container.querySelector('svg');
-    expect(svg).toHaveAttribute('aria-hidden', 'true');
-    expect(svg).toHaveAttribute('stroke', 'currentColor');
-    expect(svg).toHaveAttribute('stroke-width', '1.5');
-  });
 });
 
-describe('UX-11 list rows', () => {
+describe('UX-11 rows of a list', () => {
   it('hides row actions with opacity only, so Tab still reaches them', () => {
-    const hidden = rule('.row-actions [data-row-hover]');
+    const shell = sheet('shell.css');
+    const hidden = rulesOf(shell, '.side-acts');
     expect(hidden).toMatch(/opacity:\s*0/);
     expect(hidden).not.toMatch(/display:\s*none|visibility:\s*hidden/);
-    expect(app).toMatch(/\.list-row:focus-within \.row-actions \[data-row-hover\]/);
-    expect(app).toMatch(/\.list-row:hover \.row-actions \[data-row-hover\]/);
-    expect(app).toMatch(/@media \(hover: none\)\s*{\s*\.row-actions \[data-row-hover\]\s*{\s*opacity:\s*1/);
+    expect(rulesOf(shell, '.side-row:is(:hover, :focus-within) .side-acts')).toMatch(/opacity:\s*1/);
+    // Touch has no hover, so there they stay.
+    expect(shell).toMatch(/@media \(hover: none\)\s*{[^@]*\.side-acts\s*{[^}]*opacity:\s*1/);
   });
 
   const found = SAMPLE_MEMORY.find((f) => f.supersededBy === null);
@@ -69,9 +57,10 @@ describe('UX-11 list rows', () => {
 
   function renderFact(pinned: boolean, onPin = vi.fn(), onEdit = vi.fn()) {
     render(
-      <I18nProvider locale="en">
-        <ul>
+      <ul>
           <FactItem
+            bridge={createMockBridge()}
+            held={false}
             entry={{ fact: { ...fact, pinned }, earlier: [] }}
             mode="view"
             showEarlier={false}
@@ -84,35 +73,39 @@ describe('UX-11 list rows', () => {
             onForget={vi.fn()}
             onPin={onPin}
           />
-        </ul>
-      </I18nProvider>,
+        </ul>,
     );
     return { onPin, onEdit };
   }
 
-  it('a fact row has one text action (Edit) and Always read as a named pin icon (F14)', () => {
+  it('a fact row has one visible action (Edit) and a named menu with Always read and Forget (F14)', async () => {
+    const user = userEvent.setup();
     renderFact(false);
     const row = screen.getByRole('listitem');
     const buttons = within(row).getAllByRole('button');
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['', 'Edit']);
-    const pin = within(row).getByRole('button', { name: 'Always read' });
-    expect(pin).toHaveAttribute('title', 'Always read');
-    expect(pin).toHaveAttribute('aria-pressed', 'false');
-    expect(pin).toHaveAttribute('data-row-hover');
-    expect(pin.closest('.list-row')).not.toBeNull();
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Edit', '']);
+    const more = within(row).getByRole('button', { name: /^More for / });
+    expect(more).toHaveAttribute('aria-haspopup', 'menu');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(within(row).queryByText('Always read')).toBeNull();
+    await user.click(more);
+    expect(within(row).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Always read', 'Forget']);
   });
 
-  it('keyboard reaches the pin and presses it', async () => {
+  it('keyboard reaches Edit, then the menu, and presses Always read there', async () => {
     const user = userEvent.setup();
     const { onPin, onEdit } = renderFact(true);
-    await user.tab();
-    expect(screen.getByRole('button', { name: 'Always read' })).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Always read' })).toHaveAttribute('aria-pressed', 'true');
-    await user.keyboard('{Enter}');
-    expect(onPin).toHaveBeenCalledOnce();
+    // A pinned fact says so in words, not only in the menu.
+    expect(screen.getByText('Always read')).toBeInTheDocument();
     await user.tab();
     expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(onEdit).toHaveBeenCalledOnce();
+    await user.tab();
+    expect(screen.getByRole('button', { name: /^More for / })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('menuitem', { name: 'Stop always reading' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(onPin).toHaveBeenCalledOnce();
   });
 });

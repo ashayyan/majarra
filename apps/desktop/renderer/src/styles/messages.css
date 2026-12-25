@@ -1,5 +1,6 @@
-/* P1-F1a message components. Logical properties only; colours come from tokens.css,
-   so dark and light both work. Nothing here may scroll the page sideways at 360px. */
+/* P1-F1a message components. Logical properties only; colours come from tokens.css.
+   Nothing here may scroll the page sideways at 360px. */
+
 .msg {
   position: relative;
   display: flex;
@@ -7,18 +8,26 @@
   gap: var(--s-2);
   min-inline-size: 0;
   max-inline-size: 100%;
-  padding: var(--s-3);
-  padding-inline-end: var(--s-5);
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--canopus);
+  color: var(--ink);
   overflow-wrap: anywhere;
-  line-height: 1.7;
+  line-height: 25px;
+  font-size: var(--t-read);
 }
 
+/* The bot's words stand plain on the page, at a width that reads well. Tables, charts and code may use
+   the whole column. */
+.msg--assistant > :is(.msg-paragraph, .msg-heading, .msg-list, .msg-quote) {
+  max-inline-size: 68ch;
+}
+
+/* The person's words: a bubble in the colour of the bot they are said to. */
 .msg--user {
-  background: var(--raised);
-  align-self: flex-start;
+  align-self: flex-end;
+  max-inline-size: 78%;
+  padding: 10px 15px;
+  background: color-mix(in oklab, var(--hue) 20%, var(--raise));
+  border-radius: var(--r-composer);
+  border-end-end-radius: var(--r-small);
 }
 
 .msg-paragraph,
@@ -33,27 +42,39 @@
 }
 
 .msg-list {
-  padding-inline-start: var(--s-4);
+  padding-inline-start: 22px;
+}
+
+/* Someone else's words: set in, behind a fine line. */
+.msg-quote {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding-inline-start: 14px;
+  color: var(--ink-2);
+  border-inline-start: 1px solid var(--control);
 }
 
 .msg code {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 0.9em;
+  font-family: var(--mono);
+  font-size: var(--t-small);
 }
 
 .msg :not(pre) > code {
   padding-inline: var(--s-1);
-  background: var(--raised);
+  background: var(--hover);
 }
 
 .msg a {
-  color: var(--gold);
+  color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .msg a:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -62,45 +83,56 @@
   flex-direction: column;
   min-inline-size: 0;
   max-inline-size: 100%;
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.msg-code-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-1) 0 var(--s-3);
 }
 
 .msg-code-lang {
-  align-self: flex-end;
-  font-size: 12px;
-  color: var(--sand);
+  margin-inline-end: auto;
+  color: var(--mute);
+  font-size: var(--t-small);
 }
 
 .msg-code pre {
   margin: 0;
-  padding: var(--s-3);
+  padding: var(--s-1) var(--s-3) var(--s-3);
   overflow-x: auto;
   max-inline-size: 100%;
-  background: var(--night);
-  border: 1px solid var(--line);
   text-align: start;
   overflow-wrap: normal;
   white-space: pre;
+  line-height: 20px;
+  border-radius: var(--r-card);
 }
 
 .msg-code pre:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
-/* Out of flow, so showing or hiding it never moves a line. */
+/* After the last word, and out of flow: it has no insets, so it stands where the words end, and showing
+   or hiding it never moves a line. */
 .msg-caret {
   position: absolute;
-  inset-block-end: var(--s-3);
-  inset-inline-end: var(--s-2);
-  inline-size: 8px;
+  margin-block-start: 4px;
+  margin-inline-start: 3px;
+  inline-size: 7px;
   block-size: 16px;
-  background: var(--gold);
-  animation: msg-blink 1s steps(2, start) infinite;
+  background: var(--ink);
+  animation: msg-blink 1s var(--ease-in-out) infinite;
+  border-radius: 2px;
 }
 
 @keyframes msg-blink {
   to {
-    visibility: hidden;
+    opacity: 0.35;
   }
 }
 
@@ -113,4 +145,63 @@
   .msg-caret {
     animation: none;
   }
+}
+
+.msg-copied {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+/* ---------- Code in colour ---------- */
+.msg-code [data-code='comment'] {
+  color: var(--mute);
+}
+
+.msg-code [data-code='keyword'] {
+  color: var(--code-word);
+}
+
+.msg-code [data-code='string'] {
+  color: var(--code-text);
+}
+
+.msg-code [data-code='number'] {
+  color: var(--code-number);
+}
+
+.msg-code [data-code='name'] {
+  color: var(--code-name);
+}
+
+.msg-code [data-code='add'] {
+  color: var(--add);
+}
+
+.msg-code [data-code='remove'] {
+  color: var(--bad);
+}
+
+/* ---------- Formulas ---------- */
+.msg-math {
+  /* Numbered equations count from 1 in each formula. */
+  counter-reset: tmlEqnNo;
+}
+
+.msg-math[data-display] {
+  display: block;
+  padding-block: var(--s-1);
+  overflow: auto hidden;
+}
+
+.msg-math[hidden] {
+  display: none;
+}
+
+.msg-formula {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.msg-formula > code {
+  white-space: pre-wrap;
 }

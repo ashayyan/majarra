@@ -2,7 +2,7 @@
  * P12-O1: Word, PowerPoint and PDF files a job writes: they open (every part they need is there),
  * hold the words given, set Arabic right to left, and the `document` evidence checks them.
  */
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -14,6 +14,7 @@ import {
   DocumentTools,
   EvidenceChecker,
   inspectDocument,
+  newWorkbook,
   pdfUnsupported,
   readZip,
   writeDocx,
@@ -101,6 +102,14 @@ describe('P12-O1 writing', () => {
     expect(inspectDocument(pdf.subarray(0, pdf.length - 40), 'pdf').ok).toBe(false);
     expect(inspectDocument(Buffer.from('%PDF-1.4 nothing'), 'pdf').ok).toBe(false);
   });
+
+  it('reads the cells of an Excel file as they show', () => {
+    const made = newWorkbook([{ name: 'Costs', header: ['Item', 'Price'], rows: [['Rent', 1200.5]], columns: [{}, { format: 'number' }] }]);
+    const check = inspectDocument(made, 'xlsx');
+    expect(check.ok && documentHolds(check.text, 'Rent 1,200.50')).toBe(true);
+    expect(inspectDocument(Buffer.from('Item,Price'), 'xlsx')).toEqual({ ok: false, detail: 'it is not a readable Excel file' });
+    expect(inspectDocument(writeDocx({ title: 'x', blocks: BLOCKS }), 'xlsm').ok).toBe(false);
+  });
 });
 
 describe('P12-O1 documents__write and document evidence', () => {
@@ -168,14 +177,15 @@ describe('P12-O1 documents__write and document evidence', () => {
     } catch {
       return; // No links on this system.
     }
-    const result = await tools().call('documents__write', { path: 'sub/link/x.docx', title: 'x', blocks: BLOCKS });
-    expect(result.isError).toBe(true);
+    for (const at of ['sub/link/x.docx', 'sub/link/a/b/x.docx']) expect((await tools().call('documents__write', { path: at, title: 'x', blocks: BLOCKS })).isError).toBe(true);
+    expect(await readdir(outside)).toEqual([]);
   });
 
-  it('offers one tool and marks it as one that writes', async () => {
+  it('offers a tool that writes and one that reads, and marks them so', async () => {
     const t = tools();
     const listed = await t.list();
-    expect(listed.map((x) => x.name)).toEqual(['documents__write']);
+    expect(listed.map((x) => x.name)).toEqual(['documents__write', 'documents__read']);
+    expect(t.hints('mcp__majarra__documents__read')?.hints.readOnly).toBe(true);
     expect(t.hints('mcp__majarra__documents__write')?.hints.readOnly).toBe(false);
   });
 });

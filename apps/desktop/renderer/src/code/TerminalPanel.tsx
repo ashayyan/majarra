@@ -1,16 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
-import { Terminal } from '@xterm/xterm';
+import { Terminal, type ITheme } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { LineIcon } from '../icons/LineIcon';
 import { useT, type MessageKey } from '../i18n';
 import { killTerminal, openTerminal, readTerminal, resizeTerminal, writeTerminal, type TerminalProblem } from './terminal-api';
 
 /**
  * P7-B6: the person's own terminal in a coding chat, in that chat's git copy. Opened only by their
- * press; closing the panel ends the shell. Its text stays left to right in the Arabic window.
+ * press; closing the panel ends the shell.
  */
 
 /** What the panel draws on: xterm in the app, a fake in tests (jsdom has no layout). */
@@ -27,8 +28,43 @@ export interface TerminalScreen {
 
 export type TerminalScreenFactory = (host: HTMLElement) => TerminalScreen;
 
+/** The terminal draws on a canvas, so it is told the app's own colours and code font. */
+function look(host: HTMLElement): { fontFamily: string; theme: ITheme } {
+  const css = getComputedStyle(host);
+  const of = (token: string) => css.getPropertyValue(token).trim();
+  return {
+    fontFamily: of('--mono') || 'monospace',
+    theme: {
+      background: of('--raise'),
+      foreground: of('--ink'),
+      cursor: of('--ink'),
+      cursorAccent: of('--raise'),
+      selectionBackground: of('--control'),
+      black: of('--side'),
+      red: of('--bad'),
+      green: of('--add'),
+      yellow: of('--c-6'),
+      blue: of('--c-1'),
+      magenta: of('--c-5'),
+      cyan: of('--c-3'),
+      white: of('--ink-2'),
+      brightBlack: of('--mute'),
+      brightRed: of('--bad'),
+      brightGreen: of('--add'),
+      brightYellow: of('--c-6'),
+      brightBlue: of('--c-1'),
+      brightMagenta: of('--c-5'),
+      brightCyan: of('--c-3'),
+      brightWhite: of('--ink-press'),
+    },
+  };
+}
+
 export const xtermScreen: TerminalScreenFactory = (host) => {
-  const term = new Terminal({ convertEol: false, cursorBlink: true, fontSize: 13, scrollback: 5_000 });
+  const own = look(host);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'still';
+  // minimumContrastRatio lifts a colour a program chose that would not read on this surface.
+  const term = new Terminal({ convertEol: false, cursorBlink: !still, fontSize: 13, lineHeight: 1.25, scrollback: 5_000, minimumContrastRatio: 4.5, ...own });
   const fitter = new FitAddon();
   term.loadAddon(fitter);
   term.open(host);
@@ -45,6 +81,16 @@ export const xtermScreen: TerminalScreenFactory = (host) => {
   } catch {
     // No size yet; the next fit sizes it.
   }
+  // The code font may still be on its way: measure the letters again when it is here.
+  let gone = false;
+  void document.fonts
+    .load(`13px ${own.fontFamily}`)
+    .then(() => {
+      if (gone) return;
+      term.options.fontFamily = `${own.fontFamily}, monospace`;
+      fitter.fit();
+    })
+    .catch(() => undefined);
   return {
     get cols() {
       return term.cols;
@@ -62,7 +108,10 @@ export const xtermScreen: TerminalScreenFactory = (host) => {
       }
     },
     onResize: (listener) => void term.onResize(({ cols, rows }) => listener(cols, rows)),
-    dispose: () => term.dispose(),
+    dispose: () => {
+      gone = true;
+      term.dispose();
+    },
   };
 };
 
@@ -76,15 +125,6 @@ const PROBLEM_KEYS: Record<TerminalProblem, MessageKey> = {
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.floor(n) || min));
 
 type Status = { kind: 'opening' } | { kind: 'open' } | { kind: 'ended'; exitCode: number | null } | { kind: 'problem'; problem: TerminalProblem };
-
-export function TerminalButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const t = useT();
-  return (
-    <button type="button" className="btn btn-ghost" aria-expanded={open} onClick={onToggle}>
-      {t('terminalOpen')}
-    </button>
-  );
-}
 
 interface TerminalPanelProps {
   bridge: MajarraBridge;
@@ -142,7 +182,10 @@ export function TerminalPanel({ bridge, threadId, onClose, screen = xtermScreen 
       view.fit();
       void pump(tid);
     })();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => view.fit()) : null;
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+            // Out of sight it has no size: keep the last one, so the shell's lines are not cut.
+            if (host.clientWidth > 0 && host.clientHeight > 0) view.fit();
+          }) : null;
     observer?.observe(host);
     return () => {
       alive = false;
@@ -158,23 +201,25 @@ export function TerminalPanel({ bridge, threadId, onClose, screen = xtermScreen 
         <h3 id={`${id}-h`} className="code-title">
           {t('terminalHeading')}
         </h3>
-        {status.kind === 'ended' && (
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setRound((n) => n + 1)}>
-            {t('terminalRestart')}
-          </button>
-        )}
-        <button type="button" className="btn btn-ghost btn-small" onClick={onClose}>
+        <button type="button" className="btn btn-small btn-quiet code-close" onClick={onClose}>
           {t('terminalClose')}
         </button>
       </div>
       <p className="code-intro">{t('terminalNote')}</p>
-      <p className="terminal-status" role="status">
-        {status.kind === 'opening' && t('terminalStarting')}
-        {status.kind === 'problem' && t(PROBLEM_KEYS[status.problem])}
-        {status.kind === 'ended' &&
-          (status.exitCode === null ? t('terminalEnded') : fillTemplate(t('terminalEndedCode'), { code: String(status.exitCode) }))}
-      </p>
-      <div ref={hostRef} className="terminal-screen" dir="ltr" lang="en" data-testid="terminal-screen" />
+      <div className="terminal-state">
+        <p className="terminal-status" role="status" data-tone={status.kind === 'problem' ? 'problem' : undefined}>
+          {status.kind === 'opening' && t('terminalStarting')}
+          {status.kind === 'problem' && t(PROBLEM_KEYS[status.problem])}
+          {status.kind === 'ended' && (status.exitCode === null ? t('terminalEnded') : fillTemplate(t('terminalEndedCode'), { code: String(status.exitCode) }))}
+        </p>
+        {status.kind === 'ended' && (
+          <button type="button" className="btn btn-small" onClick={() => setRound((n) => n + 1)}>
+            <LineIcon name="refresh" size={14} />
+            {t('terminalRestart')}
+          </button>
+        )}
+      </div>
+      <div ref={hostRef} className="terminal-screen" hidden={status.kind === 'problem'} data-testid="terminal-screen" />
     </section>
   );
 }

@@ -47,7 +47,7 @@ export function RecordingBar({ bridge, onDraft }: { bridge: MajarraBridge | null
       ) : (
         <>
           <span>{t('skillRecordingEmpty')}</span>
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setRecordedDraft(null)}>
+          <button type="button" className="btn btn-small" onClick={() => setRecordedDraft(null)}>
             {t('skillRecordingClose')}
           </button>
         </>

@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { IPC_CHANNELS, type RunEventPayload } from '@majarra/shared';
 import {
+  GOD_SEAL_LABEL,
   BotStore,
   FakeEngine,
+  localEnvLabel,
   Orchestrator,
   SecretStore,
   ThreadStore,
@@ -11,6 +13,9 @@ import {
   runMigrations,
   type SecretCipher,
 } from '@majarra/core';
+import { apiKeyLabel } from '../src/api-providers.js';
+import { DEVIN_KEY_LABEL } from '../src/devin-account.js';
+import { GMAIL_CLIENT_SECRET_LABEL } from '../src/gmail-client.js';
 import {
   BusyError,
   createDefaultHandlers,
@@ -18,6 +23,10 @@ import {
   NotImplementedError,
   SecretUnavailableError,
 } from '../src/handlers.js';
+import { OWN_SERVER_DEVICE_KEY_LABEL } from '../src/own-server.js';
+import { RESEARCH_KEY_LABEL } from '../src/research.js';
+import { SLACK_APP_TOKEN_LABEL, SLACK_BOT_TOKEN_LABEL } from '../src/slack.js';
+import { TELEGRAM_TOKEN_LABEL } from '../src/telegram.js';
 
 describe('createDefaultHandlers without a store', () => {
   const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
@@ -109,15 +118,16 @@ describe('createDefaultHandlers with a thread store', () => {
   afterEach(() => db.close());
 
   it('creates, lists, sends to and reads back a thread', async () => {
-    const created = await handlers['thread.create']({ title: 'أول محادثة' });
+    const created = await handlers['thread.create']({ title: 'First chat' });
     await expect(handlers['thread.list']({})).resolves.toEqual([created]);
+    await expect(handlers['thread.list']({ archived: true })).resolves.toEqual([]);
 
-    const message = await handlers['thread.send']({ threadId: created.id, text: 'مرحبا' });
-    expect(message).toMatchObject({ threadId: created.id, role: 'user', text: 'مرحبا' });
+    const message = await handlers['thread.send']({ threadId: created.id, text: 'Hello' });
+    expect(message).toMatchObject({ threadId: created.id, role: 'user', text: 'Hello' });
 
     await expect(handlers['thread.get']({ threadId: created.id })).resolves.toMatchObject({
       id: created.id,
-      title: 'أول محادثة',
+      title: 'First chat',
       messages: [message],
     });
   });
@@ -137,7 +147,7 @@ describe('createDefaultHandlers with a thread store', () => {
     expect(older?.messages.map((m) => m.text)).toEqual(['m0', 'm1', 'm2']);
   });
 
-  it('thread.setModel changes a plain chat\'s model for its later messages (P8-F2 /model)', async () => {
+  it('thread.setModel changes a chat\'s model for its later messages (P8-F2 /model)', async () => {
     const created = await handlers['thread.create']({ title: 't' });
     await expect(handlers['thread.setModel']({ threadId: created.id, model: 'haiku' })).resolves.toMatchObject({ id: created.id, model: 'haiku' });
     const back = await handlers['thread.setModel']({ threadId: created.id, model: null });
@@ -145,12 +155,6 @@ describe('createDefaultHandlers with a thread store', () => {
     await expect(handlers['thread.setModel']({ threadId: '0f8fad5b-d9cb-469f-a165-70867728950e', model: 'opus' })).rejects.toBeInstanceOf(
       NotFoundError,
     );
-  });
-
-  it('thread.setModel refuses a bot\'s chat: its bot editor sets the model', async () => {
-    const bot = new BotStore(db).create({ name: 'Mine', avatar: 'gold' });
-    const created = await handlers['thread.create']({ title: 't', botId: bot.id });
-    await expect(handlers['thread.setModel']({ threadId: created.id, model: 'opus' })).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("thread.setMode changes a chat's mode after it started, a bot's chat too", async () => {
@@ -621,29 +625,6 @@ describe('run.stopAll and run.cancel (P1-B7)', () => {
   });
 });
 
-describe('settings.getLocale / settings.setLocale (D21)', () => {
-  it('are not implemented without locale settings', async () => {
-    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
-    await expect(handlers['settings.getLocale']({})).rejects.toBeInstanceOf(NotImplementedError);
-    await expect(handlers['settings.setLocale']({ locale: 'en' })).rejects.toBeInstanceOf(NotImplementedError);
-  });
-
-  it('read and save the locale, with or without a thread store', async () => {
-    let saved: 'ar' | 'en' = 'ar';
-    const locale = { get: () => saved, set: (l: 'ar' | 'en') => (saved = l) };
-    for (const handlers of [
-      createDefaultHandlers({ appVersion: '0.0.0', locale }),
-      createDefaultHandlers({ appVersion: '0.0.0', locale, threads: {} as ThreadStore }),
-    ]) {
-      saved = 'ar';
-      await expect(handlers['settings.getLocale']({})).resolves.toEqual({ locale: 'ar' });
-      await expect(handlers['settings.setLocale']({ locale: 'en' })).resolves.toEqual({ locale: 'en' });
-      expect(saved).toBe('en');
-      await expect(handlers['settings.getLocale']({})).resolves.toEqual({ locale: 'en' });
-    }
-  });
-});
-
 describe('settings.getYesRules / settings.setYesRules (P12-L1)', () => {
   it('are not implemented without the settings', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
@@ -673,16 +654,16 @@ describe('settings.getAutoReview / settings.setAutoReview (P12-L3)', () => {
     await expect(none['settings.getAutoReview']({})).rejects.toBeInstanceOf(NotImplementedError);
     let enabled = false;
     const autoReview = {
-      get: vi.fn(() => ({ enabled })),
+      get: vi.fn(() => ({ enabled, allowLow: false })),
       set: vi.fn((s: { enabled: boolean }) => {
         enabled = s.enabled;
-        return { enabled };
+        return { enabled, allowLow: false };
       }),
     };
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', autoReview });
-    await expect(handlers['settings.getAutoReview']({})).resolves.toEqual({ enabled: false });
-    await expect(handlers['settings.setAutoReview']({ enabled: true })).resolves.toEqual({ enabled: true });
-    expect(autoReview.set).toHaveBeenCalledWith({ enabled: true });
+    await expect(handlers['settings.getAutoReview']({})).resolves.toEqual({ enabled: false, allowLow: false });
+    await expect(handlers['settings.setAutoReview']({ enabled: true, allowLow: false })).resolves.toEqual({ enabled: true, allowLow: false });
+    expect(autoReview.set).toHaveBeenCalledWith({ enabled: true, allowLow: false });
   });
 });
 
@@ -865,6 +846,24 @@ describe('secret.* (P0-B5)', () => {
 
   it('passes on only labels that match the pattern from list', async () => {
     const secrets = { put: async () => {}, has: () => false, delete: () => false, list: () => ['openai', VALUE, 'Bad'] };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
+    await expect(handlers['secret.list']({})).resolves.toEqual({ labels: ['openai'] });
+  });
+
+  it("keeps Majarra's own keys out of the list of saved secrets", async () => {
+    const own = [
+      GOD_SEAL_LABEL,
+      GMAIL_CLIENT_SECRET_LABEL,
+      OWN_SERVER_DEVICE_KEY_LABEL,
+      TELEGRAM_TOKEN_LABEL,
+      SLACK_APP_TOKEN_LABEL,
+      SLACK_BOT_TOKEN_LABEL,
+      DEVIN_KEY_LABEL,
+      RESEARCH_KEY_LABEL,
+      apiKeyLabel('deepseek'),
+      localEnvLabel('local-notes', 'TOKEN'),
+    ];
+    const secrets = { put: async () => {}, has: () => false, delete: () => false, list: () => [...own, 'openai'] };
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
     await expect(handlers['secret.list']({})).resolves.toEqual({ labels: ['openai'] });
   });

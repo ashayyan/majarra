@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { tilesFrom } from '../boards/fromVisual';
 import { useT } from '../i18n';
 import { useMessageTools } from '../messages/messageTools';
 import './viz.css';
@@ -14,7 +15,8 @@ export const VIZ_FRAME_SANDBOX = 'allow-scripts';
  */
 export function HtmlVisual({ code }: { code: string }) {
   const t = useT();
-  const { frame } = useMessageTools();
+  const { frame, keep } = useMessageTools();
+  const tiles = useMemo(() => (keep ? tilesFrom('html', code) : []), [keep, code]);
   const codeId = useId();
   const [state, setState] = useState<{ kind: 'code' } | { kind: 'busy' } | { kind: 'shown'; url: string } | { kind: 'failed' }>({ kind: 'code' });
   const [showCode, setShowCode] = useState(false);
@@ -27,20 +29,23 @@ export function HtmlVisual({ code }: { code: string }) {
   return (
     <div className="viz-html">
       <div className="viz-html-bar">
-        <span className="small">{t('vizHtmlTitle')}</span>
+        <span className="viz-title">{t('vizHtmlTitle')}</span>
+        <div className="viz-actions">
         {frame && state.kind !== 'shown' && (
-          <button type="button" className="btn btn-ghost btn-small" disabled={state.kind === 'busy'} onClick={() => void show()}>
+          <button type="button" className="btn btn-small" disabled={state.kind === 'busy'} onClick={() => void show()}>
             {t('vizHtmlShow')}
           </button>
         )}
         {state.kind === 'shown' && (
-          <button type="button" className="btn btn-ghost btn-small" aria-expanded={showCode} aria-controls={codeId} onClick={() => setShowCode((s) => !s)}>
+          <button type="button" className="btn btn-small" aria-expanded={showCode} aria-controls={codeId} onClick={() => setShowCode((s) => !s)}>
             {showCode ? t('vizHtmlHideCode') : t('vizHtmlCode')}
           </button>
         )}
+        {tiles.length > 0 && keep?.(tiles)}
+        </div>
       </div>
       {state.kind === 'failed' && (
-        <p className="muted small" role="status">
+        <p className="viz-help" role="status">
           {t('vizHtmlFailed')}
         </p>
       )}
@@ -55,11 +60,11 @@ export function HtmlVisual({ code }: { code: string }) {
         />
       )}
       {(state.kind !== 'shown' || showCode) && (
-        <pre id={codeId} dir="ltr" className="viz-html-code" tabIndex={0}>
+        <pre id={codeId} className="viz-html-code" tabIndex={0}>
           <code>{code}</code>
         </pre>
       )}
-      <p className="muted small">{t('vizHtmlNote')}</p>
+      <p className="viz-help">{t('vizHtmlNote')}</p>
     </div>
   );
 }

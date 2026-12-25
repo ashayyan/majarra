@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { ACCOUNT_SWITCHES_MAX, accountCompany, type AccountKind, type AccountSwitch, type AccountSwitchAsk } from '@majarra/shared';
+import { ACCOUNT_SWITCHES_MAX, accountCompany, personWords, replyText, type AccountKind, type AccountSwitch, type AccountSwitchAsk } from '@majarra/shared';
 import { checkEngineUse } from '../engines/engine-policy.js';
 import { JobStore } from '../jobs/job-store.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
+import { TEAM_ENGINE_ID } from '../team/team-rows.js';
 import { AccountStore, type AccountRecord } from './account-store.js';
 import { buildHandover, type HandoverGit, type HandoverInput } from './handover.js';
 
@@ -95,7 +96,9 @@ export class AccountSwitcher implements AccountRouting {
     this.#jobs = new JobStore(options.db);
   }
 
+  /** A chat whose team is on keeps its account for later: each role's chat has one of its own. */
   pick(input: AccountPickInput): AccountPick | null {
+    if (input.engine === TEAM_ENGINE_ID) return null;
     try {
       return this.#pick(input);
     } catch {
@@ -325,7 +328,9 @@ export class AccountSwitcher implements AccountRouting {
     const summary = this.#db
       .prepare("SELECT summary FROM thread_summary WHERE thread_id = ? AND scope_key = ''")
       .get(threadId) as { summary: string } | undefined;
-    const reply = lastReply?.text.trim() ?? '';
+    const reply = replyText(lastReply?.text ?? '').trim();
+    const first = personWords(firstAsk?.text ?? '');
+    const last = personWords(lastAsk?.text ?? '');
     const openQuestion = job?.block?.question ?? (/[?؟]\s*$/.test(reply) ? reply.slice(-800) : null);
     let git: HandoverGit | null;
     try {
@@ -338,10 +343,10 @@ export class AccountSwitcher implements AccountRouting {
       toLabel: to.label,
       percent,
       at,
-      goal: job?.goal ?? firstAsk?.text ?? null,
+      goal: job?.goal ?? first,
       checklist: (job?.items ?? []).map((i) => ({ title: i.title, done: i.status === 'done' })),
       summary: summary?.summary ?? null,
-      lastAsk: lastAsk && lastAsk.text !== (job?.goal ?? firstAsk?.text) ? lastAsk.text : null,
+      lastAsk: last !== (job?.goal ?? first) ? last : null,
       lastReply: reply === '' ? null : reply,
       openQuestion,
       git,

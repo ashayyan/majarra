@@ -5,12 +5,11 @@ import {
   UPDATE_REPOSITORY,
   isNewerRelease,
   releasePageUrl,
-  type Locale,
   type UpdateState,
   type UpdateStatus,
 } from '@majarra/shared';
 import type { JobAlert } from './job-alerts.js';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 /**
  * P5-B3: checking for a newer Majarra, notify mode (macOS, Linux, and any build that cannot update
@@ -117,20 +116,13 @@ export interface UpdateCheckerDeps extends UpdateTimers {
   openExternal: (url: string) => Promise<void> | void;
   /** One desktop notification; the caller applies quiet hours. A click brings Majarra forward. */
   notify: (alert: JobAlert) => void;
-  locale: () => Locale;
   log: (event: UpdateLogEvent) => void;
 }
 
-const WORDS: Readonly<Record<Locale, { title: string; body: (v: string) => string }>> = {
-  en: {
-    title: 'A new Majarra is out',
-    body: (v) => `Version ${v} is ready. Open Settings to see it and download it.`,
-  },
-  ar: {
-    title: 'نسخة جديدة من مجرة متاحة',
-    body: (v) => `النسخة ${v} جاهزة. افتح الإعدادات لتراها وتنزّلها.`,
-  },
-};
+const WORDS = Object.freeze({
+  title: 'A new Majarra is out',
+  body: (v: string) => `Version ${v} is ready. Open Settings to see it and download it.`,
+});
 
 export class UpdateChecker implements Updates {
   private state: UpdateState;
@@ -244,8 +236,7 @@ export class UpdateChecker implements Updates {
     this.deps.log({ event: 'update-check', outcome: newer ? 'available' : 'current' });
     if (newer && automatic && this.deps.settings.notified() !== latest) {
       this.deps.settings.setNotified(latest);
-      const words = WORDS[this.deps.locale()];
-      this.deps.notify({ title: words.title, body: words.body(latest) });
+      this.deps.notify({ title: WORDS.title, body: WORDS.body(latest) });
     }
     return this.status();
   }

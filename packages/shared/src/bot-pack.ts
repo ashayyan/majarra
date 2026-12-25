@@ -32,13 +32,16 @@ const packTitle = z
   // eslint-disable-next-line no-control-regex
   .refine((t) => !/[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/.test(t), { message: 'Title has control characters' });
 
+/** A bot's tone; the two tones older versions wrote are read as none, so their packs still import. */
+const packTone = z.union([z.enum(BOT_TONES), z.enum(['fusha', 'khaleeji']).transform(() => null)]);
+
 /** One bot in a pack. `approvalLevel` is only what the author suggests: imports start at ask_always. */
 export const botPackBotSchema = z.strictObject({
   name: botNameSchema,
   avatar: z.enum(BOT_AVATARS),
   description: z.string().trim().max(BOT_ABOUT_MAX),
   rolePrompt: z.string().max(BOT_ROLE_PROMPT_MAX),
-  tone: z.enum(BOT_TONES).nullable(),
+  tone: packTone.nullable(),
   engine: z.enum(BOT_ENGINES),
   model: z.string().refine(isBotModelId, { message: 'Not a model id' }).nullable(),
   /** Apps the bot expects the person to connect, as steps name them (`slack`, `google-calendar`). */

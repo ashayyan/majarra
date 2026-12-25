@@ -8,7 +8,11 @@ import {
   type EngineEventBody,
   type EngineInput,
 } from '@majarra/shared';
+import { engineEnv } from '../engine-env.js';
 import { killTree, waitForExit } from '../process-tree.js';
+import { LiveThreads, threadsOf } from '../live-threads.js';
+import { pictureBase64, withoutPictures } from '../pictures.js';
+import { modelAllowed } from '../engine-policy.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import {
   CANCEL_DEADLINE_MS,
@@ -22,6 +26,7 @@ import {
   acpFingerprint,
   isRecord,
   mergeToolInfo,
+  parseContext,
   parseCostUsd,
   parsePermissionOptions,
   parsePromptUsage,
@@ -52,7 +57,7 @@ export interface AcpClientFs {
 /** Where a thread's ACP session id is kept, so a restarted agent can `session/load` it. */
 export interface AcpStoredSession {
   readonly sessionId: string;
-  /** acpFingerprint(instructions) the session was created with. */
+  /** acpFingerprint the session was created with. */
   readonly fingerprint: string;
 }
 export interface AcpSessionStore {
@@ -67,9 +72,9 @@ export interface AcpEngineOptions {
   /** The agent executable (or a Windows .cmd shim, see spawnSpecFor). */
   readonly command: string;
   readonly args?: readonly string[];
-  /** Extra environment for the agent, on top of process.env. Never vendor credentials (AC5). */
+  /** Extra environment for the agent, on top of engineEnv. Never vendor credentials (AC5). */
   readonly env?: Readonly<Record<string, string>>;
-  /** Working folder of the agent process and of every session (absolute). Default process.cwd(). */
+  /** Working folder of the agent process, and of a session whose turn names none (absolute). Default process.cwd(). */
   readonly cwd?: string;
   /** MCP servers passed to session/new and session/load, in ACP's McpServer shape. Default none. */
   readonly mcpServers?: readonly unknown[];
@@ -83,6 +88,8 @@ export interface AcpEngineOptions {
    * cumulative per session (turned into deltas). Default `per_turn`.
    */
   readonly promptUsage?: 'per_turn' | 'cumulative';
+  /** Model ids (`*` wildcard) the agent's terms let Majarra use; a session on another is not prompted. Default: any. */
+  readonly allowedModels?: readonly string[] | null;
   /** Default: in memory, for this engine's lifetime (survives agent restarts, not app restarts). */
   readonly sessionStore?: AcpSessionStore;
   readonly log?: (entry: AcpLogEntry) => void;
@@ -104,6 +111,7 @@ const CANCEL_WAIT_MS = 400;
 /** Part of CANCEL_DEADLINE_MS spent waiting for a killed tree to exit. */
 const KILL_WAIT_MS = CANCEL_DEADLINE_MS - CANCEL_WAIT_MS - 150;
 const MAX_VERSION = 64;
+const MAX_MODEL = 200;
 const AUTH_REQUIRED = -32000;
 const REQUEST_CANCELLED = -32800;
 const INVALID_PARAMS = -32602;
@@ -117,6 +125,8 @@ type ReadyResult =
 interface InitInfo {
   readonly loadSession: boolean;
   readonly systemPrompt: boolean;
+  /** The agent takes image blocks in a prompt. */
+  readonly images: boolean;
   readonly authMethods: readonly { readonly id: string; readonly name: string }[];
   readonly version?: string;
 }
@@ -161,6 +171,17 @@ interface Turn {
   waiting: Waiting | null;
 }
 
+/** The models a session offers, and the one it is on. */
+interface ModelChoice {
+  /** The config option that holds the model; null for an agent with the older model list. */
+  readonly configId: string | null;
+  readonly offered: ReadonlySet<string>;
+  readonly current: string;
+}
+
+/** What of a turn shapes its session. */
+type SessionRequest = Pick<EngineWarmRequest, 'threadId' | 'instructions' | 'cwd'>;
+
 /** One ACP session on one agent process, serving one Majarra thread. */
 interface Session {
   readonly sessionId: string;
@@ -176,6 +197,10 @@ interface Session {
   costUsd: number | null;
   /** Last PromptResponse.usage, for cumulative token mode. */
   lastTokens: AcpTokens | null;
+  /** Null: the agent says nothing about its models. */
+  models: ModelChoice | null;
+  /** The model the session opened on: what a turn that names none runs on. */
+  defaultModel: string | null;
 }
 
 /** The one warm agent process this engine keeps. */
@@ -225,10 +250,38 @@ function parseInit(result: unknown): InitInfo | 'protocol' {
   return {
     loadSession: caps['loadSession'] === true,
     systemPrompt: isRecord(sessionCaps['systemPrompt']),
+    images: isRecord(caps['promptCapabilities']) && caps['promptCapabilities']['image'] === true,
     authMethods,
     ...(version !== undefined && { version }),
   };
 }
+
+const idsIn = (list: unknown, key: string): string[] =>
+  Array.isArray(list) ? list.flatMap((o) => (isRecord(o) && typeof o[key] === 'string' ? [o[key]] : [])) : [];
+
+/**
+ * What an answer says about the session's model: the config option of the `model` category
+ * (session/set_config_option), or the model list of agents from before it (session/set_model).
+ * Null when it names neither.
+ */
+function parseModels(result: unknown): ModelChoice | null {
+  if (!isRecord(result)) return null;
+  const options = Array.isArray(result['configOptions']) ? result['configOptions'].filter(isRecord) : [];
+  const option = options.find((o) => o['category'] === 'model') ?? options.find((o) => o['id'] === 'model');
+  if (option && typeof option['id'] === 'string' && typeof option['currentValue'] === 'string') {
+    const groups = Array.isArray(option['options']) ? option['options'].filter(isRecord).map((g) => g['options']) : [];
+    const offered = [...idsIn(option['options'], 'value'), ...groups.flatMap((g) => idsIn(g, 'value'))];
+    return { configId: option['id'], offered: new Set(offered), current: option['currentValue'] };
+  }
+  const list = result['models'];
+  if (isRecord(list) && typeof list['currentModelId'] === 'string') {
+    return { configId: null, offered: new Set(idsIn(list['availableModels'], 'modelId')), current: list['currentModelId'] };
+  }
+  return null;
+}
+
+const notThatModel = (message: string): SetupError => new SetupError({ type: 'error', code: 'UNKNOWN', message, retryable: false });
+const NO_MODEL_CHOICE = 'This agent does not let Majarra pick the model. Choose its default.';
 
 /** Wait for `p`, or for the signal; `aborted` if the signal fired first. */
 function raceAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<{ aborted: true } | { aborted: false; value: T }> {
@@ -270,6 +323,8 @@ class SetupError extends Error {
  * - `session/request_permission` → approval_request, judged by the orchestrator's PolicyEngine
  *   with the bot's approval level; approve = `allow_once`, never a standing grant.
  * - `fs/*` (only when `fs` handlers are given) → tool_call + approval_request, then the handler.
+ * - The turn's model is set before its prompt, the way the agent offers it; an agent that offers
+ *   no choice, or another model than the terms allow, ends the turn with an error instead.
  * - Cancel = `session/cancel` (a pending permission answered `cancelled`); if the turn does not
  *   end within CANCEL_WAIT_MS the process tree is killed (every turn on it ends).
  * - A process that dies fails its running turns with ENGINE_CRASHED; the next turn starts a new one.
@@ -285,8 +340,9 @@ export class AcpEngine implements EngineAdapter {
   /** threadId → its session on the current process. */
   readonly #threads = new Map<string, Session>();
   readonly #runs = new Map<string, Turn>();
-  readonly #busy = new Set<string>();
+  readonly #busy = new LiveThreads();
   #approvals = 0;
+  #asked = 0;
   #fsCalls = 0;
 
   constructor(options: AcpEngineOptions) {
@@ -397,15 +453,24 @@ export class AcpEngine implements EngineAdapter {
     await waitForExit(proc.child, KILL_WAIT_MS);
   }
 
+  async forgetThread(threadId: string): Promise<void> {
+    await this.#busy.ended(threadId);
+    for (const id of threadsOf(threadId, this.#threads.keys())) {
+      const session = this.#threads.get(id);
+      this.#threads.delete(id);
+      session?.proc.sessions.delete(session.sessionId);
+      this.#store.delete(id);
+    }
+  }
+
   /** Start the agent and open the thread's session ahead of its first turn; never prompts. */
   async prewarm(request: EngineWarmRequest): Promise<boolean> {
     const existing = this.#threads.get(request.threadId);
-    const fingerprint = acpFingerprint(request.instructions);
-    if (existing?.turn) return existing.fingerprint === fingerprint;
+    if (existing?.turn) return existing.fingerprint === this.#fingerprintOf(request);
     try {
       const proc = this.#ensureProcess().proc;
       if (!(await proc.ready).ok) return false;
-      await this.#sessionFor(proc, request.threadId, request.instructions);
+      await this.#sessionFor(proc, request);
       return true;
     } catch {
       return false;
@@ -435,7 +500,7 @@ export class AcpEngine implements EngineAdapter {
       windowsVerbatimArguments: spec.windowsVerbatimArguments,
       // Own process group on POSIX so a cancel can kill the whole tree; Windows uses taskkill /T.
       detached: process.platform !== 'win32',
-      env: { ...process.env, ...env },
+      env: { ...engineEnv(this.id), ...env },
       // On another machine the folder is named in the launch; this one may not exist here.
       ...(there === undefined && { cwd: this.#cwd }),
     });
@@ -538,6 +603,7 @@ export class AcpEngine implements EngineAdapter {
       const cost = parseCostUsd(update);
       if (cost !== undefined) session.costUsd = cost;
     }
+    if (update['sessionUpdate'] === 'config_option_update') session.models = parseModels(update) ?? session.models;
     session.turn?.inbox.push({ kind: 'update', update });
   }
 
@@ -565,9 +631,20 @@ export class AcpEngine implements EngineAdapter {
     throw new JsonRpcError(JSON_RPC_METHOD_NOT_FOUND, 'Method not found');
   }
 
+  /** The folder of a session. The one on another machine is that machine's to name. */
+  #cwdOf({ cwd }: SessionRequest): string {
+    return cwd === undefined || this.#options.launcher ? this.#cwd : cwd;
+  }
+
+  #fingerprintOf(request: SessionRequest): string {
+    const cwd = this.#cwdOf(request);
+    return acpFingerprint(request.instructions, cwd === this.#cwd ? undefined : cwd);
+  }
+
   /** The thread's session on `proc`: reused, loaded (session/load) or new (session/new). */
-  async #sessionFor(proc: AgentProcess, threadId: string, instructions: string | undefined, fresh = false): Promise<Session> {
-    const fingerprint = acpFingerprint(instructions);
+  async #sessionFor(proc: AgentProcess, request: SessionRequest, fresh = false): Promise<Session> {
+    const { threadId, instructions } = request;
+    const fingerprint = this.#fingerprintOf(request);
     const existing = this.#threads.get(threadId);
     // P3-Q1: a fresh turn (another engine answered since) keeps only a session that saw nothing yet.
     const stale = fresh && !(existing?.fresh ?? false);
@@ -576,11 +653,11 @@ export class AcpEngine implements EngineAdapter {
     const init = proc.init as InitInfo;
     const useSystemPrompt = instructions !== undefined && init.systemPrompt;
     const common = {
-      cwd: this.#cwd,
+      cwd: this.#cwdOf(request),
       mcpServers: [...(this.#options.mcpServers ?? [])],
       ...(useSystemPrompt && { systemPrompt: { mode: 'append', content: [{ type: 'text', text: instructions }] } }),
     };
-    const make = (sessionId: string, fresh: boolean): Session => ({
+    const make = (sessionId: string, fresh: boolean, opened?: unknown): Session => ({
       sessionId,
       threadId,
       fingerprint,
@@ -590,6 +667,8 @@ export class AcpEngine implements EngineAdapter {
       turn: null,
       costUsd: fresh ? 0 : null,
       lastTokens: null,
+      models: parseModels(opened),
+      defaultModel: parseModels(opened)?.current ?? null,
     });
 
     const stored = stale ? undefined : this.#store.get(threadId);
@@ -599,7 +678,9 @@ export class AcpEngine implements EngineAdapter {
       const session = make(stored.sessionId, false);
       proc.sessions.set(stored.sessionId, session);
       try {
-        await proc.peer.request('session/load', { sessionId: stored.sessionId, ...common });
+        const loaded = await proc.peer.request('session/load', { sessionId: stored.sessionId, ...common });
+        session.models = parseModels(loaded) ?? session.models;
+        session.defaultModel = session.models?.current ?? null;
         this.#threads.set(threadId, session);
         return session;
       } catch (error) {
@@ -613,11 +694,37 @@ export class AcpEngine implements EngineAdapter {
     if (!sessionId) {
       throw new SetupError({ type: 'error', code: 'INVALID_OUTPUT', message: 'ACP agent returned no session id', retryable: false });
     }
-    const session = make(sessionId, true);
+    const session = make(sessionId, true, result);
     proc.sessions.set(sessionId, session);
     this.#threads.set(threadId, session);
     this.#store.set(threadId, { sessionId, fingerprint });
     return session;
+  }
+
+  /**
+   * Put the session on the turn's model, or on the one it opened on when the turn names none.
+   * Nothing is prompted on another model than the one asked for, or on one the terms leave out.
+   */
+  async #chooseModel(s: Session, wanted: string | undefined): Promise<void> {
+    const model = wanted ?? s.defaultModel;
+    if (model !== null && model !== s.models?.current) {
+      if (!s.models?.offered.has(model)) throw notThatModel(NO_MODEL_CHOICE);
+      const { configId } = s.models;
+      try {
+        const answer = await (configId === null
+          ? s.proc.peer.request('session/set_model', { sessionId: s.sessionId, modelId: model })
+          : s.proc.peer.request('session/set_config_option', { sessionId: s.sessionId, configId, value: model }));
+        s.models = parseModels(answer) ?? { ...s.models, current: model };
+      } catch (error) {
+        if (error instanceof JsonRpcError && error.code !== AUTH_REQUIRED) throw notThatModel(NO_MODEL_CHOICE);
+        throw error;
+      }
+      if (s.models.current !== model) throw notThatModel(NO_MODEL_CHOICE);
+    }
+    const current = s.models?.current;
+    if (current !== undefined && !modelAllowed(this.#options.allowedModels ?? null, current)) {
+      throw notThatModel(`This agent is set to ${current.slice(0, 200)}, which its terms do not let Majarra use. Pick another model for it.`);
+    }
   }
 
   async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
@@ -677,12 +784,17 @@ export class AcpEngine implements EngineAdapter {
 
       // 2. The thread's session.
       try {
-        const got = await raceAbort(this.#sessionFor(proc, threadId, request.instructions, request.fresh === true), signal);
+        const got = await raceAbort(this.#sessionFor(proc, request, request.fresh === true), signal);
         if (got.aborted) {
           yield stamp({ type: 'result', status: 'cancelled' });
           return;
         }
         session = got.value;
+        const chosen = await raceAbort(this.#chooseModel(session, request.model), signal);
+        if (chosen.aborted) {
+          yield stamp({ type: 'result', status: 'cancelled' });
+          return;
+        }
       } catch (error) {
         yield stamp(this.#setupError(error, proc));
         return;
@@ -695,11 +807,15 @@ export class AcpEngine implements EngineAdapter {
         content = `Instructions for this conversation:\n${s.pendingInstructions}\n\n---\n\n${content}`;
         s.pendingInstructions = null;
       }
+      const pictures = request.pictures ?? [];
+      const prompt = proc.init?.images
+        ? [{ type: 'text', text: content }, ...pictures.map((p) => ({ type: 'image', data: pictureBase64(p), mimeType: p.mimeType }))]
+        : [{ type: 'text', text: withoutPictures(content, pictures) }];
       s.fresh = false;
       s.turn = turn;
       const costAtStart = s.costUsd;
       let costReported = false;
-      proc.peer.request('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: content }] }).then(
+      proc.peer.request('session/prompt', { sessionId: s.sessionId, prompt }).then(
         (result) => turn.inbox.push({ kind: 'response', result }),
         (error: unknown) => turn.inbox.push(error instanceof JsonRpcError ? { kind: 'rpc_error', code: error.code } : { kind: 'gone' }),
       );
@@ -711,20 +827,30 @@ export class AcpEngine implements EngineAdapter {
       let cancelTimer: NodeJS.Timeout | undefined;
       let cancelling = false;
       const tools = new Map<string, AcpToolInfo>();
-      const announced = new Set<string>();
+      const cwd = this.#cwdOf(request);
+      /** What the app was told of each call: its ids there, and the step as it was last shown. */
+      const shown = new Map<string, { readonly ids: readonly string[]; readonly step: string }>();
       const finished = new Set<string>();
 
-      /** A tool_call event for a call not yet announced (with what we know of it). */
-      const announce = (info: AcpToolInfo): EngineEventBody | null => {
-        if (announced.has(info.toolCallId)) return null;
-        announced.add(info.toolCallId);
-        return { type: 'tool_call', toolCallId: info.toolCallId, name: toolNameFor(info), input: toolInputFor(info) };
+      /**
+       * A tool_call event for a call not yet announced (with what we know of it). When the agent
+       * `asks` for it with something else than it first said, that is a step of its own, so the
+       * person and the policy judge what will run.
+       */
+      const announce = (info: AcpToolInfo, asks = false): EngineEventBody | null => {
+        const before = shown.get(info.toolCallId);
+        const call = { name: toolNameFor(info), input: toolInputFor(info, cwd) };
+        const step = JSON.stringify(call);
+        if (before !== undefined && (!asks || before.step === step)) return null;
+        const toolCallId = before === undefined ? info.toolCallId : `acp-asked-${++this.#asked}`;
+        shown.set(info.toolCallId, { ids: [...(before?.ids ?? []), toolCallId], step });
+        return { type: 'tool_call', toolCallId, ...call };
       };
       const report = (info: AcpToolInfo): void => {
         if (finished.has(info.toolCallId)) return;
         if (info.status === 'completed' || info.status === 'failed') {
           finished.add(info.toolCallId);
-          request.onToolResult?.(info.toolCallId, info.status === 'completed' ? 'done' : 'error');
+          for (const id of shown.get(info.toolCallId)?.ids ?? [info.toolCallId]) request.onToolResult?.(id, info.status === 'completed' ? 'done' : 'error');
         }
       };
       const usageBody = (result: unknown): EngineEventBody | null => {
@@ -737,10 +863,13 @@ export class AcpEngine implements EngineAdapter {
         // Cost only when the agent reported its session total during this turn: never $0 by default.
         const costUsd =
           costReported && s.costUsd !== null && costAtStart !== null ? Math.max(0, s.costUsd - costAtStart) : undefined;
-        if (!tokens && costUsd === undefined) return null;
+        const model = s.models?.current.slice(0, MAX_MODEL);
+        // With no model asked for, the row also says which one answered.
+        if (!tokens && costUsd === undefined && (model === undefined || request.model !== undefined)) return null;
         return {
           type: 'usage',
-          // Tokens the agent did not report stay 0 on a cost-only row (the schema needs a number).
+          ...(model !== undefined && { model }),
+          // Tokens the agent did not report stay 0 (the schema needs a number).
           inputTokens: tokens?.inputTokens ?? 0,
           outputTokens: tokens?.outputTokens ?? 0,
           ...(tokens?.cacheReadTokens !== undefined && { cacheReadTokens: tokens.cacheReadTokens }),
@@ -805,6 +934,8 @@ export class AcpEngine implements EngineAdapter {
               const kind = u['sessionUpdate'];
               if (kind === 'usage_update') {
                 if (parseCostUsd(u) !== undefined) costReported = true;
+                const reading = parseContext(u);
+                if (reading) request.onContext?.(reading);
                 break;
               }
               if (cancelling) break;
@@ -834,7 +965,7 @@ export class AcpEngine implements EngineAdapter {
               }
               const info = mergeToolInfo(tools.get(parsed.toolCallId), parsed);
               tools.set(info.toolCallId, info);
-              const call = announce(info);
+              const call = announce(info, true);
               if (call) out.push(call);
               const approvalId = `acp-approval-${++this.#approvals}`;
               const options = item.options;
@@ -847,7 +978,7 @@ export class AcpEngine implements EngineAdapter {
                 },
                 cancel: () => item.answer({ outcome: { outcome: 'cancelled' } }),
               };
-              out.push({ type: 'approval_request', approvalId, toolCallId: info.toolCallId, tool: toolNameFor(info), summary: summaryFor(info), risk: riskFor(info) });
+              out.push({ type: 'approval_request', approvalId, toolCallId: shown.get(info.toolCallId)?.ids.at(-1) ?? info.toolCallId, tool: toolNameFor(info), summary: summaryFor(info), risk: riskFor(info) });
               break;
             }
             case 'fs': {

@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { BACKGROUND_ARG, type BackgroundSettings, type BackgroundSettingsView, type LoginItemKind } from '@majarra/shared';
-import type { TrayWords } from './tray-strings.js';
+import type { Mark } from './icon-art.js';
+import { trayMark } from './tray-icon.js';
+import { TRAY_WORDS } from './tray-strings.js';
 
 /**
  * P5-B6: keep working in the background. Any computer the person owns and leaves on can be their
@@ -79,6 +81,7 @@ export interface TrayMenuItem {
 }
 
 export interface TrayLike {
+  setImage(image: unknown): void;
   setToolTip(text: string): void;
   setContextMenu(menu: unknown): void;
   on(event: 'click' | 'double-click', listener: () => void): void;
@@ -97,30 +100,32 @@ export interface WindowLike {
 export interface TrayState {
   readonly chats: number;
   readonly routines: number;
+  /** Chats that cannot go on without the person. */
+  readonly waiting: number;
   readonly paused: boolean;
 }
 
-/** The tray menu, top to bottom. Pure, so both languages are tested without Electron. */
+/** The tray menu, top to bottom. Pure, so it is tested without Electron. */
 export function trayMenuItems(
   state: TrayState,
-  words: TrayWords,
   actions: { open(): void; pause(): void; resume(): void; quit(): void },
 ): TrayMenuItem[] {
   const running: TrayMenuItem[] =
     state.chats === 0 && state.routines === 0
-      ? [{ label: words.nothingRunning, enabled: false }]
+      ? [{ label: TRAY_WORDS.nothingRunning, enabled: false }]
       : [
-          ...(state.chats > 0 ? [{ label: words.chatsRunning(state.chats), enabled: false }] : []),
-          ...(state.routines > 0 ? [{ label: words.routinesRunning(state.routines), enabled: false }] : []),
+          ...(state.chats > 0 ? [{ label: TRAY_WORDS.chatsRunning(state.chats), enabled: false }] : []),
+          ...(state.routines > 0 ? [{ label: TRAY_WORDS.routinesRunning(state.routines), enabled: false }] : []),
         ];
   return [
-    { label: words.open, click: actions.open },
+    { label: TRAY_WORDS.open, click: actions.open },
+    ...(state.waiting > 0 ? [{ label: TRAY_WORDS.chatsWaiting(state.waiting), click: actions.open }] : []),
     { type: 'separator' },
     ...running,
     { type: 'separator' },
-    state.paused ? { label: words.resumeRoutines, click: actions.resume } : { label: words.pauseRoutines, click: actions.pause },
+    state.paused ? { label: TRAY_WORDS.resumeRoutines, click: actions.resume } : { label: TRAY_WORDS.pauseRoutines, click: actions.pause },
     { type: 'separator' },
-    { label: words.quit, click: actions.quit },
+    { label: TRAY_WORDS.quit, click: actions.quit },
   ];
 }
 
@@ -129,13 +134,14 @@ export interface BackgroundModeOptions {
   /** app.setLoginItemSettings. */
   setLoginItem: (settings: LoginItemSettingsLike) => void;
   where: AppLocation;
-  /** new Tray(icon). */
+  /** new Tray(icon at rest). */
   makeTray: () => TrayLike;
+  /** The picture of a mark, for Tray.setImage. */
+  trayImage: (mark: Mark) => unknown;
   /** Menu.buildFromTemplate. */
   buildMenu: (items: TrayMenuItem[]) => unknown;
-  words: () => TrayWords;
-  /** Threads with a reply in progress (routine runs included) and routine runs, now. */
-  activity: () => { chats: number; routines: number };
+  /** Threads with a reply in progress (routine runs included), routine runs, and chats waiting for the person, now. */
+  activity: () => { chats: number; routines: number; waiting: number };
   routines: { paused(): boolean; pauseAll(): unknown; resumeAll(): unknown };
   showWindow: () => void;
   /** app.quit. */
@@ -158,7 +164,7 @@ export interface BackgroundMode {
   /** Quitting started (before-quit, sign-out, shutdown): closing really closes from now on. */
   markQuitting(): void;
   readonly quitting: boolean;
-  /** Rebuild the tray menu (what is running, paused or not). */
+  /** Bring the tray up to date: its icon, its words and its menu (what waits, what runs, paused or not). */
   refresh(): void;
   /** Remove the tray icon (will-quit). */
   dispose(): void;
@@ -166,6 +172,7 @@ export interface BackgroundMode {
 
 export function createBackgroundMode(options: BackgroundModeOptions): BackgroundMode {
   let tray: TrayLike | null = null;
+  let shown: Mark | null = null;
   let quitting = false;
   let hiddenOnce = false;
   const log = (event: string): void => options.log?.({ event });
@@ -180,14 +187,26 @@ export function createBackgroundMode(options: BackgroundModeOptions): Background
     try {
       let chats = 0;
       let routines = 0;
+      let waiting = 0;
       try {
         const now = options.activity();
         routines = Math.max(0, now.routines);
         chats = Math.max(0, now.chats - routines);
+        waiting = Math.max(0, now.waiting);
       } catch {
         // Counts are a nicety; the menu still works.
       }
-      const items = trayMenuItems({ chats, routines, paused: options.routines.paused() }, options.words(), {
+      const state = { chats, routines, waiting, paused: options.routines.paused() };
+      const mark = trayMark(state);
+      if (mark !== shown) {
+        try {
+          tray.setImage(options.trayImage(mark));
+          shown = mark;
+        } catch {
+          log('tray-failed');
+        }
+      }
+      const items = trayMenuItems(state, {
         open: options.showWindow,
         pause: () => {
           options.routines.pauseAll();
@@ -199,7 +218,7 @@ export function createBackgroundMode(options: BackgroundModeOptions): Background
         },
         quit,
       });
-      tray.setToolTip(options.words().tooltip);
+      tray.setToolTip(TRAY_WORDS.tooltip[mark]);
       tray.setContextMenu(options.buildMenu(items));
     } catch {
       log('tray-failed');
@@ -220,6 +239,7 @@ export function createBackgroundMode(options: BackgroundModeOptions): Background
     }
     if (tray) return;
     try {
+      shown = null;
       tray = options.makeTray();
       tray.on('click', options.showWindow);
       refresh();

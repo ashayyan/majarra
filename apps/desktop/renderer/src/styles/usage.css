@@ -1,1189 +1,647 @@
-/* Usage screen v1 (P1-F3, docs/UX.md §3, BRAND.md §8). Logical properties only.
-   Jersey 10 only at 36 px (the main number) and 24 px (secondary numbers); every smaller number
-   is IBM Plex with tabular figures. Gold is the one accent: the picked day, the main number. */
-
-/* ---------- Opening it: the header Today tile ---------- */
-
-.kpi-today[data-opens] {
-  position: relative;
-  cursor: pointer;
-}
-
-.kpi-today[data-opens]:hover {
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-/* The button covers the whole chip, out of the flex row, so the chip keeps its group semantics. */
-.kpi-open {
-  position: absolute;
-  inset: 0;
-  padding: 0;
-  border-radius: inherit;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-}
-
-.kpi-open:focus-visible {
-  outline: none;
-}
-
-.kpi-today:has(.kpi-open:focus-visible) {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-.kpi-today:has(.kpi-open[aria-current='page']) {
-  box-shadow: inset 0 0 0 1px var(--gold);
-}
-
-/* While the usage screen is open the run panel steps aside: it belongs to the conversation. */
-.shell[data-view='usage'] .run-slot {
-  display: none;
-}
-
-.content[data-view='usage'] > :not(.usage) {
-  display: none;
-}
-
-/* ---------- Screen ---------- */
+/* Usage: how much room is left, then money for API keys, then what the bots did. Logical properties only. */
 
 .usage {
   container: usage / inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-6);
-  inline-size: 100%;
-  max-inline-size: 1040px;
-  padding-block-end: var(--s-6);
+  inline-size: min(744px, 100%);
 }
 
-.usage-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--s-4);
-  flex-wrap: wrap;
+:where(.usage) p {
+  margin: 0;
 }
 
-.usage-head-words {
+/* ---------- Limits: a name, then a line per window ---------- */
+
+.limit {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--s-2) var(--s-5);
+  padding-block: 20px;
+  border-block-start: 1px solid var(--line);
+}
+
+.limit-name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.limit-name h4 {
+  margin: 0;
+  color: var(--ink);
+  font: 600 var(--t-ui)/20px var(--font);
+}
+
+.limit-name p {
+  margin-block-start: 2px;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.limit-rows {
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
+  min-inline-size: 0;
 }
 
-.usage-title {
-  margin: 0;
-  font: 600 20px/1.4 var(--f-display);
-  color: var(--canopus);
-}
-
-.usage-title:focus {
-  outline: none;
-}
-
-.usage-back {
-  display: inline-flex;
+.limit-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 160px;
   align-items: center;
-  gap: var(--s-2);
+  gap: 14px;
+  min-block-size: 26px;
+  color: var(--ink-2);
+  font-size: var(--t-ui);
+  line-height: 20px;
 }
 
-/* The chevron points back: toward the inline start. */
-.usage-back-mark:dir(ltr) {
-  transform: scaleX(-1);
+/* No bar without a share: the words take its place. */
+.limit-row > :nth-child(2):last-child {
+  grid-column: 2 / -1;
+}
+
+.limit-units {
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.limits-note,
+.usage-part-line {
+  max-inline-size: 68ch;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.limits-note {
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+/* A narrow main column: the name on its own line, and the numbers under the bar rather than over it. */
+@container usage (max-width: 620px) {
+  .limit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .limit-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px var(--s-3);
+  }
+
+  .limit-row > .bar {
+    order: 1;
+    grid-column: 1 / -1;
+  }
+
+  .limit-row > :nth-child(2):last-child {
+    grid-column: auto;
+  }
+
+  .limit-row + .limit-units {
+    margin-block-start: var(--s-1);
+  }
+}
+
+/* ---------- Money ---------- */
+
+.usage-money {
+  padding-block-start: 28px;
+  border-block-start: 1px solid var(--line);
+}
+
+.usage .view-part > h3 {
+  margin-block-end: calc(-1 * var(--s-2));
+}
+
+.usage-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-4) var(--s-7);
+  margin: var(--s-3) 0 0;
+}
+
+.usage-figures dt {
+  color: var(--ink-2);
+}
+
+.usage-figures dd {
+  margin: 0;
+}
+
+.usage-money > .limits {
+  margin-block-start: var(--s-2);
+}
+
+.usage-money > .limits:empty {
+  display: none;
+}
+
+/* ---------- Tabs and their parts ---------- */
+
+.usage-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  padding-block-start: 28px;
+  border-block-start: 1px solid var(--line);
 }
 
 .usage-h3 {
   margin: 0;
-  font: 700 20px/1.3 var(--f-display);
-  color: var(--canopus);
-  text-align: start;
+  color: var(--ink);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
 }
 
-.usage-loading {
+.usage-activity,
+.usage-runs,
+.usage-bots,
+.usage-money-bots,
+.usage-savings,
+.plan-tokens {
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
-}
-
-/* ---------- Today ---------- */
-
-.usage-today {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  column-gap: var(--s-6);
-  row-gap: var(--s-4);
-  padding-block-end: var(--s-5);
-  border-block-end: 1px solid var(--line);
-}
-
-.usage-stat,
-.usage-cap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.usage-stat + .usage-stat,
-.usage-stat + .usage-cap {
-  padding-inline-start: var(--s-6);
-  border-inline-start: 1px solid var(--line);
-}
-
-.usage-stat-label {
-  font-size: 14px;
-  line-height: 1.2;
-  color: var(--sand);
-}
-
-.usage-stat .num-pixel--secondary {
-  color: var(--canopus);
-  /* Sit on the main number's baseline. */
-  padding-block-end: 2px;
-}
-
-.usage-cap {
-  margin-inline-start: auto;
-}
-
-.usage-cap--none {
-  max-inline-size: 18rem;
-}
-
-.usage-cap-bar {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--night);
-  border: 1px solid var(--line);
-  inline-size: max-content;
-}
-
-.usage-cap-cell {
-  inline-size: 12px;
-  block-size: 20px;
-  background: var(--raised);
-}
-
-.usage-cap-cell[data-cell='on'] {
-  background: var(--gold);
-}
-
-.usage-cap-bar[data-near-cap] .usage-cap-cell[data-cell='on'] {
-  background: var(--ember);
-}
-
-.usage-cap-caption {
-  font-size: 12px;
-  line-height: 1.2;
-  color: var(--sand);
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-cap-bar[data-near-cap] ~ .usage-cap-caption {
-  color: var(--ember);
-}
-
-.usage-today-note {
-  flex-basis: 100%;
-}
-
-/* ---------- Day bars: a night sky over a pixel ground ---------- */
-
-.usage-chart {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-}
-
-.usage-chart-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-4);
-  flex-wrap: wrap;
-}
-
-.usage-metric {
-  display: inline-flex;
-  border: 1px solid var(--control);
-}
-
-.usage-metric-btn {
-  min-block-size: 36px;
-  padding-inline: var(--s-3);
-  font: 600 14px/1 var(--f-body);
-  color: var(--sand);
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-}
-
-.usage-metric-btn + .usage-metric-btn {
-  border-inline-start: 1px solid var(--control);
-}
-
-.usage-metric-btn[aria-pressed='true'] {
-  color: var(--canopus);
-  background: var(--raised);
-  box-shadow: inset 0 -4px 0 0 var(--gold);
-}
-
-.usage-metric-btn:focus-visible,
-.usage-bar-btn:focus-visible,
-.usage-numbers > summary:focus-visible,
-.usage-table-wrap:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-.usage-plot {
-  --head: 40px;
-  --foot: 44px;
-  position: relative;
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  padding: var(--s-4);
-  padding-block-end: 0;
-  background: var(--night);
-  border: var(--border-card) solid var(--raised);
-  box-shadow: none;
-}
-
-/* The scale: a dotted pixel line at the top value, the ground at zero. */
-.usage-grid {
-  position: absolute;
-  inset-inline: var(--s-4);
-  inset-block-start: calc(var(--s-4) + var(--head));
-  block-size: var(--plot);
-  pointer-events: none;
-  background-image: repeating-linear-gradient(
-    to right,
-    var(--line) 0 4px,
-    transparent 4px 8px
-  );
-  background-size: 100% 2px;
-  background-repeat: no-repeat;
-}
-
-.usage-grid-label {
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block-start: 6px;
-  font-size: 12px;
-  line-height: 1;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-grid-label--zero {
-  inset-block-start: auto;
-  inset-block-end: 6px;
-}
-
-.usage-bars {
-  grid-column: 2;
-  display: grid;
-  grid-template-columns: repeat(14, minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.usage-col {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
   min-inline-size: 0;
 }
 
-.usage-bar-btn {
-  position: relative;
+.usage-activity {
+  gap: var(--s-5);
+}
+
+.usage-money-bots {
+  margin-block-start: var(--s-4);
+}
+
+.usage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+}
+
+/* ---------- Days as columns ---------- */
+
+.day-chart {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  font: inherit;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.day-chart-plot {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-3);
+}
+
+.day-chart-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  block-size: 168px;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 1;
+  text-align: end;
+}
+
+.day-chart-days {
+  display: grid;
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+  margin-block-start: 6px;
+  /* One faint line where the scale ends. */
+  border-block-start: 1px solid var(--line);
+  outline: none;
+  cursor: default;
+  /* A finger on the chart still scrolls the page. */
+  touch-action: pan-y;
+}
+
+.day-chart-days:has([data-picked]) {
   cursor: pointer;
 }
 
-.usage-bar-slot {
+.day-chart-day {
   position: relative;
+  display: block;
+  min-inline-size: 0;
+  padding-block-end: 26px;
+  text-align: center;
+}
+
+.day-chart-slot {
   display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--s-1);
-  inline-size: 100%;
-  block-size: calc(var(--head) + var(--plot));
-  /* The ground: a 4 px band of raised, the zero line every bar stands on. */
-  border-block-end: 1px solid var(--line);
+  align-items: flex-end;
+  justify-content: center;
+  block-size: 156px;
+  border-block-end: 1px solid var(--control);
+  border-start-start-radius: 4px;
+  border-start-end-radius: 4px;
 }
 
-.usage-bar {
-  display: block;
-  inline-size: min(20px, 60%);
-  block-size: var(--h);
-  background: var(--line);
-  /* A brighter cap pixel row: the value edge reads at 3:1 even where the body is quiet. */
-  box-shadow: inset 0 4px 0 0 var(--muted);
+.day-chart-day:hover > .day-chart-slot,
+.day-chart-day[data-picked] > .day-chart-slot {
+  background: var(--hover);
+}
+
+.day-chart-days:focus-visible > [data-at] > .day-chart-slot {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* Parts stand on each other with a gap of the ground between them; only the top is rounded. */
+.day-chart-bar {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  inline-size: min(20px, 68%);
+  block-size: max(2px, calc(var(--h) * 100%));
+  overflow: hidden;
+  border-radius: 4px 4px 0 0;
   transform-origin: bottom;
-  animation: usage-rise 0.6s steps(5) both;
+  animation: day-rise 0.6s var(--ease-out) both;
 }
 
-.usage-bar-btn:hover .usage-bar {
-  background: var(--muted);
+.day-chart-bar > span {
+  flex-basis: 0;
+  min-block-size: 1px;
 }
 
-.usage-bar-btn[aria-pressed='true'] .usage-bar {
-  background: var(--gold);
-  box-shadow: none;
-}
-
-/* A day with nothing on it: one dim pixel on the ground, not an empty gap. */
-.usage-bar-none {
-  inline-size: 4px;
-  block-size: 4px;
-  background: var(--line);
-}
-
-.usage-bar-star {
-  display: block;
-  line-height: 0;
-}
-
-@keyframes usage-rise {
+@keyframes day-rise {
   from {
     transform: scaleY(0);
   }
 }
 
-.usage-plot[data-motion='still'] .usage-bar {
+.day-chart-plot[data-motion='still'] .day-chart-bar {
   animation: none;
 }
 
-.usage-bar-day {
-  display: block;
-  padding-block-start: var(--s-2);
-  min-block-size: 24px;
-  font-size: 12px;
-  line-height: 1;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+@media (prefers-reduced-motion: reduce) {
+  .day-chart-bar {
+    animation: none;
+  }
 }
 
-.usage-bar-btn[aria-pressed='true'] .usage-bar-day {
-  color: var(--canopus);
-  font-weight: 700;
+[data-c='1'] {
+  background: var(--c-1);
 }
 
-.usage-bar-today {
-  display: block;
-  text-align: center;
-  padding-block-end: var(--s-3);
-  font-size: 12px;
-  line-height: 1;
-  color: var(--sand);
+[data-c='2'] {
+  background: var(--c-2);
 }
 
-.usage-col:not(:has(.usage-bar-today)) .usage-bar-btn {
-  padding-block-end: calc(12px + var(--s-3));
+[data-c='3'] {
+  background: var(--c-3);
 }
 
-/* Hover or focus a day: its numbers in a small pixel card above the bar. */
-.usage-tip {
+[data-c='4'] {
+  background: var(--c-4);
+}
+
+[data-c='5'] {
+  background: var(--c-5);
+}
+
+[data-c='6'] {
+  background: var(--c-6);
+}
+
+.chart-key {
+  display: inline-block;
+  inline-size: 10px;
+  block-size: 10px;
+  margin-inline-end: var(--s-2);
+  border-radius: 3px;
+}
+
+.day-chart-label {
   position: absolute;
-  z-index: 2;
-  inset-block-end: calc(var(--h) + var(--s-3));
-  inset-inline: -48px;
-  margin-inline: auto;
-  inline-size: max-content;
-  display: none;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--s-2) var(--s-3);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: none;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--sand);
-  text-align: start;
-  font-variant-numeric: tabular-nums;
+  inset-block-end: 0;
+  inset-inline: -40px;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+  white-space: nowrap;
   pointer-events: none;
 }
 
-.usage-tip[data-edge='start'] {
-  inset-inline: 0 auto;
-  margin-inline: 0;
-}
-
-.usage-tip[data-edge='end'] {
+/* The last label ends with its column, so it never leaves the screen. */
+.day-chart-day:last-child > .day-chart-label {
   inset-inline: auto 0;
-  margin-inline: 0;
 }
 
-.usage-bar-btn:hover .usage-tip,
-.usage-bar-btn:focus-visible .usage-tip {
+.day-chart-day[data-picked] > .day-chart-label {
+  color: var(--ink);
+}
+
+.day-chart-tip {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 8px;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  inline-size: max-content;
+  padding: var(--s-2) var(--s-3);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+  text-align: start;
+  background: var(--pop);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+}
+
+.day-chart-tip[data-side='start'] {
+  inset-inline-start: calc(100% + 6px);
+}
+
+.day-chart-tip[data-side='end'] {
+  inset-inline-end: calc(100% + 6px);
+}
+
+/* The pointer leads; without one, the day the keyboard is on. */
+.day-chart-day[data-shown] > .day-chart-tip,
+.day-chart-days:focus-visible:not(:has([data-shown])) > [data-at] > .day-chart-tip {
   display: flex;
 }
 
-.usage-tip-day {
-  font-weight: 700;
-  color: var(--canopus);
+.day-chart-tip-day {
+  color: var(--ink);
+  font-weight: 600;
 }
 
-.usage-tip-row {
+.day-chart-tip-row {
   display: flex;
   justify-content: space-between;
   gap: var(--s-4);
 }
 
-.usage-tip-row > :last-child {
-  color: var(--canopus);
+.day-chart-tip-row > :last-child {
+  color: var(--ink);
 }
 
-.usage-takeaway {
-  max-inline-size: 72ch;
+.day-chart-takeaway {
+  max-inline-size: 68ch;
+  color: var(--ink-2);
   text-wrap: pretty;
 }
 
-.usage-numbers > summary {
-  inline-size: max-content;
-  min-block-size: 32px;
+/* ---------- Folds ---------- */
+
+.usage-more > summary {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--sand);
-  cursor: pointer;
+  max-inline-size: 100%;
+  min-block-size: 32px;
+  color: var(--ink-2);
+  font-weight: 520;
   list-style: none;
+  cursor: pointer;
+  border-radius: var(--r-small);
 }
 
-.usage-numbers > summary::-webkit-details-marker {
+.usage-more > summary::-webkit-details-marker {
   display: none;
 }
 
-/* A pixel triangle that points down once open. */
-.usage-numbers > summary::before {
+/* A chevron in two strokes: along while closed, down while open. */
+.usage-more > summary::before {
   content: '';
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--sand);
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline: 2px 4px;
+  border-block-end: 1.5px solid currentColor;
+  border-inline-end: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--dur-hover);
 }
 
-.usage-numbers > summary:dir(rtl)::before {
-  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+.usage-more[open] > summary::before {
+  transform: rotate(45deg);
 }
 
-.usage-numbers[open] > summary::before {
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
+.usage-more > summary:hover {
+  color: var(--ink);
 }
 
-.usage-numbers[open] > .usage-table {
-  margin-block-start: var(--s-3);
+.usage-more[open] > summary + * {
+  margin-block-start: var(--s-2);
 }
 
 /* ---------- Tables ---------- */
 
-.usage-runs {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-}
-
-.usage-runs-none {
-  padding-block: var(--s-4);
-  border-block: 1px solid var(--line);
-}
-
 .usage-table-wrap {
+  /* Holds the words only a screen reader gets, so they scroll with the table and never widen the page. */
+  position: relative;
   overflow-x: auto;
+  border-radius: var(--r-small);
 }
 
 .usage-table {
   inline-size: 100%;
   border-collapse: collapse;
-  font-size: 14px;
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
+  font-size: var(--t-ui);
+  line-height: 20px;
 }
 
-.usage-table caption {
-  padding-block-end: var(--s-3);
+.usage-table :is(th, td) {
+  padding: var(--s-2) var(--s-3) var(--s-2) 0;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--line);
+}
+
+.usage-table :is(th, td):last-child {
+  padding-inline-end: 0;
 }
 
 .usage-table thead th {
-  padding-block: var(--s-2);
-  padding-inline: 6px;
-  font-size: 12px;
-  line-height: 1.3;
-  font-weight: 600;
-  color: var(--sand);
-  text-align: start;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
   vertical-align: bottom;
-  border-block-end: 1px solid var(--line);
 }
 
-.usage-table tbody th,
-.usage-table tbody td {
-  padding-block: var(--s-2);
-  padding-inline: 6px;
-  text-align: start;
-  vertical-align: middle;
-  border-block-end: 1px solid var(--line);
-  color: var(--canopus);
-  font-weight: 400;
+/* The one place digits line up under each other. The font's tabular figures slash the zero, so
+   nothing that reads on its own uses them. */
+.usage-table td.num {
+  font-variant-numeric: tabular-nums;
 }
 
 .usage-table .num {
   text-align: end;
-}
-
-.usage-table td.num {
   white-space: nowrap;
 }
 
-.usage-table--days {
-  max-inline-size: 36rem;
+.usage-table tbody tr:last-child > * {
+  border-block-end: 0;
 }
 
-.usage-time {
-  color: var(--sand);
-  white-space: nowrap;
-}
-
-.usage-table tbody .usage-time {
-  color: var(--sand);
+.usage-table tbody .usage-time,
+.usage-table tbody .usage-model {
+  color: var(--ink-2);
 }
 
 /* Table cells ignore max sizes: the truncating boxes are the spans inside them. */
 .usage-thread-title,
-.usage-model-name {
+.usage-model-name,
+.usage-table--bots tbody th > bdi {
   display: block;
-  max-inline-size: 16rem;
+  max-inline-size: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .usage-model-name {
-  max-inline-size: 10rem;
+  max-inline-size: 140px;
 }
 
-/* A narrow main column (1024 px windows, the compact shell): the two text columns give way so
-   every number and the check stay in view without sideways scrolling. */
-@container usage (max-width: 800px) {
-  .usage-thread-title {
-    max-inline-size: 8rem;
-  }
-
-  .usage-model-name {
-    max-inline-size: 6.5rem;
-  }
+.usage-thread-meta,
+.usage-sub,
+.usage-check {
+  display: block;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
 }
-
 
 .usage-thread-meta {
   display: flex;
   gap: var(--s-2);
-  font-size: 12px;
-  color: var(--sand);
-}
-
-
-.usage-table tbody .usage-model {
-  color: var(--sand);
-}
-
-/* ---------- Cross-check badge: a mark and a word, never colour alone ---------- */
-
-.usage-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding-block: 2px;
-  padding-inline: 6px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--canopus);
-  white-space: nowrap;
-  border: 1px solid var(--control);
-}
-
-.usage-check-mark {
-  inline-size: 8px;
-  block-size: 8px;
-  box-sizing: border-box;
-}
-
-.usage-check[data-check='match'] {
-  border-color: var(--oasis);
-}
-
-.usage-check[data-check='match'] .usage-check-mark {
-  background: var(--oasis);
 }
 
 .usage-check[data-check='mismatch'] {
-  border-color: var(--ember);
+  color: var(--bad);
 }
 
-/* Two pixels apart: the halves do not meet. */
-.usage-check[data-check='mismatch'] .usage-check-mark {
-  background:
-    linear-gradient(var(--ember), var(--ember)) 0 0 / 3px 100% no-repeat,
-    linear-gradient(var(--ember), var(--ember)) 100% 0 / 3px 100% no-repeat;
+.usage-paid:not([data-payer='key']) {
+  color: var(--ink-2);
 }
 
-.usage-check[data-check='result_only'] .usage-check-mark {
-  border: 1px solid var(--control);
-}
-
-.usage-check[data-check='otel_only'] .usage-check-mark {
-  border: 2px dotted var(--muted);
-}
-
-.usage-legend {
+.usage-runs-head {
   display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  max-inline-size: 48rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
 }
 
-.usage-legend-title {
+.usage-runs-head h4,
+.usage-h4 {
   margin: 0;
-  font: 700 16px/1.4 var(--f-display);
-  color: var(--canopus);
+  color: var(--ink);
+  font: 600 var(--t-ui)/20px var(--font);
 }
 
-.usage-legend-list {
+.usage-runs-step {
+  display: flex;
+}
+
+.usage-legend dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: var(--s-4);
-  row-gap: var(--s-2);
-  margin: 0;
-  margin-block-start: var(--s-2);
+  gap: var(--s-2) var(--s-4);
+  margin: var(--s-3) 0 0;
 }
 
-.usage-legend-row {
+.usage-legend dl > div {
   display: contents;
 }
 
-.usage-legend-row dt,
-.usage-legend-row dd {
+.usage-legend dd {
   margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
 }
 
-/* ---------- Empty ---------- */
+/* ---------- By bot ---------- */
 
-.usage-empty {
+.usage-share {
+  inline-size: 34%;
+}
+
+.usage-share-line {
   display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-}
-
-.usage-empty-sky {
-  position: relative;
-  block-size: 160px;
-  overflow: hidden;
-  background: var(--night);
-  border: var(--border-card) solid var(--raised);
-}
-
-.usage-empty-stars {
-  position: absolute;
-  inset: 0;
-}
-
-.usage-empty-star {
-  position: absolute;
-  inset-block-end: 56px;
-  inset-inline-start: clamp(var(--s-5), 18%, 160px);
-  animation: usage-empty-rise 1.2s steps(4) 0.2s both;
-}
-
-@keyframes usage-empty-rise {
-  from {
-    transform: translateY(32px);
-  }
-}
-
-.usage-empty-dunes {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline: 0;
-}
-
-.usage-empty-words {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  max-inline-size: 38rem;
-}
-
-.usage-empty-title {
-  margin: 0;
-  font: 700 24px/1.4 var(--f-display);
-  color: var(--canopus);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .usage-bar,
-  .usage-empty-star {
-    animation: none;
-  }
-}
-
-/* ---------- Narrow windows ---------- */
-
-.shell--narrow .usage-plot {
-  grid-template-columns: 48px minmax(0, 1fr);
-  padding-inline: var(--s-2);
-}
-
-.shell--narrow .usage-cap {
-  margin-inline-start: 0;
-}
-
-.shell--narrow .usage-stat + .usage-cap {
-  padding-inline-start: 0;
-  border-inline-start: 0;
-}
-
-/* ---------- P3-B11: estimates, runs with no cost, plan units ---------- */
-
-.usage-plan-units {
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-run-units,
-.usage-run-list-price,
-.usage-run-speed {
-  display: block;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-/* ---------- Your plans (P3-B12) ---------- */
-
-.usage-plans {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding-block: var(--s-5);
-  border-block-start: 1px solid var(--line);
-}
-
-.usage-plans-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.usage-plans-item[data-full='true'] {
-  color: var(--gold);
-}
-
-/* ---------- Spend by bot and the weekly meter (P12-O4) ---------- */
-
-.usage-bots {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  padding-block: var(--s-5);
-  border-block-start: 1px solid var(--line);
-}
-
-.usage-bots-error {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
+  color: var(--ink-2);
 }
 
-.usage-week {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  max-inline-size: 36rem;
-}
-
-.usage-week-range,
-.usage-week-compare {
-  margin: 0;
-}
-
-.usage-week-figures {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s-3);
-}
-
-.usage-week-figures .num-pixel--secondary {
-  color: var(--canopus);
-}
-
-.usage-week[data-change='up'] .usage-week-compare {
-  color: var(--ember);
-}
-
-.usage-week[data-change='down'] .usage-week-compare,
-.usage-week[data-change='same'] .usage-week-compare,
-.usage-week[data-change='first'] .usage-week-compare {
-  color: var(--sand);
-}
-
-.usage-table--bots {
-  max-inline-size: 44rem;
-}
-
-.usage-table--bots tbody th bdi {
-  display: block;
-  max-inline-size: 14rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.usage-bots-uncosted {
-  display: block;
-}
-
-.usage-bots-share-line {
-  display: block;
-  white-space: nowrap;
-}
-
-.usage-bots-share {
-  display: inline-block;
-  vertical-align: middle;
-  inline-size: 4rem;
-  block-size: 8px;
-  margin-inline-end: var(--s-2);
-  background: linear-gradient(to right, var(--gold) var(--share), var(--raised) var(--share));
-}
-
-.usage-bots-share:dir(rtl) {
-  background: linear-gradient(to left, var(--gold) var(--share), var(--raised) var(--share));
-}
-
-.usage-bots-share-text {
-  color: var(--sand);
-  font-size: 12px;
-}
-
-/* ---------- Over time: 7, 30 or 90 days (P5-F1) ---------- */
-
-.usage-head-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
-}
-
-.usage-hijri {
-  border: 1px solid var(--control);
-}
-
-.usage-trend {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  padding-block: var(--s-5);
-  border-block-start: 1px solid var(--line);
-}
-
-.usage-trend-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-3);
-}
-
-.usage-trend-figure {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  margin: 0;
-}
-
-.usage-trend-plot {
-  display: flex;
-  align-items: stretch;
-  gap: var(--s-2);
-}
-
-/* The scale's two ends; the plot itself carries no text, so it can stretch to any width. */
-.usage-trend-scale {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-inline-size: 3.5rem;
-  font: 12px/1 var(--f-body);
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  text-align: end;
-}
-
-.usage-trend-svg {
-  display: block;
+.usage-share-bar {
   flex: 1;
-  min-inline-size: 0;
-  block-size: 160px;
+  max-inline-size: 180px;
+  min-inline-size: 48px;
+  block-size: 8px;
+  overflow: hidden;
+  background: var(--hover);
+  border-radius: 4px;
 }
 
-/* Days in a quiet colour that still reads on both themes; today in gold, the one accent. */
-.usage-trend-bar {
-  fill: var(--muted);
+.usage-share-bar::before {
+  content: '';
+  display: block;
+  inline-size: calc(var(--used) * 100%);
+  block-size: 100%;
+  background: var(--c-1);
+  border-radius: inherit;
 }
 
-.usage-trend-bar[data-today='true'] {
-  fill: var(--gold);
-}
+/* ---------- Ways to spare a plan, and what a plan is worth ---------- */
 
-.usage-trend-base {
-  stroke: var(--muted);
-  stroke-width: 2px;
-  vector-effect: non-scaling-stroke;
-}
-
-.usage-trend-grid {
-  stroke: var(--line);
-  stroke-width: 1px;
-  stroke-dasharray: 4 4;
-  vector-effect: non-scaling-stroke;
-}
-
-/* The first day at the start of the reading direction, today at its end. */
-.usage-trend-axis {
-  display: flex;
-  justify-content: space-between;
-  margin-inline-start: calc(3.5rem + var(--s-2));
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--sand);
-}
-
-.usage-trend-days .usage-table {
-  max-inline-size: 48rem;
-}
-
-/* ---------- Cache share by conversation, ways to save tokens (P9-F1) ---------- */
-
-/* Folded under the per-bot table; its words may wrap at 360 px rather than widen the page. */
-.usage-threads > summary {
-  inline-size: auto;
-  max-inline-size: 100%;
-}
-
-.usage-threads[open] {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.usage-threads p {
-  margin: 0;
-}
-
-.usage-table--threads {
-  max-inline-size: 36rem;
-}
-
-.usage-savings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding-block: var(--s-4);
-  border-block-start: 1px solid var(--line);
-}
-
-.usage-savings p {
-  margin: 0;
-}
-
-.usage-savings .phone-check {
-  align-items: flex-start;
+.usage-savings-item + .usage-savings-item {
+  padding-block-start: var(--s-2);
 }
 
 .usage-savings .field-hint {
   max-inline-size: 60ch;
   overflow-wrap: anywhere;
-  padding-inline-start: calc(20px + var(--s-2));
 }
 
-/* Plan value (2026-12-17): plan usage at API list prices. Figures roll up in tabular digits so
-   nothing reflows; the refresh bar slides in pixel steps (transform only); all at rest under
-   reduced motion. */
-.plan-value {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding-block: var(--s-4);
+.empty-note + .usage-savings,
+.usage-savings + .plan-tokens {
+  padding-block-start: 28px;
   border-block-start: 1px solid var(--line);
 }
 
-.plan-value p {
-  margin: 0;
+/* Each plan's name heads its own models. */
+.plan-tokens-plan > th {
+  padding-block-start: var(--s-4);
+  color: var(--ink);
+  font-weight: 560;
 }
 
-.plan-value-honest,
-.plan-value-source {
-  max-inline-size: 70ch;
-  overflow-wrap: anywhere;
+.plan-tokens-plan span {
+  margin-inline-start: var(--s-2);
+  color: var(--ink-2);
+  font-weight: 400;
 }
 
-.plan-value-refresh {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+.price-refresh {
+  display: grid;
+  justify-items: start;
   gap: var(--s-2);
 }
 
-.plan-value-refresh > .plan-value-changes,
-.plan-value-refresh > .connections-error {
-  flex-basis: 100%;
-}
-
-.plan-value-progress {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-.plan-value-progress-track {
-  position: relative;
-  display: block;
-  inline-size: 120px;
-  block-size: 4px;
-  overflow: hidden;
-  background: var(--raised);
-}
-
-.plan-value-progress-bar {
+/* Always there, so a screen reader hears what lands in it; it takes no room while it is empty. */
+.price-refresh > :empty {
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  inline-size: 40%;
-  background: var(--gold);
-  animation: plan-value-slide 1.2s steps(12) infinite;
 }
 
-@keyframes plan-value-slide {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(250%);
-  }
-}
-
-@keyframes plan-value-slide-rtl {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(-250%);
-  }
-}
-
-[dir='rtl'] .plan-value-progress-bar {
-  animation-name: plan-value-slide-rtl;
-}
-
-.plan-value[data-motion='still'] .plan-value-progress-bar {
-  animation: none;
-  transform: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .plan-value-progress-bar {
-    animation: none;
-    transform: none;
-  }
-}
-
-.plan-value-change-list {
+.price-refresh ul {
   margin: 0;
   padding-inline-start: var(--s-4);
-}
-
-.plan-value-account {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-2);
-  padding-block-start: var(--s-3);
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
-.plan-value-engine {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.plan-value-line,
-.plan-value-usd {
-  font-variant-numeric: tabular-nums;
-}
-
-.plan-value-line {
-  overflow-wrap: anywhere;
-}
-
-.plan-value-table td,
-.plan-value-table th[scope='row'] {
-  vertical-align: top;
-}
-
-.plan-value-tokens {
-  display: block;
-  font-variant-numeric: tabular-nums;
-}
-
-.plan-value-model {
-  overflow-wrap: anywhere;
-}
-
-.plan-value-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--s-2);
-}
-
-.plan-value-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  min-inline-size: 0;
-}
-
-.plan-value-field input {
-  inline-size: 14rem;
-  max-inline-size: 100%;
-}
-
-.plan-value-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
+  color: var(--ink-2);
 }

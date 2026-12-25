@@ -8,84 +8,69 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
+import { APP_LANG, useT, type MessageKey } from '../i18n';
 import type { ThreadSummary } from '../bridge';
-import { Badge, Dunes, Planet, PixelIcon, Starfield, Suhail, useReducedMotion, type BadgeArt, type SkinArt } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { Planet } from '../planets/Planet';
+import { botPlanetState } from '../planets/state';
+import { Sun } from '../planets/Sun';
+import type { PlanetSkin } from '../planets/looks';
+import { REWARD_NAME } from '../trophies/model';
+import { Badge, type BadgeId } from '../trophies/RewardArt';
+import { useReducedMotion } from '../motion/reducedMotion';
+import type { LiveRun } from '../shell/liveRuns';
+import { sinceWords } from '../shell/shortWhen';
+import { useMinute } from '../shell/useMinute';
+import { useWindowHeight } from '../shell/useWindowWidth';
 import type { EquippedView } from '../bridge';
-import { comet, type Pixel } from '../sprites/art';
-import { Pixels } from '../sprites/Pixels';
-import { fillTemplate, formatUsd, type BotState, type BotView, type RoomView } from './model';
+import { MenuList, type MenuEntry } from './MenuList';
+import { fillTemplate, formatUsd, helperWords, STATE_WORD, type BotState, type BotView, type RoomView, type Wait } from './model';
 import type { Handoff } from './live';
+import { SkyMenu } from './SkyMenu';
 import {
   bodyAt,
   COMET_STEP_MS,
   COMET_STEPS,
   cometAt,
-  linkDots,
+  linkLine,
+  nameLines,
   nextStepIn,
-  orbitDots,
-  skyStars,
-  PLANET_FRAME,
+  ORBIT_LEAN,
+  PLANET_RISE,
   skyGeometry,
+  skyHeight,
+  skyStars,
+  sunFrom,
+  WORDS_HEIGHT,
+  wordsShift,
   type Point,
 } from './layout';
 
-const STATE_WORD: Record<BotState, MessageKey> = {
-  idle: 'botStateIdle',
-  thinking: 'botStateThinking',
-  waiting: 'botStateWaiting',
-  error: 'botStateError',
-};
+const LIST = new Intl.ListFormat(APP_LANG, { type: 'conjunction', style: 'long' });
 
-const LISTS: Record<Locale, Intl.ListFormat> = {
-  ar: new Intl.ListFormat('ar', { type: 'conjunction', style: 'long' }),
-  en: new Intl.ListFormat('en', { type: 'conjunction', style: 'long' }),
-};
-
-/** Until the sky is measured (and in jsdom, which has no layout): a 1280x800 window's sky. */
-const FALLBACK = { width: 760, height: 440 };
+/** Until the sky is measured (and in jsdom, which has no layout): beside the sidebar in a 1280 px window. */
+const FALLBACK_WIDTH = 1004;
+/** The stars thin out over this many pixels where the sky runs into the page. */
+const FADE = 56;
 const HOLD_KEY = 'majarra.galaxy.hold';
-/** About how tall a planet's menu is (three items), to place it under or over the planet. */
-const MENU_HEIGHT = 170;
-
-const COMET_ART = comet();
-
-/** "Your turn" mark over a planet waiting for you: a gold speech bubble with a pixel "!". */
-const WAIT_ROWS = ['#######', '###.###', '###.###', '###.###', '#######', '###.###', '#######', '.##....', '.#.....'];
-const WAIT_ART: Pixel[] = WAIT_ROWS.flatMap((row, y) =>
-  [...row].flatMap((ch, x): Pixel[] => {
-    if (ch === '#') return [{ x, y, fill: 'var(--gold)' }];
-    return y < 7 && ch === '.' ? [{ x, y, fill: 'var(--night)' }] : [];
-  }),
-);
-
-/** Sun glow: three stepped discs of gold, one pixel each, no gradient (BRAND.md §5). */
-function corona(r: number): Pixel[] {
-  const out: Pixel[] = [];
-  const R = Math.ceil(r);
-  for (let y = -R; y <= R; y++) {
-    for (let x = -R; x <= R; x++) {
-      const d = Math.hypot(x, y);
-      if (d > r) continue;
-      out.push({ x, y, fill: 'var(--gold)', o: d <= r * 0.5 ? 0.16 : d <= r * 0.75 ? 0.1 : 0.06 });
-    }
-  }
-  return out;
-}
+/** Half a planet's menu and some air, to keep it inside the sky's sides. */
+const MENU_HALF = 144;
 
 export interface GalaxyHomeProps {
-  /** Suhail's opening words for the time of day ("صباح الخير."), said before the sky's news. */
-  greeting?: string;
   bots: readonly BotView[];
   rooms: readonly RoomView[];
-  /** Rail threads, newest first: a bot's latest chat to continue. */
+  /** Every chat, newest first: a bot's latest chat to continue. */
   threads: readonly ThreadSummary[];
   /** Comets in flight (room hand-offs). */
   handoffs: readonly Handoff[];
-  /** What each bot spent today, in USD. */
+  /** Runs in progress: how long a bot has been working. */
+  runs?: readonly LiveRun[];
+  /** What each bot's runs cost on the person's own key today, in USD. */
   spend?: ReadonlyMap<string, number>;
   onOpenMemory?: (() => void) | undefined;
   memoryOpen?: boolean;
+  /** A press on a planet: its chat, wherever it is most needed. */
+  onOpenBot: (botId: string) => void;
   onOpenThread: (thread: ThreadSummary) => void;
   onChatBot: (botId: string) => void;
   onEditBot: (botId: string) => void;
@@ -96,55 +81,57 @@ export interface GalaxyHomeProps {
   look?: EquippedView;
 }
 
-/** One line in Suhail's voice: who is waiting for you, who is working, who stopped. */
-export function skySaying(
-  bots: readonly BotView[],
-  t: (key: MessageKey) => string,
-  locale: Locale,
-): string {
+/** The sky in a line, for a screen reader: who is waiting for you, who is working, who stopped. */
+export function skySaying(bots: readonly BotView[], t: (key: MessageKey) => string): string {
   if (bots.length === 0) return t('galaxySayNoBots');
   const names = (state: BotState) => bots.filter((b) => b.state === state).map((b) => b.name);
+  const waits = (wait: Wait) => bots.filter((b) => b.state === 'waiting' && (b.wait ?? 'approval') === wait).map((b) => b.name);
   const line = (list: string[], one: MessageKey, many: MessageKey) =>
     list.length === 0
       ? []
       : [
           list.length === 1
             ? fillTemplate(t(one), { name: list[0] ?? '' })
-            : fillTemplate(t(many), { names: LISTS[locale].format(list) }),
+            : fillTemplate(t(many), { names: LIST.format(list) }),
         ];
   const parts = [
-    ...line(names('waiting'), 'galaxySayWaitingOne', 'galaxySayWaitingMany'),
+    ...line(waits('approval'), 'galaxySayWaitingOne', 'galaxySayWaitingMany'),
+    ...line(waits('question'), 'galaxySayQuestionOne', 'galaxySayQuestionMany'),
+    ...line(waits('signIn'), 'galaxySaySignInOne', 'galaxySaySignInMany'),
+    ...line(waits('plan'), 'galaxySayPlanOne', 'galaxySayPlanMany'),
     ...line(names('thinking'), 'galaxySayWorkingOne', 'galaxySayWorkingMany'),
+    ...line(names('limit'), 'galaxySayLimitOne', 'galaxySayLimitMany'),
     ...line(names('error'), 'galaxySayErrorOne', 'galaxySayErrorMany'),
   ];
   return parts.length > 0 ? parts.join(' ') : t('galaxySayQuiet');
 }
 
-type Item = { kind: 'sun' } | { kind: 'bot'; bot: BotView } | { kind: 'room'; room: RoomView } | { kind: 'add' };
+type Item = { kind: 'sun' } | { kind: 'bot'; bot: BotView } | { kind: 'add' };
 
 /**
- * The galaxy home (P2-F1, UX.md §3 "Home"): you as the Sun, your bots as planets on tilted
- * orbits that turn in steps, rooms as dotted constellations between their members, a gold ring
- * and a "your turn" mark on a bot waiting for you, a pulsing halo on one that works, and a comet
- * when a room hands the turn from one member to the next.
+ * The sky on Home (P2-F1): you as the Sun, your bots as planets on tilted orbits, lit by that Sun,
+ * and a comet when a room hands the turn from one member to the next. How a planet turns says what
+ * its bot does, and the words under it say it too; layout.ts keeps those words clear of everything.
  *
  * Motion costs nothing between steps: a single timeout wakes for the next orbit step (or comet
  * step) and nothing else runs. The orbits hold still while the pointer or focus is in the sky,
- * while the window is hidden, when the person holds the sky, and always under reduced motion
- * (then the comet is a still mark halfway along, and the pulse is its first frame).
+ * while the window is hidden, when the person keeps the planets still, and always under reduced
+ * motion (then the comet is a still mark halfway along).
  *
- * For screen readers it is a list of buttons, the Sun first, then each bot ("الباحث، يشتغل"),
- * then the rooms; arrow keys move between them in reading order (mirrored in Arabic).
+ * For screen readers it is a list of buttons, the Sun first, then each bot ("Researcher, Working");
+ * arrow keys move between them. A press opens the bot's chat; a right click, the menu key or Alt+Down
+ * shows what else it can do.
  */
 export function GalaxyHome({
-  greeting,
   bots,
   rooms,
   threads,
   handoffs,
+  runs,
   spend,
   onOpenMemory,
   memoryOpen = false,
+  onOpenBot,
   onOpenThread,
   onChatBot,
   onEditBot,
@@ -154,27 +141,26 @@ export function GalaxyHome({
   look,
 }: GalaxyHomeProps) {
   const t = useT();
-  const locale = useLocale();
   const still = useReducedMotion(reducedMotion);
   const listId = useId();
+  const now = useMinute();
   const skyRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState(FALLBACK);
-  const g = useMemo(() => skyGeometry(size.width, size.height, bots.length), [size, bots.length]);
-  const dots = useMemo(() => orbitDots(g), [g]);
-  const stars = useMemo(() => skyStars(g), [g]);
+  const [width, setWidth] = useState(FALLBACK_WIDTH);
+  const windowHeight = useWindowHeight();
+  const count = bots.length;
+  const names = bots.map((b) => b.name).join('\n');
+  const g = useMemo(() => {
+    const one = skyGeometry(width, skyHeight(width, windowHeight, count), count);
+    return nameLines(names.split('\n'), one.words) === 1 ? one : skyGeometry(width, skyHeight(width, windowHeight, count, 2), count, 2);
+  }, [width, windowHeight, count, names]);
+  const stars = useMemo(() => skyStars(g, FADE), [g]);
 
   useLayoutEffect(() => {
     const el = skyRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const read = () => {
-      const { width, height } = el.getBoundingClientRect();
-      if (width > 0 && height > 0) {
-        setSize((old) =>
-          Math.round(old.width) === Math.round(width) && Math.round(old.height) === Math.round(height)
-            ? old
-            : { width: Math.round(width), height: Math.round(height) },
-        );
-      }
+      const wide = Math.round(el.getBoundingClientRect().width);
+      if (wide > 0) setWidth(wide);
     };
     read();
     const ro = new ResizeObserver(read);
@@ -198,15 +184,13 @@ export function GalaxyHome({
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
-  const toggleHold = () => {
-    setHold((h) => {
-      try {
-        localStorage.setItem(HOLD_KEY, h ? '0' : '1');
-      } catch {
-        // A full or blocked store only loses the choice for next time.
-      }
-      return !h;
-    });
+  const keepStill = (on: boolean) => {
+    setHold(on);
+    try {
+      localStorage.setItem(HOLD_KEY, on ? '1' : '0');
+    } catch {
+      // A full or blocked store only loses the choice for next time.
+    }
   };
   const turning = !still && !hold && !pointerIn && !focusIn && !hidden;
 
@@ -231,11 +215,11 @@ export function GalaxyHome({
     let timer: ReturnType<typeof setTimeout> | undefined;
     const elapsedNow = () => banked.current + (since.current === null ? 0 : performance.now() - since.current);
     const schedule = () => {
-      let wait = turning ? nextStepIn(g, elapsedNow()) : Infinity;
+      let wait = turning ? nextStepIn(elapsedNow()) : Infinity;
       if (flying) {
-        const now = Date.now();
+        const at = Date.now();
         for (const h of handoffs) {
-          const age = now - h.at;
+          const age = at - h.at;
           if (age < COMET_STEPS * COMET_STEP_MS) wait = Math.min(wait, COMET_STEP_MS - (age % COMET_STEP_MS));
         }
       }
@@ -247,7 +231,7 @@ export function GalaxyHome({
     };
     schedule();
     return () => clearTimeout(timer);
-  }, [turning, flying, g, handoffs]);
+  }, [turning, flying, handoffs]);
 
   // --- Where everything is ---------------------------------------------------------------------
   const pos = useMemo(() => {
@@ -259,19 +243,15 @@ export function GalaxyHome({
     return map;
   }, [bots, g, clock.elapsed, still]);
 
+  // A room's line shows only while it says something: the room is pointed at, or hands a turn over.
   const [litRoom, setLitRoom] = useState<string | null>(null);
-  const links = rooms.map((room) => {
-    const pts = room.botIds.flatMap((id) => {
-      const p = pos.get(id);
-      return p ? [p] : [];
-    });
-    let d = '';
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1];
-      const b = pts[i];
-      if (a && b) d += linkDots(a, b, g.s);
-    }
-    return { id: room.id, d };
+  const clear = g.planet * 0.42;
+  const links = rooms.flatMap((room) => {
+    const handing = handoffs.some((h) => room.botIds.includes(h.from) && room.botIds.includes(h.to));
+    if (room.id !== litRoom && !handing) return [];
+    const pts = room.botIds.flatMap((id) => pos.get(id) ?? []);
+    const d = pts.map((p, i) => (i === 0 ? '' : linkLine(pts[i - 1] ?? p, p, clear))).join('');
+    return [{ id: room.id, d }];
   });
 
   // --- Keyboard: one tab stop, arrows in reading order ------------------------------------------
@@ -279,10 +259,8 @@ export function GalaxyHome({
     { kind: 'sun' },
     ...bots.map((bot): Item => ({ kind: 'bot', bot })),
     ...(bots.length === 0 && onAddBot ? [{ kind: 'add' } as Item] : []),
-    ...rooms.map((room): Item => ({ kind: 'room', room })),
   ];
-  const keyOf = (item: Item) =>
-    item.kind === 'bot' ? `bot:${item.bot.id}` : item.kind === 'room' ? `room:${item.room.id}` : item.kind;
+  const keyOf = (item: Item) => (item.kind === 'bot' ? `bot:${item.bot.id}` : item.kind);
   const [activeKey, setActiveKey] = useState('sun');
   const active = items.some((i) => keyOf(i) === activeKey) ? activeKey : 'sun';
   const refs = useRef(new Map<string, HTMLButtonElement>());
@@ -291,10 +269,8 @@ export function GalaxyHome({
     refs.current.get(key)?.focus();
   };
   const onListKey = (e: ReactKeyboardEvent) => {
-    if (menu) return;
-    const rtl = locale === 'ar';
-    const next = ['ArrowDown', rtl ? 'ArrowLeft' : 'ArrowRight'];
-    const prev = ['ArrowUp', rtl ? 'ArrowRight' : 'ArrowLeft'];
+    const next = ['ArrowDown', 'ArrowRight'];
+    const prev = ['ArrowUp', 'ArrowLeft'];
     const at = items.findIndex((i) => keyOf(i) === active);
     let to = -1;
     if (next.includes(e.key)) to = (at + 1) % items.length;
@@ -310,61 +286,35 @@ export function GalaxyHome({
   // --- A planet's small menu -------------------------------------------------------------------
   const [menu, setMenu] = useState<string | null>(null);
   const menuBot = bots.find((b) => b.id === menu) ?? null;
-  const menuRef = useRef<HTMLDivElement>(null);
-  const closeMenu = (refocus: boolean) => {
-    const id = menu;
-    setMenu(null);
-    if (refocus && id) refs.current.get(`bot:${id}`)?.focus();
-  };
-  useEffect(() => {
-    if (!menu) return;
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as Node | null;
-      if (menuRef.current?.contains(target) || refs.current.get(`bot:${menu}`)?.contains(target)) return;
-      setMenu(null);
-    };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [menu]);
-  const onMenuKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const entries = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-    const at = entries.indexOf(document.activeElement as HTMLElement);
-    let to = -1;
-    if (e.key === 'ArrowDown') to = (at + 1) % entries.length;
-    else if (e.key === 'ArrowUp') to = (at - 1 + entries.length) % entries.length;
-    else if (e.key === 'Home') to = 0;
-    else if (e.key === 'End') to = entries.length - 1;
-    else if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      closeMenu(true);
-      return;
-    } else if (e.key === 'Tab') {
-      setMenu(null);
-      return;
-    }
-    if (to < 0) return;
-    e.preventDefault();
-    entries[to]?.focus();
-  };
-  const latestThread = (botId: string) => threads.find((th) => th.botId === botId) ?? null;
-  const act = (run: () => void) => () => {
-    setMenu(null);
-    run();
+  const menuAt = menuBot && pos.get(menuBot.id);
+  const menuItems = (bot: BotView): MenuEntry[] => {
+    // Its own chats only: not a room's, nor a part it handed to a helper.
+    const last = threads.find((th) => th.botId === bot.id && !th.roomId && !th.parentThreadId);
+    return [
+      ...(last ? [{ id: 'last', icon: 'resume' as const, label: t('galaxyContinue'), run: () => onOpenThread(last) }] : []),
+      { id: 'new', icon: 'chat', label: fillTemplate(t('botChatWith'), { name: bot.name }), run: () => onChatBot(bot.id) },
+      { id: 'edit', icon: 'edit', label: fillTemplate(t('galaxyEdit'), { name: bot.name }), run: () => onEditBot(bot.id) },
+    ];
   };
 
   // --- Drawing ---------------------------------------------------------------------------------
-  const s = g.s;
-  const frame = PLANET_FRAME * s;
   const at = (p: Point, z?: number): CSSProperties =>
     ({ '--x': `${p.x}px`, '--y': `${p.y}px`, ...(z === undefined ? {} : { zIndex: z }) }) as CSSProperties;
-  const artW = Math.floor(g.width / s);
-  const artH = Math.floor(g.height / s);
-  const glow = useMemo(() => corona(15 * 1.15), []);
-  const stateWord = (b: BotView) => t(STATE_WORD[b.state]);
-  const named = (b: BotView) => fillTemplate(t('galaxyPlanetName'), { name: b.name, state: stateWord(b) });
-  const saying = skySaying(bots, t, locale);
+  /** Its state, and how long it has been at work once that is a minute or more. */
+  const stateWords = (b: BotView) => {
+    const since = b.state === 'thinking' ? runs?.find((r) => r.botId === b.id)?.since : undefined;
+    return since === undefined || now - since < 60_000 ? t(STATE_WORD[b.state]) : fillTemplate(t('galaxyWorkingFor'), { time: sinceWords(since, now, t) });
+  };
+  const named = (b: BotView) => {
+    const name = fillTemplate(t('galaxyPlanetName'), { name: b.name, state: stateWords(b) });
+    return [name, helperWords(b, t), badgeWords(b)].filter(Boolean).join(', ');
+  };
+  /** The mark a bot wears beside its planet, in words. */
+  const badgeWords = (b: BotView) => {
+    const badge = look?.badges[b.id];
+    return badge ? fillTemplate(t('galaxyBadge'), { badge: t(REWARD_NAME[badge as BadgeId]) }) : null;
+  };
+  const saying = skySaying(bots, t);
 
   const comets = handoffs.flatMap((h) => {
     const a = pos.get(h.from);
@@ -372,28 +322,27 @@ export function GalaxyHome({
     if (!a || !b) return [];
     const step = still ? COMET_STEPS / 2 : Math.floor((clock.now - h.at) / COMET_STEP_MS);
     if (step >= COMET_STEPS) return [];
-    return [{ id: h.id, p: cometAt(a, b, step, s), toward: b.x >= a.x ? 1 : -1 }];
+    return [{ id: h.id, p: cometAt(a, b, step), toward: b.x >= a.x ? 1 : -1 }];
   });
-
-  const menuAt = (() => {
-    if (!menuBot) return null;
-    const p = pos.get(menuBot.id);
-    if (!p) return null;
-    // Under the planet when it fits, else over it; the sky does not clip it either way.
-    const below = p.y + frame / 2 + MENU_HEIGHT + 30 <= g.height || p.y - frame / 2 - MENU_HEIGHT < 0;
-    const x = Math.min(Math.max(p.x, 130), g.width - 130);
-    return { x, y: below ? p.y + frame / 2 + 30 : p.y - frame / 2 - 6, below };
-  })();
 
   return (
     <div className="galaxy" data-turning={turning || undefined} data-still={still || undefined} data-look={look?.theme ?? undefined}>
-      <p className="galaxy-say" aria-live="polite">
-        {greeting ? `${greeting} ${saying}` : saying}
+      <SkyMenu
+        bots={bots}
+        rooms={rooms}
+        onAddBot={onAddBot}
+        onChatRoom={onChatRoom}
+        onPointRoom={setLitRoom}
+        hold={still || count === 0 ? undefined : { on: hold, onChange: keepStill }}
+      />
+      <p className="sr-only" aria-live="polite">
+        {saying}
       </p>
       <div
         ref={skyRef}
         className="galaxy-sky"
-        style={{ '--s': `${s}px` } as CSSProperties}
+        data-lines={g.lines === 2 ? 2 : undefined}
+        style={{ blockSize: g.height, '--words': `${g.words}px` } as CSSProperties}
         onPointerEnter={() => setPointerIn(true)}
         onPointerLeave={() => setPointerIn(false)}
         onFocus={() => setFocusIn(true)}
@@ -401,40 +350,22 @@ export function GalaxyHome({
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false);
         }}
       >
-        <div className="galaxy-backdrop" aria-hidden="true">
-          <Starfield scale={s} className="galaxy-stars" />
-        </div>
-        <svg
-          className="galaxy-art"
-          width={artW * s}
-          height={artH * s}
-          viewBox={`0 0 ${artW} ${artH}`}
-          shapeRendering="crispEdges"
-          aria-hidden="true"
-          focusable="false"
-        >
+        <svg className="galaxy-art" width={g.width} height={g.height} viewBox={`0 0 ${g.width} ${g.height}`} aria-hidden="true" focusable="false">
           <path className="galaxy-haze" d={stars.haze} />
           <path className="galaxy-dust" d={stars.dust} />
           <path className="galaxy-star" d={stars.bright} />
-          <path className="galaxy-orbit galaxy-orbit--far" d={dots.far} />
-          <g transform={`translate(${g.cx / s} ${g.cy / s})`}>
-            <Pixels pixels={glow} />
+          <g transform={`rotate(${(ORBIT_LEAN * 180) / Math.PI} ${g.cx} ${g.cy})`}>
+            {g.rings.map((ring, i) => (
+              <ellipse key={i} className="galaxy-orbit" cx={g.cx} cy={g.cy} rx={ring.rx} ry={ring.ry} />
+            ))}
           </g>
-          {links.map((l, i) => (
-            <path
-              key={l.id}
-              className="galaxy-link"
-              data-room={l.id}
-              data-lit={litRoom === l.id || undefined}
-              data-style={i % 3}
-              d={l.d}
-            />
+          {links.map((l) => (
+            <path key={l.id} className="galaxy-link" data-room={l.id} d={l.d} />
           ))}
-          <path className="galaxy-orbit galaxy-orbit--near" d={dots.near} />
         </svg>
 
         <ul id={listId} className="galaxy-list" aria-label={t('galaxySkyLabel')} onKeyDown={onListKey}>
-          <li className="galaxy-at galaxy-sun" style={at({ x: g.cx, y: g.cy }, g.cy)}>
+          <li className="galaxy-at galaxy-sun" style={at({ x: g.cx, y: g.cy })}>
             <button
               type="button"
               ref={(el) => {
@@ -450,24 +381,23 @@ export function GalaxyHome({
               onFocus={() => setActiveKey('sun')}
               onClick={onOpenMemory}
             >
-              <Suhail scale={s + 1} reducedMotion={still} />
+              <Sun size={g.sun} glow />
               <span className="galaxy-sun-name">{t('galaxyYou')}</span>
             </button>
           </li>
 
-          {bots.map((bot) => {
+          {bots.map((bot, i) => {
             const p = pos.get(bot.id);
-            if (!p) return null;
+            const size = g.slots[i]?.size;
+            if (!p || !size) return null;
             const key = `bot:${bot.id}`;
-            const open = menu === bot.id;
             return (
               <li
                 key={bot.id}
                 className="galaxy-at galaxy-planet"
                 data-state={bot.state}
                 data-far={p.y < g.cy || undefined}
-                data-edge={p.x < 84 ? 'start' : p.x > g.width - 84 ? 'end' : undefined}
-                style={at(p, open ? 9999 : p.y)}
+                style={{ ...at(p), '--planet': `${size}px`, '--dx': `${Math.round(wordsShift(g, p.x))}px` } as CSSProperties}
               >
                 <button
                   type="button"
@@ -478,110 +408,64 @@ export function GalaxyHome({
                   className="galaxy-planet-button"
                   tabIndex={active === key ? 0 : -1}
                   aria-label={named(bot)}
-                  aria-haspopup="menu"
-                  aria-expanded={open}
+                  aria-keyshortcuts="Alt+ArrowDown"
+                  title={[bot.name, badgeWords(bot)].filter(Boolean).join(', ')}
                   data-bot={bot.id}
                   onFocus={() => setActiveKey(key)}
-                  onClick={() => setMenu(open ? null : bot.id)}
+                  onClick={() => onOpenBot(bot.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu(bot.id);
+                  }}
                   onKeyDown={(e) => {
-                    if (e.key === 'ArrowDown' && e.altKey) {
-                      e.preventDefault();
-                      setMenu(bot.id);
-                    }
+                    if (e.key !== 'ArrowDown' || !e.altKey) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setMenu(bot.id);
                   }}
                 >
                   <Planet
                     color={bot.color}
-                    {...(bot.state === 'idle'
-                      ? { state: 'idle' as const }
-                      : { state: bot.state, label: stateWord(bot) })}
-                    scale={s}
+                    id={bot.id}
+                    state={botPlanetState(bot.state)}
+                    label={t(STATE_WORD[bot.state])}
+                    size={size}
+                    moons={bot.helpers ?? 0}
+                    sun={sunFrom(g, p)}
                     reducedMotion={still}
                     className="galaxy-planet-art"
-                    skin={look?.skins[bot.id] as SkinArt | undefined}
+                    skin={look?.skins[bot.id] as PlanetSkin | undefined}
                   />
-                  {look?.badges[bot.id] && <Badge id={look.badges[bot.id] as BadgeArt} scale={s} className="galaxy-badge" />}
-                  {bot.state === 'waiting' && (
-                    <svg
-                      className="sprite galaxy-wait"
-                      width={7 * s}
-                      height={9 * s}
-                      viewBox="0 0 7 9"
-                      shapeRendering="crispEdges"
-                      aria-hidden="true"
-                      focusable="false"
-                    >
-                      <Pixels pixels={WAIT_ART} />
-                    </svg>
-                  )}
-                  {/* The name isolates inside, so the label keeps the sky's direction for its placement. */}
-                  <span className="galaxy-planet-name">
-                    <bdi>{bot.name}</bdi>
+                  {look?.badges[bot.id] && <Badge id={look.badges[bot.id] as BadgeId} size={16} className="galaxy-badge" />}
+                  <span className="galaxy-words">
+                    <span className="galaxy-planet-name">
+                      <bdi>{bot.name}</bdi>
+                    </span>{' '}
+                    <span className="galaxy-planet-state">{stateWords(bot)}</span>
                   </span>
-                  {bot.state !== 'idle' && <span className="galaxy-planet-state">{stateWord(bot)}</span>}
                 </button>
               </li>
             );
           })}
 
           {bots.length === 0 && onAddBot && (
-            <li className="galaxy-at galaxy-add" style={at({ x: g.cx, y: g.cy + (g.rings[0]?.ry ?? 0) }, 5000)}>
+            <li className="galaxy-at galaxy-add" style={at({ x: g.cx, y: g.cy + (g.rings[0]?.ry ?? 0) })}>
               <button
                 type="button"
                 ref={(el) => {
                   if (el) refs.current.set('add', el);
                   else refs.current.delete('add');
                 }}
-                className="btn btn-ghost btn-small"
+                className="btn btn-small"
                 data-bot-add=""
                 tabIndex={active === 'add' ? 0 : -1}
                 aria-haspopup="dialog"
                 onFocus={() => setActiveKey('add')}
                 onClick={onAddBot}
               >
-                <PixelIcon name="plus" scale={2} />
+                <LineIcon name="plus" />
                 <span>{t('addFirstBot')}</span>
               </button>
-            </li>
-          )}
-
-          {rooms.length > 0 && (
-            <li className="galaxy-rooms">
-              <ul className="galaxy-rooms-list" aria-label={t('roomsNav')}>
-                {rooms.map((room, i) => {
-                  const key = `room:${room.id}`;
-                  const members = room.botIds.flatMap((id) => bots.filter((b) => b.id === id).map((b) => b.name));
-                  return (
-                    <li key={room.id}>
-                      <button
-                        type="button"
-                        ref={(el) => {
-                          if (el) refs.current.set(key, el);
-                          else refs.current.delete(key);
-                        }}
-                        className="galaxy-room"
-                        data-style={i % 3}
-                        tabIndex={active === key ? 0 : -1}
-                        aria-label={fillTemplate(t('galaxyRoomName'), {
-                          name: room.name,
-                          members: LISTS[locale].format(members),
-                        })}
-                        onFocus={() => {
-                          setActiveKey(key);
-                          setLitRoom(room.id);
-                        }}
-                        onBlur={() => setLitRoom(null)}
-                        onPointerEnter={() => setLitRoom(room.id)}
-                        onPointerLeave={() => setLitRoom(null)}
-                        onClick={() => onChatRoom(room.id)}
-                      >
-                        <span className="galaxy-room-mark" aria-hidden="true" />
-                        <span dir="auto">{room.name}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
             </li>
           )}
         </ul>
@@ -594,93 +478,36 @@ export function GalaxyHome({
               data-still={still || undefined}
               style={{ ...at(c.p), '--toward': c.toward } as CSSProperties}
             >
-              <svg
-                className="sprite galaxy-comet-art"
-                width={12 * (s + 2)}
-                height={5 * (s + 2)}
-                viewBox="0 0 12 5"
-                shapeRendering="crispEdges"
-                focusable="false"
-              >
-                <Pixels pixels={COMET_ART} />
+              <svg className="galaxy-comet-art" width={52} height={12} viewBox="0 0 52 12" focusable="false">
+                <path d="M7 1.6 52 6 7 10.4z" opacity="0.35" />
+                <circle cx="6" cy="6" r="4.6" />
               </svg>
             </span>
           ))}
         </div>
 
-        <Dunes scale={s + 1} className="galaxy-dunes" />
-
         {menuBot && menuAt && (
           <div
-            ref={menuRef}
-            className="galaxy-at galaxy-menu"
-            data-below={menuAt.below || undefined}
-            style={at({ x: menuAt.x, y: menuAt.y }, 10000)}
-            onKeyDown={onMenuKey}
+            className="galaxy-at menu galaxy-menu"
+            style={at({ x: Math.min(Math.max(menuAt.x, MENU_HALF), g.width - MENU_HALF), y: Math.round(menuAt.y + PLANET_RISE * g.planet + WORDS_HEIGHT[g.lines] + 4) })}
           >
             <p className="galaxy-menu-head" id={`${listId}-menu`}>
-              <span className="galaxy-menu-name">
-                <bdi>{menuBot.name}</bdi>
-              </span>
-              <span className="galaxy-menu-meta">{stateWord(menuBot)}</span>
+              <bdi className="galaxy-menu-name">{menuBot.name}</bdi>
+              <span className="galaxy-menu-meta">{stateWords(menuBot)}</span>
               {spend?.has(menuBot.id) && (
-                <span className="galaxy-menu-meta num-small">
-                  {fillTemplate(t('galaxySpentToday'), { usd: formatUsd(spend.get(menuBot.id) ?? 0) })}
-                </span>
+                <span className="galaxy-menu-meta">{fillTemplate(t('galaxySpentToday'), { usd: formatUsd(spend.get(menuBot.id) ?? 0) })}</span>
               )}
             </p>
-            <div role="menu" aria-labelledby={`${listId}-menu`} className="galaxy-menu-items">
-              {(() => {
-                const thread = latestThread(menuBot.id);
-                return thread ? (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    tabIndex={-1}
-                    className="galaxy-menu-item"
-                    onClick={act(() => onOpenThread(thread))}
-                  >
-                    <PixelIcon name="resume" scale={2} />
-                    <span>{t('galaxyContinue')}</span>
-                  </button>
-                ) : null;
-              })()}
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                className="galaxy-menu-item"
-                onClick={act(() => onChatBot(menuBot.id))}
-              >
-                <PixelIcon name="chat" scale={2} />
-                <span>{fillTemplate(t('botChatWith'), { name: menuBot.name })}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                className="galaxy-menu-item"
-                onClick={act(() => onEditBot(menuBot.id))}
-              >
-                <PixelIcon name="edit" scale={2} />
-                <span>{fillTemplate(t('galaxyEdit'), { name: menuBot.name })}</span>
-              </button>
-            </div>
+            <MenuList
+              key={menuBot.id}
+              labelledBy={`${listId}-menu`}
+              items={menuItems(menuBot)}
+              opener={() => refs.current.get(`bot:${menuBot.id}`) ?? null}
+              onClose={() => setMenu(null)}
+            />
           </div>
-        )}
-
-        {!still && bots.length > 0 && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-small galaxy-hold"
-            aria-pressed={hold}
-            onClick={toggleHold}
-          >
-            {t('galaxyHold')}
-          </button>
         )}
       </div>
     </div>
   );
 }
-

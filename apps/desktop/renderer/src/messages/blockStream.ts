@@ -15,7 +15,7 @@ export interface BlockStream {
 const FENCE = /^```\s*[\w+#.-]*\s*$/u;
 const CLOSE = /^```\s*$/u;
 
-export function createBlockStream(parse: (src: string) => Block[] = parseMarkdown): BlockStream {
+export function createBlockStream(parse: (src: string) => Block[] = (src) => parseMarkdown(src)): BlockStream {
   let last: string | null = null;
   let lastBlocks: readonly Block[] = [];
   let norm = '';

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MAX_CLIPBOARD_TEXT } from '@majarra/shared';
 import { registerClipboardHandler } from '../src/clipboard.js';
 
 type Listener = (event: { trusted: boolean }, payload: unknown) => Promise<unknown>;
@@ -43,7 +44,7 @@ describe('registerClipboardHandler', () => {
   it('refuses invalid payloads without touching the clipboard', async () => {
     const writeText = vi.fn();
     const { call } = setup(writeText);
-    for (const payload of [{ text: '' }, { text: 'x'.repeat(8193) }, { text: 1 }, 'a']) {
+    for (const payload of [{ text: '' }, { text: 'x'.repeat(MAX_CLIPBOARD_TEXT + 1) }, { text: 1 }, 'a']) {
       await expect(call({ trusted: true }, payload)).resolves.toMatchObject({
         ok: false,
         error: { code: 'INVALID_PAYLOAD' },

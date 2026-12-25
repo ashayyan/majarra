@@ -4,19 +4,17 @@ import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
 import { PhoneSection } from '../src/connections/PhoneSection';
 import { getPhone, isPhoneServer, readPhoneSettings, setPhone } from '../src/connections/phoneApi';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge } from '../src/mockBridge';
+import en from '../src/i18n/en.json';
 
 // P11-B2: job news on the phone, through ntfy.
 const SETTINGS = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
 
-function renderPhone(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderPhone(bridge: MajarraBridge) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <PhoneSection bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -49,6 +47,18 @@ describe('P11-B2 phone reader', () => {
 });
 
 describe('P11-B2 your phone section', () => {
+  it('copies the topic through the preload, and says so when it could not', async () => {
+    const user = userEvent.setup();
+    const copyText = vi.fn<(text: string) => Promise<boolean>>(async () => true);
+    renderPhone({ ...createMockBridge({ phone: SETTINGS }), copyText });
+    await user.click(await screen.findByRole('button', { name: en.phoneCopy }));
+    expect(await screen.findByText(en.phoneCopied)).toBeInTheDocument();
+    expect(copyText).toHaveBeenCalledWith(SETTINGS.topic);
+    copyText.mockResolvedValue(false);
+    await user.click(screen.getByRole('button', { name: en.phoneCopy }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.phoneCopyFailed);
+  });
+
   it('shows the topic, turns pushes on and sends a test', async () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ phone: SETTINGS });
@@ -57,7 +67,7 @@ describe('P11-B2 your phone section', () => {
     expect(topic).toHaveValue(SETTINGS.topic);
     expect(topic).toHaveAttribute('readonly');
 
-    await user.click(screen.getByRole('switch', { name: 'Send job news to my phone' }));
+    await user.click(screen.getByRole('switch', { name: en.phoneEnabled }));
     await waitFor(() => expect(bridge.phoneSettings().enabled).toBe(true));
     expect(bridge.phoneSettings().showGoal).toBe(false);
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
@@ -94,11 +104,11 @@ describe('P11-B2 your phone section', () => {
     await waitFor(() => expect(bridge.phoneSettings().server).toBe('https://push.example.com'));
   });
 
-  it('says why a test push failed, in Arabic too', async () => {
+  it('says why a test push failed', async () => {
     const user = userEvent.setup();
-    renderPhone(createMockBridge({ phone: SETTINGS, phoneTestError: 'PHONE_TIMEOUT' }), 'ar');
-    await user.click(await screen.findByRole('button', { name: 'أرسل تجربة' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('تأخر خادم الإشعارات');
+    renderPhone(createMockBridge({ phone: SETTINGS, phoneTestError: 'PHONE_TIMEOUT' }));
+    await user.click(await screen.findByRole('button', { name: 'Send a test' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.phoneTestTimeout);
   });
 
   it('offers a retry when the settings cannot be read', async () => {

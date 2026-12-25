@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { PixelIcon } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
 import { formatRate, liveTokensPerSecond } from './speed';
 
 /** How often the meter reads the clock while a reply streams. */
@@ -23,7 +23,7 @@ export function LiveSpeed({ text, firstTextAt }: { text: string; firstTextAt: nu
   if (rate === null) return null;
   return (
     <p className="live-speed reply-chip" data-kind="speed" aria-hidden="true" title={t('liveSpeedLabel')}>
-      <PixelIcon name="speed" className="reply-chip-icon" />
+      <LineIcon name="speed" className="reply-chip-icon" />
       <bdi>{fillTemplate(t('liveSpeed'), { n: formatRate(rate) })}</bdi>
     </p>
   );

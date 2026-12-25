@@ -1,0 +1,36 @@
+/* A panel that floats beside what opened it, on the side with room. */
+
+.popover {
+  position: fixed;
+  position-area: block-end span-inline-start;
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline;
+  inset: auto;
+  inline-size: 20rem;
+  max-inline-size: calc(100vw - 24px);
+  max-block-size: min(34rem, 80vh);
+  margin: 6px 0;
+  padding: var(--s-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--pop);
+  border: 0;
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
+  animation: menu-in var(--dur-menu) var(--ease-out);
+}
+
+.popover[tabindex='-1'] {
+  outline: none;
+}
+
+/* A narrow window has no side to choose: it stands in the middle. */
+@media (max-width: 480px) {
+  .popover {
+    position-area: block-end span-all;
+    justify-self: center;
+  }
+}

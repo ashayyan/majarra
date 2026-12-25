@@ -1,169 +1,217 @@
-/* Trophies and the season pass (2026-12-17). Tokens only (STYLE.md); art stays on whole pixels
-   (BRAND.md §4). Living motion (STYLE.md §5) is at the end of this file: opacity and transform
-   only, inside `prefers-reduced-motion: no-preference` and under a root that is not still, so with
-   either setting every star, line and bar rests at its first frame. One star-burst when a trophy
-   is earned, then calm. */
-
-.trophies-screen,
-.trophy-unlock {
-  /* Art sits on night in both themes, so every tier's colours read (BRAND.md §4). */
-  --trophy-night: var(--bg);
-}
-
-[data-theme='light'] :is(.trophies-screen, .trophy-unlock) {
-  --trophy-night: var(--text);
-}
+/* Trophies and the season (2026-12-17; planets and moons since 2026-12-24). Logical properties only. */
 
 .trophies-screen {
-  max-inline-size: 1040px;
+  container: trophies / inline-size;
+  gap: var(--s-5);
 }
 
-.trophies-summary {
-  margin: 0 0 var(--s-4);
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
+:where(.trophies-screen) p {
+  margin-block: 0;
 }
 
-.trophy-sets {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
-  gap: var(--s-4);
+.trophies-screen :is(.view-head p, .trophy-set-head p, .season-dates) {
+  max-inline-size: 60ch;
+  margin-block-start: 6px;
+  color: var(--ink-2);
 }
 
-.trophy-set {
+:is(.trophies-loading, .trophies-private) {
+  color: var(--ink-2);
+}
+
+.trophies-panel {
   display: flex;
   flex-direction: column;
+  gap: var(--s-5);
+}
+
+.trophies-lead {
+  color: var(--ink);
+  font-size: var(--t-lead);
+  line-height: 24px;
+}
+
+/* ---------- The four planets ---------- */
+
+.trophy-planets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s-2);
-  padding: var(--s-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
 }
 
-.trophy-set-name {
-  margin: 0;
-  font-family: var(--f-display);
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: 600;
-}
-
-.trophy-set-name + p {
-  margin: 0;
-}
-
-/* The constellation sits on a small piece of night, whichever theme the app is in. */
-.trophy-set-sky {
+.trophy-planet {
   display: flex;
-  justify-content: center;
-  padding-block: var(--s-3);
-  border-radius: var(--radius-s);
-  background: var(--trophy-night);
-  overflow: hidden;
+  flex-direction: column;
+  align-items: center;
+  min-inline-size: 0;
+  padding: var(--s-3) var(--s-1);
+  color: var(--ink-2);
+  font: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-card);
+  cursor: pointer;
 }
 
-.trophy-sky {
-  overflow: visible;
-  /* On a very narrow window the figure shrinks rather than being cut. */
+.trophy-planet:hover {
+  background: var(--raise);
+}
+
+.trophy-planet[aria-pressed='true'] {
+  background: var(--hover);
+}
+
+.trophy-planet:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.trophy-planet-name {
+  margin-block-start: var(--s-2);
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.trophy-planet-count {
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.trophy-planet-art {
+  display: grid;
+  place-items: center;
   max-inline-size: 100%;
-  block-size: auto;
 }
 
-.trophy-sky [data-part='line'] {
-  opacity: 0.5;
+.trophy-planet-art > * {
+  grid-area: 1 / 1;
 }
 
-/* The platinum is lit: the line turns gold and the whole figure glows. */
-.trophy-sky[data-lit] [data-part='line'] {
-  fill: var(--art-gold-hi);
-  opacity: 0.9;
+.trophy-planet-art > svg {
+  z-index: 1;
+  max-inline-size: 100%;
+  overflow: visible;
 }
 
-.trophy-sky[data-lit] [data-part='line'] rect {
-  fill: var(--art-gold-hi);
+/* In the dark until it has all its moons. */
+.trophy-planet-art:not([data-lit]) .planet {
+  filter: grayscale(0.55) brightness(0.5);
 }
 
-.trophy-sky [data-part='burst'] {
+.trophy-planet-art [data-part='orbit'] {
+  fill: none;
+  stroke: var(--control);
+  stroke-width: 1;
+}
+
+:is(.trophy-planet-art, .trophy-moon) [data-part='moon'] {
+  fill: var(--bg);
+  stroke: var(--mute);
+  stroke-width: 1.5;
+}
+
+:is(.trophy-planet-art [data-moon], .trophy-moon)[data-lit] [data-part='moon'] {
+  fill: var(--ink);
+  stroke: var(--ink);
+}
+
+:is(.trophy-planet-art, .trophy-moon) [data-part='burst'] {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
   opacity: 0;
 }
 
-.trophy-list {
+/* ---------- One planet's moons ---------- */
+
+.trophy-set-head h3 {
+  margin: 0;
+  color: var(--ink);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+}
+
+.trophies-screen :is(.trophy-set-head p, .season-dates) {
+  margin-block-start: 0;
+}
+
+:is(.trophy-list, .season-rewards, .season-challenges) {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .trophy-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-2);
-  padding-block: var(--s-1);
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 148px;
+  align-items: start;
+  gap: 2px var(--s-3);
+  padding-block: 10px;
 }
 
-.trophy-row-star {
-  flex: none;
-  margin-block: -8px;
-  margin-inline: -8px -4px;
+.trophy-row > :first-child {
+  margin-block-start: 1px;
+}
+
+.trophy-moon {
+  overflow: visible;
+}
+
+.trophy-planet-mark {
+  inline-size: 18px;
+  block-size: 18px;
+  background: var(--bg);
+  border: 1.5px solid var(--mute);
+  border-radius: 50%;
+}
+
+.trophy-planet-mark[data-lit] {
+  background: var(--ink);
+  border-color: var(--ink);
 }
 
 .trophy-row-words {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   min-inline-size: 0;
 }
 
 .trophy-row-name {
-  color: var(--text);
+  color: var(--ink);
 }
 
 .trophy-row:not([data-earned]) .trophy-row-name {
-  color: var(--text-2);
+  color: var(--ink-2);
 }
 
 .trophy-row-tier {
-  color: var(--muted);
+  color: var(--mute);
+}
+
+.trophy-row-new {
+  margin-inline-start: var(--s-2);
+}
+
+:is(.trophy-row-how, .trophy-row-end, .season-reward-kind, .season-reward-end, .season-challenge-state, .season-challenge-points) {
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+:is(.trophy-row-end, .season-reward-end, .season-challenge-points) {
+  text-align: end;
 }
 
 .trophy-progress {
   display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  flex-direction: column;
+  gap: var(--s-1);
 }
 
-.trophy-progress-bar {
-  position: relative;
-  flex: 0 0 96px;
+.trophy-progress .bar {
   block-size: 4px;
-  border-radius: 2px;
-  background: var(--raised);
-  overflow: hidden;
-}
-
-/* The fill is a scaled bar, so it can move without laying anything out again. */
-.trophy-progress-fill,
-.season-track-fill {
-  position: absolute;
-  inset: 0;
-  background: var(--gold);
-  transform-origin: left center;
-  transform: scaleX(var(--fill, 0));
-}
-
-.trophy-progress-fill:dir(rtl),
-.season-track-fill:dir(rtl) {
-  transform-origin: right center;
-}
-
-.trophies-private {
-  margin-block-start: var(--s-4);
 }
 
 /* ---------- Season ---------- */
@@ -171,376 +219,180 @@
 .season-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--s-5);
+  gap: 28px;
 }
 
 .season-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.season-name {
-  margin: 0;
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: 600;
-}
-
-.season-head p {
-  margin: 0;
+  gap: var(--s-2);
 }
 
 .season-points {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--s-2);
+  justify-content: space-between;
+  gap: 0 var(--s-4);
   margin-block-start: var(--s-2);
+  color: var(--ink-2);
 }
 
-.season-points-number {
-  font-size: 28px;
-  line-height: 36px;
-  font-weight: 700;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
+.season-points strong {
+  color: var(--ink);
+  font-weight: 560;
 }
 
-.season-points-word {
-  color: var(--text-2);
-}
-
-.season-track-wrap {
-  position: relative;
-  padding-block-start: var(--s-3);
-}
-
-.season-track-line {
-  position: absolute;
-  inset-block-start: calc(var(--s-3) + 30px);
-  inset-inline: var(--s-5);
-  block-size: 2px;
-  background: var(--line);
-  overflow: hidden;
-}
-
-.season-track {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(10, minmax(72px, 1fr));
-  gap: var(--s-2);
-  margin: 0;
-  padding: 0 0 var(--s-2);
-  list-style: none;
-  overflow-x: auto;
-}
-
-.season-step {
+.season-part-head {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-1);
-  text-align: center;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--s-4);
+  color: var(--ink-2);
 }
 
-.season-step-art {
+.season-part-head h3 {
+  margin: 0;
+  color: var(--ink);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+}
+
+.season-reward {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  min-block-size: 52px;
+  padding-block: var(--s-1);
+}
+
+.season-reward-art {
   display: grid;
   place-items: center;
-  inline-size: 60px;
-  block-size: 60px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--trophy-night);
+  color: var(--ink);
 }
 
-.season-step:not([data-owned]) .season-step-art > * {
-  opacity: 0.35;
+.season-reward:not([data-owned]) .season-reward-art > * {
+  opacity: 0.4;
 }
 
-.season-step[data-owned] .season-step-art {
-  border-color: color-mix(in oklab, var(--gold) 60%, var(--line));
-}
-
-.season-step-name {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--text);
-}
-
-.season-owned {
+.season-reward-words {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.season-owned-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
-  padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-}
-
-.season-owned-words {
-  display: flex;
-  flex: 1 1 160px;
-  flex-direction: column;
-}
-
-.season-wear-on {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1);
-}
-
-.season-bot-chip[aria-pressed='true'] {
-  background: color-mix(in oklab, var(--gold) 18%, var(--raised));
-  color: var(--text);
-}
-
-.season-bot-dot {
-  display: inline-block;
-  inline-size: 8px;
-  block-size: 8px;
-  margin-inline-end: var(--s-1);
-  border-radius: 50%;
-  background: var(--art-sky);
-}
-
-.season-bot-dot[data-color='oasis'] {
-  background: var(--art-oasis);
-}
-
-.season-bot-dot[data-color='rose'] {
-  background: var(--art-rose);
-}
-
-.season-bot-dot[data-color='gold'] {
-  background: var(--art-gold);
-}
-
-.season-bot-dot[data-color='ember'] {
-  background: var(--art-ember);
-}
-
-.season-challenges {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.season-challenge {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-3);
-  padding-block: var(--s-2);
-  border-block-end: 1px solid var(--line);
-}
-
-.season-challenge-points {
-  flex: none;
-  min-inline-size: 36px;
-  padding: 2px var(--s-1);
-  border-radius: var(--radius-s);
-  background: var(--raised);
-  font-size: 12px;
-  line-height: 16px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.season-challenge[data-done] .season-challenge-points {
-  background: color-mix(in oklab, var(--oasis) 18%, var(--surface));
-  color: var(--oasis);
-}
-
-.season-challenge-words {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.season-challenge[data-done] .season-challenge-name {
-  color: var(--text-2);
-}
-
-/* ---------- A new star's notice: bottom of the window, end side ---------- */
-
-.trophy-unlock {
-  position: fixed;
-  inset-block-start: 64px;
-  inset-inline-end: var(--s-5);
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  max-inline-size: min(440px, calc(100vw - 2 * var(--s-5)));
-  padding: var(--s-2) var(--s-3);
-  border: 1px solid color-mix(in oklab, var(--gold) 50%, var(--line));
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
-}
-
-.trophy-unlock-star {
-  flex: none;
-  overflow: visible;
-  border-radius: var(--radius-s);
-  background: var(--trophy-night);
-}
-
-.trophy-unlock-words {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  margin: 0;
   min-inline-size: 0;
 }
 
-.trophy-unlock-title {
-  color: var(--text);
-  font-weight: 500;
+.season-reward-name {
+  color: var(--ink);
 }
 
-.trophy-star {
-  overflow: visible;
+.season-reward:not([data-owned]) .season-reward-name {
+  color: var(--ink-2);
 }
 
-.trophy-star [data-part='burst'] {
-  opacity: 0;
+.season-reward-wear {
+  grid-column: 2 / -1;
+  margin-inline-start: -10px;
+  padding-block-end: var(--s-2);
+  color: var(--ink-2);
 }
 
-/* ---------- Badges and galaxy themes on Home ---------- */
-
-.galaxy-planet-button {
-  position: relative;
+.season-challenge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 148px 72px;
+  align-items: center;
+  gap: 2px var(--s-3);
+  min-block-size: 40px;
+  padding-block: var(--s-1);
 }
 
-.galaxy-badge {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  pointer-events: none;
+.season-challenge-name {
+  color: var(--ink);
 }
 
-.galaxy[data-look='theme_dawn'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--ember) 22%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--gold) 16%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--gold) 8%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--gold) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
+.season-challenge[data-done] .season-challenge-name {
+  color: var(--mute);
 }
 
-.galaxy[data-look='theme_oasis'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--oasis) 16%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--oasis) 9%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--sky) 6%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--sky) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
+.trophy-badge {
+  display: grid;
+  place-items: center;
 }
 
-.galaxy[data-look='theme_rose'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--rose) 20%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--rose) 12%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--rose) 6%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--sky) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
+.trophy-theme {
+  fill: none;
+  stroke: var(--sky-dawn);
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
-.galaxy[data-look='theme_dawn'] .galaxy-haze {
-  fill: var(--art-gold-hi);
+.trophy-theme[data-sky='theme_oasis'] {
+  stroke: var(--sky-oasis);
 }
 
-.galaxy[data-look='theme_oasis'] .galaxy-haze {
-  fill: var(--art-oasis-hi);
+.trophy-theme[data-sky='theme_rose'] {
+  stroke: var(--sky-rose);
 }
 
-.galaxy[data-look='theme_rose'] .galaxy-haze {
-  fill: var(--art-rose-hi);
+/* ---------- Narrow: the end of a row goes under its words ---------- */
+
+@container trophies (inline-size < 560px) {
+  .trophy-planets {
+    gap: 0;
+  }
+
+  /* The whole picture shrinks as one, so the moons stay off the planet. */
+  .trophy-planet-art {
+    inline-size: 136px;
+    max-inline-size: none;
+    margin: -14px -30px;
+    transform: scale(0.64);
+  }
+
+  .trophy-planet-name {
+    font-size: var(--t-small);
+    line-height: 18px;
+    text-align: center;
+  }
+
+  .trophy-row {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+
+  .trophy-row-end {
+    grid-column: 2;
+    text-align: start;
+  }
+
+  .trophy-row-end .trophy-progress {
+    max-inline-size: 160px;
+  }
+
+  .season-challenge {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .season-challenge-state {
+    grid-row: 2;
+  }
+
+  .season-challenge-state .trophy-progress {
+    max-inline-size: 160px;
+  }
 }
 
-/* ---------- Living motion ---------- */
+/* ---------- Motion ---------- */
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Lit stars twinkle, each on its own beat, slow and small. */
-  :root:not([data-motion='still']) .trophy-sky [data-lit] [data-part='twinkle'] {
+  /* A new moon sends out one ring, once. */
+  :root:not([data-motion='still']) :is(.trophy-planet-art, .trophy-moon) [data-part='burst'] {
     transform-box: fill-box;
     transform-origin: center;
-    animation: trophy-twinkle 4.2s var(--ease-in-out) var(--twinkle-delay, 0ms) infinite;
+    animation: trophy-new 900ms var(--ease-out) 200ms 1 both;
   }
 
-  /* A lit constellation's line glows, as one figure. */
-  :root:not([data-motion='still']) .trophy-sky[data-lit] [data-part='line'] {
-    animation: trophy-glow 6s var(--ease-in-out) infinite;
-  }
-
-  /* The one star-burst: rays open and fade, once. */
-  :root:not([data-motion='still']) :is(.trophy-sky, .trophy-star) [data-part='burst'] {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: trophy-burst 900ms var(--ease-out) 200ms 1 both;
-  }
-
-  /* The newest star springs in once beside its burst. */
-  :root:not([data-motion='still']) .trophy-star[data-burst] [data-part='star'] {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: trophy-arrive 600ms var(--ease-spring) both;
-  }
-
-  /* Sets, rows and the notice rise in, a little staggered. */
-  :root:not([data-motion='still']) :is(.trophy-set, .season-step, .season-challenge, .trophy-unlock) {
+  :root:not([data-motion='still']) .trophy-unlock {
     animation: motion-rise var(--dur-enter) var(--ease-out) both;
-  }
-
-  :root:not([data-motion='still']) .trophy-set:nth-child(2),
-  :root:not([data-motion='still']) .season-step:nth-child(2) {
-    animation-delay: calc(1 * var(--stagger));
-  }
-
-  :root:not([data-motion='still']) .trophy-set:nth-child(3),
-  :root:not([data-motion='still']) .season-step:nth-child(3) {
-    animation-delay: calc(2 * var(--stagger));
-  }
-
-  :root:not([data-motion='still']) .trophy-set:nth-child(n + 4),
-  :root:not([data-motion='still']) .season-step:nth-child(n + 4) {
-    animation-delay: calc(3 * var(--stagger));
-  }
-
-  /* Bars grow to their value. */
-  :root:not([data-motion='still']) :is(.trophy-progress-fill, .season-track-fill) {
-    animation: trophy-fill 700ms var(--ease-out) 120ms both;
-  }
-
-  /* The next reward on the track breathes, softly, as the thing coming. */
-  :root:not([data-motion='still']) .season-step[data-next] .season-step-art {
-    animation: motion-breathe 4.8s var(--ease-in-out) infinite;
-  }
-
-  /* Twin moons orbit their planet; a theme's haze drifts. */
-  :root:not([data-motion='still']) .sprite-planet:not([data-still]) [data-part='moons'] {
-    transform-box: view-box;
-    transform-origin: center;
-    animation: motion-spin 14s linear infinite;
   }
 
   :root:not([data-motion='still']) .galaxy[data-look] .galaxy-haze {
@@ -548,56 +400,14 @@
   }
 }
 
-@keyframes trophy-twinkle {
-  0%,
-  100% {
+@keyframes trophy-new {
+  from {
     opacity: 1;
     transform: scale(1);
-  }
-  50% {
-    opacity: 0.72;
-    transform: scale(0.94);
-  }
-}
-
-@keyframes trophy-glow {
-  0%,
-  100% {
-    opacity: 0.65;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes trophy-burst {
-  0% {
-    opacity: 1;
-    transform: scale(0.4);
-  }
-  70% {
-    opacity: 0.8;
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.5);
-  }
-}
-
-@keyframes trophy-arrive {
-  from {
-    opacity: 0;
-    transform: scale(0.3);
   }
   to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes trophy-fill {
-  from {
-    transform: scaleX(0);
+    opacity: 0;
+    transform: scale(3);
   }
 }
 

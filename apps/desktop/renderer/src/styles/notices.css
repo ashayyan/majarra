@@ -1,0 +1,354 @@
+/* Notices in the app's own frame, the update notice and the morning brief. */
+
+/* The fill moves by transform only (motion.css eases it). */
+.update-progress {
+  block-size: 4px;
+  margin-block: var(--s-2);
+  overflow: hidden;
+  background: var(--hover);
+  border-radius: 2px;
+}
+
+.update-progress-fill {
+  display: block;
+  block-size: 100%;
+  inline-size: 100%;
+  background: var(--ink);
+  transform-origin: left center;
+}
+
+/* ---------- Notices ----------
+   One tray for all of them. One notice shows at a time (shell/NoticeTray.tsx); asked for, the rest
+   stand in rows between fine lines. The tray takes its own room in the shell, so it never lies over
+   a title or a control and moves none: between the sidebar's list and its places, or under the view
+   when the sidebar is a drawer. */
+
+.app-notices {
+  container: notices / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  /* All of them can be taller than a short window: the tray has a cap below, and scrolls. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.app-notices[hidden] {
+  display: none;
+}
+
+/* The view gives up the last row only while the notices are in it. */
+.shell[data-side='drawer']:has(> .app-notices:not([hidden])) > .content {
+  grid-row: 2;
+}
+
+.shell[data-side] > .app-notices {
+  grid-row: 4;
+  grid-column: 1;
+  max-block-size: min(44vh, 300px);
+  margin: var(--s-1) 10px;
+}
+
+.shell[data-side='drawer'] > .app-notices {
+  grid-row: 3;
+  grid-column: 2 / -1;
+  max-block-size: min(34vh, 260px);
+  margin: 0 var(--s-2) var(--s-2);
+}
+
+:is(.routine-notices, .offer-notices) {
+  display: flex;
+  flex-direction: column;
+}
+
+.notice-tray {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.notice-tray > * {
+  grid-column: 1 / -1;
+}
+
+.notice-more {
+  justify-self: end;
+  margin: calc(-1 * var(--s-2)) var(--s-2) var(--s-2);
+}
+
+.notice-tray > * + section,
+.routine-notice + .routine-notice,
+.offer-notice + .offer-notice {
+  border-block-start: 1px solid var(--line);
+}
+
+.update-notice,
+.app-notices .suhail-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: var(--s-3);
+  background: none;
+  border-radius: 0;
+}
+
+.update-notice-body,
+.app-notices .suhail-note-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.app-notices :is(.suhail-note-text, .update-notice-title) {
+  margin: 0;
+  color: var(--ink);
+  font: 480 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.app-notices :is(.suhail-note-aside, .connections-error) {
+  margin: 0;
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.app-notices :is(.notice-actions, .routine-notice-actions) {
+  margin-block-start: 6px;
+}
+
+.notice-actions,
+.routine-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+
+.app-notices .btn-small {
+  padding-inline: 9px;
+}
+
+.update-notice-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  color: var(--ink-2);
+}
+
+/* It waits for your yes: the one dot of sun here. */
+.update-notice-edge {
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -3px;
+  inline-size: 7px;
+  block-size: 7px;
+  background: var(--sun);
+  border-radius: 50%;
+}
+
+.routine-notice,
+.offer-notice {
+  animation: routine-notice-in var(--dur-enter) var(--ease-out) both;
+}
+
+@keyframes routine-notice-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* Folded, how many more there are stands at the end of the notice's own buttons. */
+@container notices (inline-size >= 300px) {
+  .notice-tray:not([data-open]) > * {
+    grid-row: 1;
+  }
+
+  .notice-tray > .notice-more {
+    margin-block-start: 0;
+  }
+
+  .notice-tray:not([data-open]) > .notice-more {
+    align-self: end;
+    margin: 0 var(--s-2) var(--s-3);
+  }
+}
+
+/* Under the view there is room beside the words: what you can do stands at the end of the row. */
+@container notices (inline-size >= 520px) {
+  .notice-tray:not([data-open]) > section {
+    grid-column: 1;
+  }
+
+  .notice-tray:not([data-open]) > .notice-more {
+    grid-column: 2;
+    align-self: center;
+    margin-block-end: 0;
+    margin-inline-start: 0;
+  }
+
+  .app-notices :is(.update-notice-body, .suhail-note-body) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--s-4);
+  }
+
+  .app-notices :is(.update-notice-body, .suhail-note-body) > * {
+    grid-column: 1;
+  }
+
+  .app-notices :is(.notice-actions, .routine-notice-actions) {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+    align-self: center;
+    margin-block-start: 0;
+  }
+}
+
+/* A chat put away: one line, its name cut where the buttons begin. */
+.app-notices [data-line] .suhail-note {
+  align-items: center;
+  padding-block: 6px;
+}
+
+.app-notices [data-line] .suhail-note-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.app-notices [data-line] .suhail-note-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-notices [data-line] .routine-notice-actions {
+  flex-wrap: nowrap;
+  margin-block-start: 0;
+}
+
+@container notices (inline-size < 300px) {
+  .app-notices [data-line] .suhail-note-mark {
+    display: none;
+  }
+}
+
+/* How many more there are stands beside it, not over its last button. */
+@container notices (inline-size >= 300px) {
+  .notice-tray:not([data-open]):has(> section [data-line]) > section {
+    grid-column: 1;
+  }
+
+  .notice-tray:not([data-open]):has(> section [data-line]) > .notice-more {
+    grid-column: 2;
+    align-self: center;
+    margin: 0 var(--s-2) 0 0;
+  }
+}
+
+/* An offer on its own in a narrow tray is one sentence and its buttons; Take it still says the rest
+   to a screen reader. */
+@container notices (inline-size < 520px) {
+  .notice-tray:not([data-open]) .offer-notice .suhail-note-aside {
+    display: none;
+  }
+}
+
+/* Little height or little width: a notice is one sentence and its buttons, with less air. */
+@media (max-height: 560px), (max-width: 480px) {
+  .notice-tray:not([data-open]) .offer-notice .suhail-note-aside {
+    display: none;
+  }
+
+  .shell > .app-notices :is(.suhail-note, .update-notice) {
+    padding-block: var(--s-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .routine-notice {
+    animation: none;
+  }
+
+  .offer-notice {
+    animation: none;
+  }
+}
+
+/* ---------- The morning brief (P12-G4): on Home under what needs the person, flat on the page ---------- */
+
+.brief-head,
+.brief-card-folded {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.brief-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
+}
+
+/* Never cut: long lists end on a whole line with Show all, and Home itself scrolls. */
+.brief-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--s-4) var(--s-5);
+  padding-block-start: var(--s-2);
+}
+
+.brief-body p {
+  margin: 0;
+}
+
+.brief-label,
+.brief-none {
+  color: var(--mute);
+}
+
+.brief-label {
+  font-size: var(--t-small);
+}
+
+.brief-all {
+  justify-self: start;
+}
+
+.brief-body > :is(.brief-all, .brief-none) {
+  grid-column: 1 / -1;
+}
+
+.brief-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.brief-first {
+  padding-inline-start: 1.3em;
+  list-style: decimal;
+}
+
+.brief-first li::marker {
+  color: var(--mute);
+}
+
+.brief-time {
+  margin-inline-end: 6px;
+  color: var(--ink-2);
+}

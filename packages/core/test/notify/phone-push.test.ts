@@ -52,7 +52,7 @@ describe('phone push over ntfy (P11-B2)', () => {
 
   it('cuts a long title and body', async () => {
     const { fetch, seen } = fakeFetch(async () => new Response(null, { status: 200 }));
-    await sendPhonePush(TARGET, { title: 'ب'.repeat(200), body: 'x'.repeat(1000) }, { fetch });
+    await sendPhonePush(TARGET, { title: 'é'.repeat(200), body: 'x'.repeat(1000) }, { fetch });
     const sent = JSON.parse(String(seen[0]?.init.body)) as { title: string; message: string; priority: number };
     expect([...sent.title]).toHaveLength(80);
     expect(sent.title.endsWith('…')).toBe(true);

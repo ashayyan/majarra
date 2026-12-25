@@ -84,10 +84,10 @@ function CuratorCard({ skill, busy, onArchive, onNotNow }: { skill: SkillView; b
       </p>
       <p className="field-hint">{t('curatorCardWhy')}</p>
       <div className="fact-actions">
-        <button type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={onArchive}>
+        <button type="button" className="btn btn-small" disabled={busy} aria-describedby={textId} onClick={onArchive}>
           {t('curatorArchive')}
         </button>
-        <button type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={onNotNow}>
+        <button type="button" className="btn btn-small" disabled={busy} aria-describedby={textId} onClick={onNotNow}>
           {t('curatorNotNow')}
         </button>
       </div>

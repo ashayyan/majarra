@@ -1,15 +1,20 @@
 import { useId } from 'react';
 import { useT, type MessageKey } from '../i18n';
-import { Dunes, PixelIcon, Starfield, Suhail, motionStyle, useReducedMotion } from '../sprites';
+import { Planet } from '../planets/Planet';
+import type { PlanetColor } from '../planets/looks';
+import { motionStyle, useReducedMotion } from '../motion/reducedMotion';
 
-const STARTERS: readonly MessageKey[] = ['chatStarter1', 'chatStarter2', 'chatStarter3'];
+/** Things anyone may ask, as on the welcome. */
+const STARTERS: readonly MessageKey[] = ['onbStarter', 'chatStarter2', 'chatStarter3'];
+/** A chat that works in a git copy. */
+const CODE_STARTERS: readonly MessageKey[] = ['chatStarterCode1', 'chatStarterCode2', 'chatStarterCode3'];
 
 /**
- * A thread with nothing in it yet (UX-6, docs/UX.md §4 "No threads"). Suhail sits low over a
- * pixel horizon, as Canopus does over the southern dunes, and rises into place once, in steps.
+ * A thread with nothing in it yet (UX-6, docs/UX.md §4 "No threads"): the bot it is with,
+ * if it is with one, rises into place once.
  * Starters only fill the composer; the person still sends.
  */
-export function ChatEmpty({ onPick }: { onPick: (text: string) => void }) {
+export function ChatEmpty({ avatar, code = false, onPick }: { avatar?: PlanetColor | undefined; code?: boolean; onPick: (text: string) => void }) {
   const t = useT();
   const labelId = useId();
   const titleId = useId();
@@ -18,13 +23,13 @@ export function ChatEmpty({ onPick }: { onPick: (text: string) => void }) {
     // UX-14 (axe scrollable-region-focusable): on a short window this box scrolls on its own and its
     // starters may be folded away, so the box itself takes focus to be scrolled by keyboard.
     <div className="chat-empty" role="region" aria-labelledby={titleId} tabIndex={0}>
-      <div className="chat-empty-sky" aria-hidden="true">
-        <Starfield scale={4} className="chat-empty-stars" />
-        <div className="chat-empty-star" style={motionStyle(still)}>
-          <Suhail scale={4} />
+      {avatar && (
+        <div className="chat-empty-sky" aria-hidden="true">
+          <div className="chat-empty-star" style={motionStyle(still)}>
+            <Planet color={avatar} size={104} />
+          </div>
         </div>
-        <Dunes scale={4} className="chat-empty-dunes" />
-      </div>
+      )}
       <div className="chat-empty-words">
         <h3 id={titleId} className="chat-empty-title">{t('chatEmptyTitle')}</h3>
         <p className="sand chat-empty-hint">{t('chatEmptyHint')}</p>
@@ -33,11 +38,10 @@ export function ChatEmpty({ onPick }: { onPick: (text: string) => void }) {
             {t('chatStartersLabel')}
           </p>
           <ul className="starters-list">
-            {STARTERS.map((key) => (
+            {(code ? CODE_STARTERS : STARTERS).map((key) => (
               <li key={key}>
                 <button type="button" className="starter" onClick={() => onPick(t(key))}>
-                  <PixelIcon name="starter" scale={2} className="starter-mark" />
-                  <span>{t(key)}</span>
+                  {t(key)}
                 </button>
               </li>
             ))}

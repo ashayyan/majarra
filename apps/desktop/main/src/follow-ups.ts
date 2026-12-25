@@ -1,8 +1,7 @@
 import path from 'node:path';
 import type { FollowUp, FollowUpSeen } from '@majarra/core';
-import type { Locale } from '@majarra/shared';
 import { alertGoal, type JobAlert } from './job-alerts.js';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 /**
  * P12-G2: once an hour Majarra looks for unfinished work (a job that has waited on the person for a
@@ -16,7 +15,7 @@ const SEEN_KEY = 'followUps';
 export const FOLLOW_UP_MEMORY = 500;
 export const FOLLOW_UP_EVERY_MS = 60 * 60_000;
 
-/** The raised items, in settings.json beside the language. A failed write keeps them for this session. */
+/** The raised items, in settings.json. A failed write keeps them for this session. */
 export function openFollowUpSeen(dataDir: string): FollowUpSeen {
   const file = path.join(dataDir, SETTINGS_FILE_NAME);
   const saved = readSettingsFile(file)?.[SEEN_KEY];
@@ -36,21 +35,14 @@ export function openFollowUpSeen(dataDir: string): FollowUpSeen {
   };
 }
 
-const WORDS: Readonly<Record<Locale, Readonly<Record<FollowUp['kind'], string>>>> = Object.freeze({
-  en: {
-    job_waiting: 'Still waiting on you since yesterday. Open it to answer, or stop the job.',
-    chat_stopped: 'The last reply stopped before it finished. Open the chat to try again.',
-  },
-  ar: {
-    job_waiting: 'ما زالت تنتظرك منذ الأمس. افتحها لتجيب أو لتوقف المهمة.',
-    chat_stopped: 'توقف آخر رد قبل أن يكتمل. افتح المحادثة لتحاول مرة أخرى.',
-  },
+const WORDS: Readonly<Record<FollowUp['kind'], string>> = Object.freeze({
+  job_waiting: 'Still waiting on you since yesterday. Open it to answer, or stop the job.',
+  chat_stopped: 'The last reply stopped before it finished. Open the chat to try again.',
 });
 
-/** The notification for one item, in the UI language. */
-export function followUpAlert(item: FollowUp, locale: Locale): JobAlert {
-  const words = WORDS[locale] ?? WORDS.en;
-  return { title: alertGoal(item.title), body: words[item.kind] };
+/** The notification for one item. */
+export function followUpAlert(item: FollowUp): JobAlert {
+  return { title: alertGoal(item.title), body: WORDS[item.kind] };
 }
 
 export interface FollowUpDeps {
@@ -59,7 +51,6 @@ export interface FollowUpDeps {
   /** Show one notification; `onClick` brings the window forward. */
   notify: (alert: JobAlert, onClick: () => void) => void;
   focus: () => void;
-  locale: () => Locale;
   /** Also tell the phone, with the title hidden unless the person chose to show it. Must not throw. */
   toPhone?: (alert: JobAlert) => void;
   every?: number;
@@ -77,7 +68,7 @@ export function startFollowUps(deps: FollowUpDeps): () => void {
     }
     for (const item of items) {
       try {
-        const alert = followUpAlert(item, deps.locale());
+        const alert = followUpAlert(item);
         deps.toPhone?.(alert);
         deps.notify(alert, deps.focus);
       } catch {

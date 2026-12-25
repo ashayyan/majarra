@@ -1,7 +1,7 @@
 /**
  * AC14 (P2-B2): in a room, a message goes to the members it @mentions, in mention order, each as
  * its own run with that bot's role prompt and model; an untagged message goes to the room's lead.
- * Two bots on FakeEngine, one with an Arabic name.
+ * Two bots on FakeEngine.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
@@ -30,8 +30,8 @@ beforeEach(() => {
   bots = new BotStore(db);
   rooms = new RoomStore(db);
   researcher = bots.create({ name: 'Researcher', avatar: 'oasis', rolePrompt: 'You research.', model: 'haiku' }).id;
-  writer = bots.create({ name: 'الكاتب', avatar: 'sky', rolePrompt: 'أنت الكاتب.' }).id;
-  roomId = rooms.create({ name: 'الفريق', memberIds: [researcher, writer], leadBotId: writer }).id;
+  writer = bots.create({ name: 'Writer', avatar: 'sky', rolePrompt: 'You are the writer.' }).id;
+  roomId = rooms.create({ name: 'The team', memberIds: [researcher, writer], leadBotId: writer }).id;
   threadId = threads.create({ title: 'room', roomId }).id;
 });
 afterEach(async () => {
@@ -100,7 +100,7 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
   it('"@A and @B" goes to both, in mention order, one run each', async () => {
     const engine = new RecordingEngine();
     const orch = make(engine);
-    const started = orch.send({ threadId, text: '@الكاتب و @Researcher: لخّصا الورقة' });
+    const started = orch.send({ threadId, text: '@Writer and @Researcher: summarise the paper' });
     expect(started.botIds).toEqual([writer, researcher]);
     expect(await started.done).toBe('done');
 
@@ -108,16 +108,33 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
     expect(replyBots()).toEqual([writer, researcher]);
     expect(engine.runs.map((r) => r.threadId)).toEqual([`${threadId}:${writer}`, `${threadId}:${researcher}`]);
     expect(engine.runs[1]?.instructions).toMatch(/^You research\./);
-    expect(engine.runs[0]?.instructions).toMatch(/^أنت الكاتب\./);
+    expect(engine.runs[0]?.instructions).toMatch(/^You are the writer\./);
     expect(engine.runs[0]).not.toHaveProperty('model');
     // Runs never overlap: the second starts after the first ended.
     const runIds = (db.prepare('SELECT id FROM run ORDER BY rowid').all() as { id: string }[]).map((r) => r.id);
     const order = events.map((e) => e.event.runId);
     expect(order.lastIndexOf(runIds[0] as string)).toBeLessThan(order.indexOf(runIds[1] as string));
     // The second member sees the first member's reply to this message, labelled with its name.
-    expect(engine.runs[1]?.prompt).toContain('"speaker":"الكاتب"');
-    expect(engine.runs[1]?.prompt.endsWith('@الكاتب و @Researcher: لخّصا الورقة')).toBe(true);
-    expect(engine.runs[0]?.prompt).toBe('@الكاتب و @Researcher: لخّصا الورقة');
+    expect(engine.runs[1]?.prompt).toContain('"speaker":"Writer"');
+    expect(engine.runs[1]?.prompt.endsWith('@Writer and @Researcher: summarise the paper')).toBe(true);
+    expect(engine.runs[0]?.prompt).toBe('@Writer and @Researcher: summarise the paper');
+  });
+
+  it('a room that picks by fit gives an untagged message to the member it fits, and its run says why', async () => {
+    const ledger = bots.create({ name: 'Accounts', avatar: 'gold', rolePrompt: 'You check every invoice against the bank statement.' }).id;
+    const best = rooms.create({ name: 'Office', memberIds: [writer, ledger], leadBotId: writer }).id;
+    rooms.update(best, { pick: 'best' });
+    const chat = threads.create({ title: 'office', roomId: best }).id;
+    const orch = make(new RecordingEngine());
+    const started = orch.send({ threadId: chat, text: 'Check this invoice against the bank statement' });
+    expect(started.botIds).toEqual([ledger]);
+    await started.done;
+    await orch.send({ threadId: chat, text: '@Writer check this invoice against the bank statement' }).done;
+    const said = db.prepare('SELECT bot_id AS bot, why_json AS why FROM run WHERE thread_id = ? ORDER BY rowid').all(chat) as { bot: string; why: string | null }[];
+    expect(said.map((r) => [r.bot, r.why === null ? null : (JSON.parse(r.why) as unknown)])).toEqual([
+      [ledger, { code: 'room_match', detail: 'check, invoice, bank, statement' }],
+      [writer, null],
+    ]);
   });
 
   it('an untagged message goes to the lead', async () => {
@@ -131,10 +148,10 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
     expect(runBots()).toEqual([writer, researcher]);
   });
 
-  it('an Arabic name mention reaches that bot only', async () => {
+  it('a mention inside a sentence reaches that bot only', async () => {
     rooms.setLead(roomId, researcher);
     const orch = make(new RecordingEngine());
-    await orch.send({ threadId, text: 'يا @الكاتب، اكتب مقدمة' }).done;
+    await orch.send({ threadId, text: 'Hey @Writer, write an introduction' }).done;
     expect(runBots()).toEqual([writer]);
   });
 
@@ -142,13 +159,13 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
     const engine = new RecordingEngine();
     const orch = make(engine);
     await orch.send({ threadId, text: '@Researcher first' }).done;
-    await orch.send({ threadId, text: '@الكاتب second' }).done;
+    await orch.send({ threadId, text: '@Writer second' }).done;
     await orch.send({ threadId, text: '@Researcher third' }).done;
     const third = engine.runs[2]?.prompt ?? '';
     // Researcher missed the writer's turn: the person's message and the writer's labelled reply.
     expect(third).toContain('<room_messages>');
-    expect(third).toContain('{"role":"user","text":"@الكاتب second"}');
-    expect(third).toContain('"speaker":"الكاتب"');
+    expect(third).toContain('{"role":"user","text":"@Writer second"}');
+    expect(third).toContain('"speaker":"Writer"');
     expect(third).not.toContain('@Researcher first');
     expect(third.endsWith('@Researcher third')).toBe(true);
 
@@ -156,7 +173,7 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
     const recovery = engine.runs[2]?.recoveryPrompt?.('ignored') ?? '';
     expect(recovery).toContain('<conversation_so_far>');
     expect(recovery).toContain('@Researcher first');
-    expect(recovery).toContain('"speaker":"الكاتب"');
+    expect(recovery).toContain('"speaker":"Writer"');
     expect(recovery).not.toContain('<room_messages>');
     expect(recovery.endsWith('@Researcher third')).toBe(true);
   });
@@ -165,16 +182,16 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
     const engine = new RecordingEngine();
     const orch = make(engine, { context: new ContextBudgeter({ db }) });
     await orch.send({ threadId, text: '@Researcher first' }).done;
-    await orch.send({ threadId, text: '@الكاتب second' }).done;
+    await orch.send({ threadId, text: '@Writer second' }).done;
     const recovery = engine.runs[1]?.recoveryPrompt?.('ignored') ?? '';
     expect(recovery).toContain('@Researcher first');
     expect(recovery).toContain('"speaker":"Researcher"');
-    expect(recovery.endsWith('@الكاتب second')).toBe(true);
+    expect(recovery.endsWith('@Writer second')).toBe(true);
   });
 
   it('a busy room thread refuses a second message; a room with no members refuses with nothing written', async () => {
     const orch = make(new RecordingEngine());
-    const first = orch.send({ threadId, text: '@الكاتب @Researcher slow' });
+    const first = orch.send({ threadId, text: '@Writer @Researcher slow' });
     expect(() => orch.send({ threadId, text: 'again' })).toThrow(ThreadBusyError);
     await orch.stopAll();
     await first.done;
@@ -188,7 +205,7 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
   it('run.cancel on the room thread stops the running member and the ones still waiting', async () => {
     const engine = new RecordingEngine();
     const orch = make(engine);
-    const started = orch.send({ threadId, text: '@الكاتب @Researcher slow' });
+    const started = orch.send({ threadId, text: '@Writer @Researcher slow' });
     await new Promise((r) => setTimeout(r, 30));
     expect(orch.cancelThread(threadId)).toBe(true);
     expect(await started.done).toBe('cancelled');
@@ -200,7 +217,7 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
   it('the kill switch stops every member of every room thread', async () => {
     const engine = new RecordingEngine();
     const orch = make(engine);
-    const started = orch.send({ threadId, text: '@الكاتب @Researcher slow' });
+    const started = orch.send({ threadId, text: '@Writer @Researcher slow' });
     await new Promise((r) => setTimeout(r, 30));
     expect(await orch.stopAll()).toEqual({ stopped: 1 });
     expect(await started.done).toBe('cancelled');
@@ -216,7 +233,7 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
     expect(engine.warms).toEqual([
       {
         threadId: `${threadId}:${writer}`,
-        instructions: expect.stringMatching(/^أنت الكاتب\./) as unknown as string,
+        instructions: expect.stringMatching(/^You are the writer\./) as unknown as string,
         engine: 'claude',
       },
     ]);
@@ -231,7 +248,7 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
 
   it('thread.get names the bot that wrote each reply', async () => {
     const orch = make(new RecordingEngine());
-    await orch.send({ threadId, text: '@الكاتب @Researcher hi' }).done;
+    await orch.send({ threadId, text: '@Writer @Researcher hi' }).done;
     const messages = threads.get(threadId)?.messages ?? [];
     expect(messages.map((m) => [m.role, m.botId])).toEqual([
       ['user', undefined],
@@ -258,7 +275,7 @@ describe('room members on the real Claude path (P2-B2 + ADR 0001)', () => {
     const orch = make(replayAdapter());
     expect(await orch.send({ threadId, text: '@Researcher\necho one' }).done).toBe('done');
     const r1 = echoOf(researcher);
-    expect(await orch.send({ threadId, text: '@الكاتب\necho two' }).done).toBe('done');
+    expect(await orch.send({ threadId, text: '@Writer\necho two' }).done).toBe('done');
     const w1 = echoOf(writer);
     expect(w1.pid).not.toBe(r1.pid);
     // The writer's new process was rebuilt from the room, with the researcher's reply labelled.
@@ -269,8 +286,8 @@ describe('room members on the real Claude path (P2-B2 + ADR 0001)', () => {
     expect(r2.pid).toBe(r1.pid);
     expect(r2.turn).toBe(2);
     expect(r2.input).toContain('<room_messages>');
-    expect(r2.input).toContain('"speaker":"الكاتب"');
-    expect(r2.input).toContain(JSON.stringify({ role: 'user', text: '@الكاتب\necho two' }));
+    expect(r2.input).toContain('"speaker":"Writer"');
+    expect(r2.input).toContain(JSON.stringify({ role: 'user', text: '@Writer\necho two' }));
     // Its own earlier exchange is not repeated (the writer's quoted reply may still mention it).
     expect(r2.input).not.toContain(JSON.stringify({ role: 'user', text: '@Researcher\necho one' }));
   });
@@ -306,7 +323,7 @@ class SayingEngine implements EngineAdapter {
 
 describe('P12-H2: members @mention each other', () => {
   it("a reply that @mentions another member hands it the turn; it sees who asked, as data", async () => {
-    const engine = new SayingEngine({ [researcher]: 'Found it. @الكاتب can you write it up?', [writer]: 'Here is the summary.' });
+    const engine = new SayingEngine({ [researcher]: 'Found it. @Writer can you write it up?', [writer]: 'Here is the summary.' });
     const orch = make(engine);
     const started = orch.send({ threadId, text: '@Researcher find the 2019 paper' });
     expect(started.botIds).toEqual([researcher]);
@@ -325,7 +342,7 @@ describe('P12-H2: members @mention each other', () => {
   });
 
   it('two members naming each other stop after the hop limit', async () => {
-    const engine = new SayingEngine({ [researcher]: 'Over to @الكاتب', [writer]: 'Back to @Researcher' });
+    const engine = new SayingEngine({ [researcher]: 'Over to @Writer', [writer]: 'Back to @Researcher' });
     const orch = make(engine);
     expect(await orch.send({ threadId, text: '@Researcher start' }).done).toBe('done');
     // The person's one message, then ROOM_MENTION_HOPS hand-offs, then nothing more.
@@ -334,14 +351,14 @@ describe('P12-H2: members @mention each other', () => {
   });
 
   it('a member already waiting on the message answers once, and a bot never hands the turn to itself', async () => {
-    const engine = new SayingEngine({ [researcher]: 'I am @Researcher, and @الكاتب is next anyway', [writer]: 'Done.' });
+    const engine = new SayingEngine({ [researcher]: 'I am @Researcher, and @Writer is next anyway', [writer]: 'Done.' });
     const orch = make(engine);
-    expect(await orch.send({ threadId, text: '@Researcher and @الكاتب go' }).done).toBe('done');
+    expect(await orch.send({ threadId, text: '@Researcher and @Writer go' }).done).toBe('done');
     expect(runBots()).toEqual([researcher, writer]);
   });
 
   it('a mention inside code or an address hands nothing over', async () => {
-    const engine = new SayingEngine({ [researcher]: 'Mail `@الكاتب` or bob@الكاتب.com', [writer]: 'Done.' });
+    const engine = new SayingEngine({ [researcher]: 'Mail `@Writer` or bob@Writer.com', [writer]: 'Done.' });
     const orch = make(engine);
     expect(await orch.send({ threadId, text: '@Researcher go' }).done).toBe('done');
     expect(runBots()).toEqual([researcher]);
@@ -350,13 +367,13 @@ describe('P12-H2: members @mention each other', () => {
 
 describe('P12-H5: the person can turn bots bringing each other in off', () => {
   it('off blocks mentions between bots; the person\'s own @mentions still pick who answers', async () => {
-    const engine = new SayingEngine({ [researcher]: 'Over to @الكاتب', [writer]: 'Done.' });
+    const engine = new SayingEngine({ [researcher]: 'Over to @Writer', [writer]: 'Done.' });
     let on = false;
     const orch = make(engine, { botToBot: () => on });
     expect(await orch.send({ threadId, text: '@Researcher start' }).done).toBe('done');
     expect(runBots()).toEqual([researcher]);
 
-    expect(await orch.send({ threadId, text: '@Researcher and @الكاتب go' }).done).toBe('done');
+    expect(await orch.send({ threadId, text: '@Researcher and @Writer go' }).done).toBe('done');
     expect(runBots()).toEqual([researcher, researcher, writer]);
 
     // Read on every message: turned back on, the hand-off works again.

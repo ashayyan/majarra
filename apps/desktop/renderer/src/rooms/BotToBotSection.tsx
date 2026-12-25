@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { useT } from '../i18n';
+import { LoadError } from '../states/Blocks';
 import { Skeleton } from '../states/Skeleton';
 import { getBotToBot, setBotToBot } from './botToBot';
 
@@ -55,12 +56,7 @@ export function BotToBotSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone bot-to-bot-settings" aria-label={t('botToBotTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('botToBotLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchOn()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void fetchOn()}>{t('botToBotLoadFailed')}</LoadError>
       </section>
     );
   }

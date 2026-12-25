@@ -28,7 +28,6 @@ function pinned(overrides: Partial<Record<'enc' | 'dec' | 'tok', { bytes?: numbe
     id: 'whisper-small',
     kind: 'whisper',
     approxBytes: 1,
-    needsLanguage: false,
     licence: 'test',
     files: [f('encoder', 'enc', 'enc.onnx', ENC), f('decoder', 'dec', 'dec.onnx', DEC), f('tokens', 'tok', 'tokens.txt', TOK)],
   };

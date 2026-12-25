@@ -6,6 +6,8 @@ import {
   type EngineEventBody,
   type EngineInput,
 } from '@majarra/shared';
+import { LiveThreads, threadsOf } from '../live-threads.js';
+import { withoutPictures } from '../pictures.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import { EngineInputError, type EngineAdapter, type EngineRunRequest } from '../types.js';
 
@@ -191,7 +193,7 @@ export class DevinEngine implements EngineAdapter {
   readonly #maxTurnMs: number;
   readonly #now: () => number;
   readonly #sessions = new Map<string, Session>();
-  readonly #busy = new Set<string>();
+  readonly #busy = new LiveThreads();
   readonly #runs = new Map<string, Run>();
   readonly #controllers = new Set<AbortController>();
 
@@ -239,6 +241,12 @@ export class DevinEngine implements EngineAdapter {
     if (parsed.data.type === 'approval_decision') throw new EngineInputError('NOT_WAITING', 'Devin does not wait on approvals here');
     run.notes.push(parsed.data.text);
     return Promise.resolve();
+  }
+
+  /** Only Majarra's link to the session goes: the session itself stays in the person's Devin account. */
+  async forgetThread(threadId: string): Promise<void> {
+    await this.#busy.ended(threadId);
+    for (const id of threadsOf(threadId, this.#sessions.keys())) this.#sessions.delete(id);
   }
 
   async closeAll(): Promise<void> {
@@ -317,7 +325,7 @@ export class DevinEngine implements EngineAdapter {
         const reuse = this.#sessions.get(request.threadId);
         if (reuse) {
           try {
-            acusAtStart = stateOf(await this.#call(key, 'POST', this.#path(reuse, '/messages'), controller.signal, { message: request.prompt })).acus;
+            acusAtStart = stateOf(await this.#call(key, 'POST', this.#path(reuse, '/messages'), controller.signal, { message: withoutPictures(request.prompt, request.pictures ?? []) })).acus;
             session = reuse;
           } catch (error) {
             // A session that ended (Devin answers 409 or 410, or no longer knows it) starts over.
@@ -439,7 +447,8 @@ export class DevinEngine implements EngineAdapter {
     } catch {
       body = buildRecoveryPrompt(request.history ?? [], request.prompt);
     }
-    return instructions === '' ? body : `${instructions}\n\n${body}`;
+    const words = withoutPictures(body, request.pictures ?? []);
+    return instructions === '' ? words : `${instructions}\n\n${words}`;
   }
 
   /**

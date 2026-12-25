@@ -1,52 +1,67 @@
-import { memo, useMemo, useState, type ReactNode } from 'react';
+import { createContext, Fragment, memo, use, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
-import { useReducedMotion } from '../sprites/motion';
-import { segmentLine, strongDirection, type Dir } from './bidi';
+import { useReducedMotion } from '../motion/reducedMotion';
 import { createBlockStream } from './blockStream';
+import { tokenize } from './codeTokens';
 import { parseInline, type Block, type Inline } from './markdown';
+import { Formula } from './MathBlock';
 import { useMessageTools } from './messageTools';
 import { isVizLang, VizBlock } from '../viz/VizBlock';
 import { DataTable } from '../viz/DataTable';
+import { CopyButton } from './CopyButton';
+import { splitCited } from '../research/cited';
 
 export type MessageRole = 'user' | 'assistant';
 
-interface MessageProps {
-  role: MessageRole;
+/** Whether `[n]` names a page here: in what a bot wrote, never in the person's own words. */
+const CitesContext = createContext(false);
+
+interface MarkdownBlocksProps {
   /** Full text so far. While streaming it only grows. */
   text: string;
   streaming?: boolean;
 }
 
-/** One inline Markdown piece with its offsets in the visible line (markup stripped). */
-interface Placed {
-  piece: Inline;
-  start: number;
-  end: number;
+interface MessageProps extends MarkdownBlocksProps {
+  role: MessageRole;
 }
 
-/** The formatting for the part of `p` between `from` and `to`. */
-function slice(p: Placed, from: number, to: number, key: string): ReactNode {
-  const text = p.piece.text.slice(from - p.start, to - p.start);
-  switch (p.piece.kind) {
+/** One inline Markdown piece with its formatting. Code reads left to right in any text. */
+function Piece({ piece }: { piece: Inline }): ReactNode {
+  switch (piece.kind) {
     case 'code':
-      return (
-        <code key={key} dir="ltr">
-          {text}
-        </code>
-      );
+      return <code dir="ltr">{piece.text}</code>;
     case 'strong':
-      return <strong key={key}>{text}</strong>;
+      return (
+        <strong>
+          <Pieces text={piece.text} />
+        </strong>
+      );
     case 'link':
       return (
-        <a key={key} href={p.piece.href} target="_blank" rel="noreferrer noopener">
-          {text}
+        <a href={piece.href} target="_blank" rel="noreferrer noopener">
+          {piece.text}
         </a>
       );
     case 'file':
-      return <FileLink key={key} path={p.piece.path} text={text} />;
+      return <FileLink path={piece.path} text={piece.text} />;
+    case 'math':
+      return <Formula tex={piece.tex} source={piece.text} />;
     default:
-      return text;
+      return <Plain text={piece.text} />;
   }
+}
+
+/** A line's words with their bold, link, code and formula pieces. */
+function Pieces({ text }: { text: string }) {
+  return parseInline(text).map((piece, i) => <Piece key={i} piece={piece} />);
+}
+
+/** Plain words, with the pages they name in place of their numbers. */
+function Plain({ text }: { text: string }) {
+  const { cite } = useMessageTools();
+  if (!use(CitesContext) || !cite) return text;
+  return splitCited(text).map((part, i) => <Fragment key={i}>{typeof part === 'string' ? part : cite(part.numbers, part.written)}</Fragment>);
 }
 
 /** A file a reply named: opens in the file viewer where the chat offers one, else plain text. */
@@ -61,63 +76,84 @@ function FileLink({ path, text }: { path: string; text: string }) {
   );
 }
 
-/** A line's inline pieces placed on its visible text, and its inline code ranges. */
-function layOut(text: string): { placed: Placed[]; visible: string; code: Placed[] } {
-  const placed: Placed[] = [];
-  let visible = '';
-  for (const piece of parseInline(text)) {
-    placed.push({ piece, start: visible.length, end: visible.length + piece.text.length });
-    visible += piece.text;
-  }
-  return { placed, visible, code: placed.filter((p) => p.piece.kind === 'code') };
+/** How the mark after the last word of a reply still being written looks; undefined where there is none. */
+type Caret = 'blink' | 'still' | undefined;
+
+function CaretMark({ at }: { at: Caret }) {
+  return at && <span className="msg-caret" data-motion={at} aria-hidden="true" />;
 }
 
-/**
- * A block's own direction: that of its first line with a letter (outside code, links, paths).
- * Undefined when no line has one, so the block keeps the page direction. Set on the block so a
- * list's markers and indent follow its text: an English list in the Arabic UI keeps its bullets
- * on the left beside the words, not on the far right edge.
- */
-function blockDir(lines: readonly string[]): Dir | undefined {
-  for (const line of lines) {
-    const { visible, code } = layOut(line);
-    const dir = strongDirection(visible, code);
-    if (dir) return dir;
-  }
-  return undefined;
-}
-
-/**
- * Direction runs are found on the whole visible line, then the bold, link and code pieces are
- * laid into them. A run that crosses a formatting edge ("**Visual** Studio") stays one isolate,
- * so its words keep their order in an Arabic line.
- */
-function Line({ text }: { text: string }) {
-  const { placed, visible, code } = layOut(text);
-  const { base, parts } = segmentLine(visible, undefined, code);
+/** One line of a block, its bold, link and code pieces in place. */
+function Line({ text, caret }: { text: string; caret?: Caret }) {
   return (
-    <span className="msg-line" dir={base} data-line="">
-      {parts.map((part) => {
-        const from = part.start;
-        const to = part.start + part.text.length;
-        const inner = placed
-          .filter((p) => p.start < to && from < p.end)
-          .map((p) => slice(p, Math.max(from, p.start), Math.min(to, p.end), `${from}-${p.start}`));
-        const isCode = inner.length === 1 && code.some((c) => c.start === from && c.end === to);
-        if (!part.dir || isCode) return inner;
-        return (
-          <bdi key={`b${from}`} dir={part.dir}>
-            {inner}
-          </bdi>
-        );
-      })}
+    <span className="msg-line" data-line="" dir="auto">
+      <Pieces text={text} />
+      <CaretMark at={caret} />
     </span>
+  );
+}
+
+interface BlockViewProps<B extends Block = Block> {
+  block: B;
+  index: number;
+  /** Set on the last block of a reply that is still being written. */
+  caret?: Caret;
+}
+
+/** Code longer than this stays in one colour: each colour is an element. */
+const COLOURED_MAX = 60_000;
+
+/** Code with its words, strings, numbers and notes in their colours. */
+function Coloured({ code, lang }: { code: string; lang: string }): ReactNode {
+  const lines = useMemo(() => (code.length <= COLOURED_MAX ? tokenize(code, lang) : null), [code, lang]);
+  if (!lines) return code;
+  return lines.map((line, i) => (
+    <Fragment key={i}>
+      {i > 0 && '\n'}
+      {line.map((token, j) =>
+        token.kind === 'plain' ? (
+          token.text
+        ) : (
+          <span key={j} data-code={token.kind}>
+            {token.text}
+          </span>
+        ),
+      )}
+    </Fragment>
+  ));
+}
+
+/** A fenced block: drawn, once it is finished, where the chat can draw its language; else its code. */
+function CodeBlock({ block, index, caret }: BlockViewProps<Extract<Block, { kind: 'code' }>>) {
+  const t = useT();
+  const { blocks } = useMessageTools();
+  const lang = block.lang.toLowerCase();
+  const draw = !block.open && blocks && Object.hasOwn(blocks, lang) ? blocks[lang] : undefined;
+  if (draw)
+    return (
+      <div className="msg-viz" data-block={index}>
+        {draw(block.code)}
+      </div>
+    );
+  return (
+    <div className="msg-code" data-block={index}>
+      <div className="msg-code-bar">
+        <span className="msg-code-lang">{block.lang}</span>
+        <CopyButton text={block.code} label={t('chatCopyCode')} />
+      </div>
+      <pre data-open={block.open ? 'true' : 'false'} tabIndex={0}>
+        <code>
+          <Coloured code={block.code} lang={block.lang} />
+          <CaretMark at={caret} />
+        </code>
+      </pre>
+    </div>
   );
 }
 
 // Memoised per block: while a reply streams only the last block changes, so earlier blocks
 // keep their DOM nodes and do not re-layout (no reflow jump above the reading point).
-const BlockView = memo(function BlockView({ block, index }: { block: Block; index: number }) {
+const BlockView = memo(function BlockView({ block, index, caret }: BlockViewProps) {
   switch (block.kind) {
     case 'code':
       // A finished visual fence draws as a chart, a dashboard or a sandboxed HTML view.
@@ -127,76 +163,84 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
             <VizBlock lang={block.lang} code={block.code} />
           </div>
         );
+      return <CodeBlock block={block} index={index} caret={caret} />;
+    case 'math':
       return (
-        <div className="msg-code" data-block={index}>
-          {block.lang && (
-            <span className="msg-code-lang" dir="ltr">
-              {block.lang}
-            </span>
-          )}
-          <pre dir="ltr" data-open={block.open ? 'true' : 'false'} tabIndex={0}>
-            <code>{block.code}</code>
-          </pre>
+        <div className="msg-formula" data-block={index}>
+          <Formula tex={block.tex} source={block.tex} display />
         </div>
       );
     case 'table':
       return (
-        <div className="msg-table" data-block={index} dir={blockDir(block.headers)}>
+        <div className="msg-table" data-block={index} dir="auto">
           <DataTable columns={block.headers} rows={block.rows} align={block.align} renderCell={(cell) => <Line text={cell} />} />
         </div>
       );
     case 'heading': {
       const H = `h${block.level + 2}` as 'h3' | 'h4' | 'h5';
       return (
-        <H className="msg-heading" data-block={index} dir={blockDir([block.text])}>
-          <Line text={block.text} />
+        <H className="msg-heading" data-block={index} dir="auto">
+          <Line text={block.text} caret={caret} />
         </H>
       );
     }
     case 'list': {
       const L = block.ordered ? 'ol' : 'ul';
       return (
-        <L className="msg-list" data-block={index} dir={blockDir(block.items)}>
+        <L className="msg-list" data-block={index} dir="auto">
           {block.items.map((item, i) => (
             <li key={i}>
-              <Line text={item} />
+              <Line text={item} caret={i === block.items.length - 1 ? caret : undefined} />
             </li>
           ))}
         </L>
       );
     }
+    case 'quote':
+      return (
+        <blockquote className="msg-quote" data-block={index} dir="auto">
+          {block.blocks.map((inner, i) => (
+            <BlockView key={i} block={inner} index={i} caret={i === block.blocks.length - 1 ? caret : undefined} />
+          ))}
+        </blockquote>
+      );
     default:
       return (
-        <p className="msg-paragraph" data-block={index} dir={blockDir(block.lines)}>
+        <p className="msg-paragraph" data-block={index} dir="auto">
           {block.lines.map((line, i) => (
-            <Line key={i} text={line} />
+            <Line key={i} text={line} caret={i === block.lines.length - 1 ? caret : undefined} />
           ))}
         </p>
       );
   }
 }, sameBlock);
 
-function sameBlock(a: { block: Block; index: number }, b: { block: Block; index: number }) {
-  return a.index === b.index && (a.block === b.block || JSON.stringify(a.block) === JSON.stringify(b.block));
+function sameBlock(a: BlockViewProps, b: BlockViewProps) {
+  return a.index === b.index && a.caret === b.caret && (a.block === b.block || JSON.stringify(a.block) === JSON.stringify(b.block));
+}
+
+/** Markdown as a reply shows it, without the article around it. */
+export function MarkdownBlocks({ text, streaming = false }: MarkdownBlocksProps) {
+  // While streaming, finished blocks are parsed once and only the open last block again (P1.5-F1).
+  const [stream] = useState(createBlockStream);
+  const blocks = useMemo(() => stream.update(text), [stream, text]);
+  // UX-3: the caret blinks after the last word; with reduced motion it is a still block.
+  const still = useReducedMotion();
+  const caret: Caret = !streaming ? undefined : still ? 'still' : 'blink';
+  return blocks.map((block, i) => <BlockView key={i} block={block} index={i} caret={i === blocks.length - 1 ? caret : undefined} />);
 }
 
 export function Message({ role, text, streaming = false }: MessageProps) {
   const t = useT();
-  // While streaming, finished blocks are parsed once and only the open last block again (P1.5-F1).
-  const [stream] = useState(createBlockStream);
-  const blocks = useMemo(() => stream.update(text), [stream, text]);
-  // UX-3: the caret blinks in steps; with reduced motion it is a still block.
-  const still = useReducedMotion();
   return (
     <article
       className={`msg msg--${role}`}
       aria-label={t(role === 'assistant' ? 'msgFromBot' : 'msgFromYou')}
       aria-busy={streaming}
     >
-      {blocks.map((block, i) => (
-        <BlockView key={i} block={block} index={i} />
-      ))}
-      {streaming && <span className="msg-caret" data-motion={still ? 'still' : 'blink'} aria-hidden="true" />}
+      <CitesContext value={role === 'assistant'}>
+        <MarkdownBlocks text={text} streaming={streaming} />
+      </CitesContext>
     </article>
   );
 }

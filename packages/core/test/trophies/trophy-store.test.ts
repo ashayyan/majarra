@@ -3,7 +3,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { migrateDown, openDatabase, runMigrations, currentVersion } from '../../src/store/index.js';
 import { SCHEMA_V54 } from '../../src/store/schema-v54.js';
-import { arabicShare, seasonAt, TrophyError, TrophyStore } from '../../src/index.js';
+import { seasonAt, TrophyError, TrophyStore } from '../../src/index.js';
+import { Evidence } from '../../src/trophies/evidence.js';
 
 const T0 = '2026-12-15T09:00:00.000Z';
 let db: DatabaseSync;
@@ -163,6 +164,37 @@ describe('trophies', () => {
     expect(challenge('room_two_models')?.doneAt).not.toBeNull();
   });
 
+  it("does not count a team's own run as one more engine", () => {
+    const w = { from: day(-1), to: day(1) };
+    const evidence = new Evidence(db);
+    const b = bot();
+    run(thread(), { engine: 'claude' });
+    run(thread(), { engine: 'team' });
+    expect(evidence.enginesUsed(w)).toBe(1);
+    job({ engines: ['claude', 'team'], items: ['done'] });
+    expect(evidence.jobsAcrossAccounts(w)).toBe(0);
+    const [from, to] = [thread(), thread()];
+    run(from, { engine: 'team' });
+    run(to, { engine: 'claude' });
+    db.prepare("INSERT INTO bot_handoff (id, from_thread_id, to_thread_id, to_bot_id, title, created_at) VALUES ('h', ?, ?, ?, 'Task', ?)").run(from, to, b, T0);
+    expect(evidence.modelTeams(w)).toBe(0);
+  });
+
+  it("counts what a team's roles cost against the job's budget", () => {
+    const w = { from: day(-1), to: day(1) };
+    const evidence = new Evidence(db);
+    const id = job({ engines: ['team'], budget: 1 });
+    expect(evidence.jobsUnderBudget(w)).toBe(1);
+    const own = (db.prepare('SELECT run_id AS id FROM goal_run WHERE job_id = ?').get(id) as { id: string }).id;
+    const role = thread();
+    const turn = run(role, { engine: 'claude' });
+    db.prepare("INSERT INTO usage_event (id, run_id, engine, source, cost_usd, created_at) VALUES ('role', ?, 'claude', 'result', 5, ?)").run(turn, T0);
+    db.prepare("INSERT INTO model_team_run (id, run_id, status, started_at) VALUES ('x', ?, 'done', ?)").run(own, T0);
+    db.prepare("INSERT INTO model_team_role_run (team_run_id, position, role_json, thread_id, estimate_json, status, state) VALUES ('x', 0, '{}', ?, '{}', 'done', 'done')").run(role);
+    db.prepare("INSERT INTO model_team_turn (run_id, team_run_id, position) VALUES (?, 'x', 0)").run(turn);
+    expect(evidence.jobsUnderBudget(w)).toBe(0);
+  });
+
   it('sees a model team in a room where two models answered', () => {
     db.prepare(`INSERT INTO room (id, name, created_at) VALUES ('r1', 'Team', ?)`).run(T0);
     const th = thread('r1');
@@ -225,31 +257,31 @@ describe('season pass', () => {
   it('counts only this season, and fills the track with fixed cosmetic rewards', () => {
     job({ goal: 'old job', at: '2026-12-01T00:00:00.000Z' });
     expect(challenge('job_done')?.doneAt).toBeNull();
-    job({ goal: 'احجز طاولة لشخصين يوم الخميس', budget: 1, cost: 0.1 });
+    job({ budget: 1, cost: 0.1 });
     const s = store.state();
-    expect(s.season.points).toBe(10 + 20 + 20);
+    expect(s.season.points).toBe(10 + 20);
     expect(s.owned).toEqual(['badge_comet']);
-    expect(challenge('job_arabic')?.doneAt).not.toBeNull();
+    expect(challenge('job_under_budget')?.doneAt).not.toBeNull();
     expect(challenge('jobs_done_5')?.progress).toEqual({ done: 1, goal: 5 });
   });
 
   it('keeps challenges and rewards after the season ends', () => {
     job({ budget: 1 });
-    job({ goal: 'رتب البريد' });
+    job();
     store.state();
     clock = new Date('2027-03-01T00:00:00Z');
     const s = store.state();
     expect(s.season.number).toBe(2);
     expect(s.season.points).toBe(0);
     expect(s.owned).toContain('badge_comet');
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM season_challenge WHERE season = 1`).get()).toMatchObject({ n: 3 });
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM season_challenge WHERE season = 1`).get()).toMatchObject({ n: 2 });
   });
 
   it('wears only owned rewards of the right kind on live bots', () => {
     const b = bot();
     expect(() => store.equip({ kind: 'badge', botId: b, item: 'badge_comet' })).toThrow(TrophyError);
     job();
-    job({ goal: 'رتب البريد', budget: 1 });
+    job({ budget: 1 });
     store.state();
     expect(store.equip({ kind: 'badge', botId: b, item: 'badge_comet' }).badges).toEqual({ [b]: 'badge_comet' });
     expect(() => store.equip({ kind: 'skin', botId: b, item: 'badge_comet' })).toThrow('WRONG_KIND');
@@ -257,13 +289,5 @@ describe('season pass', () => {
     db.prepare(`UPDATE bot SET archived_at = ? WHERE id = ?`).run(T0, b);
     expect(store.equipped().badges).toEqual({});
     expect(store.equip({ kind: 'theme', item: null }).theme).toBeNull();
-  });
-});
-
-describe('arabicShare', () => {
-  it('reads the share of Arabic letters', () => {
-    expect(arabicShare('احجز موعدا مع سارة at 5')).toBeGreaterThan(0.5);
-    expect(arabicShare('Book a table')).toBe(0);
-    expect(arabicShare('123')).toBe(0);
   });
 });

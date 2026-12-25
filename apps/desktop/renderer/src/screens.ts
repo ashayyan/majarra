@@ -9,9 +9,9 @@ export const UsageScreen = lazyScreen(() => import('./usage/UsageScreen').then((
 export const LogbookScreen = lazyScreen(() => import('./logbook/LogbookScreen').then((m) => m.LogbookScreen));
 export const ConnectionsScreen = lazyScreen(() => import('./connections/ConnectionsScreen').then((m) => m.ConnectionsScreen));
 export const SettingsScreen = lazyScreen(() => import('./settings/SettingsScreen').then((m) => m.SettingsScreen));
-export const PipelineScreen = lazyScreen(() => import('./pipeline/PipelineScreen').then((m) => m.PipelineScreen));
 export const TeamScreen = lazyScreen(() => import('./teams/TeamScreen').then((m) => m.TeamScreen));
-export const DocumentsScreen = lazyScreen(() => import('./documents/DocumentsScreen').then((m) => m.DocumentsScreen));
+export const BoardsScreen = lazyScreen(() => import('./boards/BoardsScreen').then((m) => m.BoardsScreen));
+export const LibraryScreen = lazyScreen(() => import('./library/LibraryScreen').then((m) => m.LibraryScreen));
 export const TrophiesScreen = lazyScreen(() => import('./trophies/TrophiesScreen').then((m) => m.TrophiesScreen));
 export const MeetingsScreen = lazyScreen(() => import('./meetings/MeetingsScreen').then((m) => m.MeetingsScreen));
 export const BotEditor = lazyScreen(() => import('./bots/BotEditor').then((m) => m.BotEditor));

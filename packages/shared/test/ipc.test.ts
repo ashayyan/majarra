@@ -10,6 +10,86 @@ describe('IPC allowlist', () => {
       [
         'app.ping',
         'approval.decide',
+        'godMode.confirm',
+        'godMode.report',
+        'godMode.history',
+        'godMode.answer',
+        'godMode.openPage',
+        'godMode.restore',
+        'settings.addNeverRule',
+        'thread.setTeam',
+        'team.check',
+        'team.live',
+        'team.continue',
+        'team.keep',
+        'board.list',
+        'board.get',
+        'board.create',
+        'board.rename',
+        'board.remove',
+        'board.restore',
+        'board.keep',
+        'board.change',
+        'board.undo',
+        'board.redo',
+        'board.refresh',
+        'viz.save',
+        'sheets.create',
+        'sheets.rows',
+        'sheets.edit',
+        'sheets.undo',
+        'sheets.view',
+        'sheets.values',
+        'sheets.find',
+        'sheets.save',
+        'sheets.resolve',
+        'sheets.close',
+        'sheets.export',
+        'library.list',
+        'library.act',
+        'folder.roots',
+        'folder.add',
+        'folder.remove',
+        'folder.list',
+        'folder.act',
+        'documents.preview',
+        'thread.rename',
+        'thread.pin',
+        'thread.archive',
+        'thread.deleteInfo',
+        'thread.delete',
+        'thread.restore',
+        'thread.search',
+        'thread.export',
+        'thread.context',
+        'thread.compact',
+        'plan.setMode',
+        'plan.get',
+        'plan.save',
+        'plan.approve',
+        'plan.dismiss',
+        'side.ask',
+        'side.stop',
+        'side.close',
+        'thread.queue.edit',
+        'attach.text',
+        'attach.chat',
+        'attach.find',
+        'attach.file',
+        'prompt.list',
+        'prompt.save',
+        'prompt.remove',
+        'engine.abilities',
+        'toolInstall.list',
+        'toolInstall.start',
+        'research.status',
+        'research.pasteKey',
+        'research.removeKey',
+        'research.sources',
+        'pictures.status',
+        'pictures.set',
+        'settings.getReadAloud',
+        'settings.setReadAloud',
         'settings.getYesRules',
         'settings.setYesRules',
         'settings.getAutoReview',
@@ -82,8 +162,6 @@ describe('IPC allowlist', () => {
         'secret.has',
         'secret.list',
         'secret.put',
-        'settings.getLocale',
-        'settings.setLocale',
         'settings.getOnboarding',
         'settings.setOnboarding',
         'settings.getBotToBot',
@@ -148,7 +226,6 @@ describe('IPC allowlist', () => {
         'attach.pick',
         'attach.url',
         'attach.drop',
-        'documents.list',
         'documents.get',
         'documents.keep',
         'documents.discard',
@@ -161,7 +238,6 @@ describe('IPC allowlist', () => {
         'botFiles.remove',
         'recording.start',
         'recording.stop',
-        'pipeline.start',
         'team.list',
         'team.save',
         'team.delete',
@@ -336,12 +412,34 @@ describe('parseIpcRequest', () => {
 
   it('accepts valid thread stubs', () => {
     expect(parseIpcRequest('thread.list', {}).ok).toBe(true);
-    expect(parseIpcRequest('thread.create', { title: 'مرحبا' }).ok).toBe(true);
+    expect(parseIpcRequest('thread.list', { archived: true }).ok).toBe(true);
+    expect(parseIpcRequest('thread.list', { archived: 'only' }).ok).toBe(false);
+    expect(parseIpcRequest('thread.create', { title: 'Hello' }).ok).toBe(true);
     expect(parseIpcRequest('thread.get', { threadId: THREAD_ID }).ok).toBe(true);
     expect(parseIpcRequest('thread.send', { threadId: THREAD_ID, text: 'hi' }).ok).toBe(true);
     expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: THREAD_ID, text: 'again' }).ok).toBe(true);
     expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: 'local-1', text: 'again' }).ok).toBe(false);
     expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: THREAD_ID, text: '  ' }).ok).toBe(false);
+  });
+
+  it('thread.fork without words only makes the chat; research and "send as it is" are true or left out', () => {
+    expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: THREAD_ID }).ok).toBe(true);
+    expect(parseIpcRequest('thread.send', { threadId: THREAD_ID, text: 'hi', research: true, secretOk: true }).ok).toBe(true);
+    expect(parseIpcRequest('thread.send', { threadId: THREAD_ID, text: 'hi', research: false }).ok).toBe(false);
+    expect(parseIpcRequest('thread.send', { threadId: THREAD_ID, text: 'hi', secretOk: false }).ok).toBe(false);
+  });
+
+  it('thread.get takes one cursor at a time, with a page size', () => {
+    expect(parseIpcRequest('thread.get', { threadId: THREAD_ID, limit: 20, around: THREAD_ID }).ok).toBe(true);
+    expect(parseIpcRequest('thread.get', { threadId: THREAD_ID, around: THREAD_ID }).ok).toBe(false);
+    expect(parseIpcRequest('thread.get', { threadId: THREAD_ID, limit: 20, around: THREAD_ID, before: THREAD_ID }).ok).toBe(false);
+  });
+
+  it('thread.setModel also takes an engine and a thinking level Majarra knows, or null for the bot own', () => {
+    expect(parseIpcRequest('thread.setModel', { threadId: THREAD_ID, model: null, engine: 'codex', effort: 'high' }).ok).toBe(true);
+    expect(parseIpcRequest('thread.setModel', { threadId: THREAD_ID, model: null, engine: null, effort: null }).ok).toBe(true);
+    expect(parseIpcRequest('thread.setModel', { threadId: THREAD_ID, model: null, engine: 'mystery' }).ok).toBe(false);
+    expect(parseIpcRequest('thread.setModel', { threadId: THREAD_ID, model: null, effort: 'huge' }).ok).toBe(false);
   });
 
   it("thread.setMode takes a chat mode, or null for the bot's level or the default", () => {
@@ -409,8 +507,8 @@ describe('parseIpcRequest', () => {
   });
 
   it('keeps surrounding whitespace in a real message', () => {
-    const result = parseIpcRequest('thread.send', { threadId: THREAD_ID, text: '  مرحبا  ' });
-    expect(result).toMatchObject({ ok: true, payload: { text: '  مرحبا  ' } });
+    const result = parseIpcRequest('thread.send', { threadId: THREAD_ID, text: '  Hello  ' });
+    expect(result).toMatchObject({ ok: true, payload: { text: '  Hello  ' } });
   });
 });
 

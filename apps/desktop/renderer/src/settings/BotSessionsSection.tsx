@@ -4,6 +4,7 @@ import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { listBotSessions, signOutAllBotSites, signOutBotSite } from './botSessions';
+import { LoadError } from '../states/Blocks';
 
 /**
  * P12-M1: the sites Majarra's own browser stays signed in to. A sign-in made once (in a takeover
@@ -70,12 +71,7 @@ export function BotSessionsSection({ bridge }: { bridge: MajarraBridge }) {
     return (
       <section className="phone bot-sessions" aria-labelledby={titleId}>
         {head}
-        <div className="catalogue-sync">
-          <p className="sand small">{t('botSessLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchSites()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void fetchSites()}>{t('botSessLoadFailed')}</LoadError>
       </section>
     );
   }
@@ -118,12 +114,12 @@ export function BotSessionsSection({ bridge }: { bridge: MajarraBridge }) {
         <ul id={listId} className="bot-sessions-list" aria-label={t('botSessListLabel')}>
           {sites.map((s) => (
             <li key={s.site} className="bot-sessions-row">
-              <span dir="ltr" className="bot-sessions-site">
+              <span className="bot-sessions-site">
                 {s.site}
               </span>
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn"
                 disabled={busy}
                 aria-label={fillTemplate(t('botSessSignOutOf'), { site: s.site })}
                 onClick={() => void signOut(s.site)}
@@ -139,16 +135,16 @@ export function BotSessionsSection({ bridge }: { bridge: MajarraBridge }) {
           <div className="catalogue-sync" role="group" aria-label={t('botSessSignOutAll')}>
             <p className="sand small">{fillTemplate(t('botSessConfirmAll'), { count: String(sites.length) })}</p>
             <div className="bot-sessions-confirm">
-              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void signOutAll()}>
+              <button type="button" className="btn" disabled={busy} onClick={() => void signOutAll()}>
                 {t('botSessConfirmYes')}
               </button>
-              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setConfirmAll(false)}>
+              <button type="button" className="btn" disabled={busy} onClick={() => setConfirmAll(false)}>
                 {t('botSessKeep')}
               </button>
             </div>
           </div>
         ) : (
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setConfirmAll(true)}>
+          <button type="button" className="btn" disabled={busy} onClick={() => setConfirmAll(true)}>
             {t('botSessSignOutAll')}
           </button>
         ))}

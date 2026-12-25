@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { isMostlyArabic, type SummaryJobSource } from '../background/background-queue.js';
+import type { SummaryJobSource } from '../background/background-queue.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import type { HistoryTurn } from '../engines/types.js';
 import { renderMemorySplit, type MemoryStore } from '../memory/memory-store.js';
@@ -27,6 +27,8 @@ const INDEX_RATIO = 0.125;
 export const SUMMARY_INPUT_MAX_CHARS = 24_000;
 /** Longest single message sent to the summary model; the middle of a longer one is cut. */
 const SUMMARY_MESSAGE_MAX_CHARS = 3_000;
+/** Longest single message quoted to a side question; the middle of a longer one is cut. */
+const SEED_MESSAGE_MAX_CHARS = 12_000;
 /** Most unsummarized messages read at once; older ones beyond this are never summarized. */
 const MAX_UNCOVERED_READ = 400;
 /** Most decisions kept, and the longest one. */
@@ -123,6 +125,8 @@ export interface RecoveryInput {
 const encode = (m: { role: string; text: string; speaker?: string | undefined }): string =>
   JSON.stringify({ role: m.role, ...(m.speaker !== undefined && { speaker: m.speaker }), text: m.text });
 
+const lineTokens = (line: string): number => estimateTokens(`${line}\n`);
+
 /** Cut text to `maxTokens` (estimated), ending in an ellipsis when cut. */
 function cutToTokens(text: string, maxTokens: number): string {
   let out = text;
@@ -137,7 +141,7 @@ function cutToTokens(text: string, maxTokens: number): string {
 const cutMiddle = (text: string, max: number): string =>
   text.length <= max ? text : `${text.slice(0, Math.floor(max * 0.66))} … ${text.slice(text.length - Math.floor(max * 0.33))}`;
 
-const SECTION_RE = /(?:^|\n)\s*(?:DECISIONS|القرارات)\s*:/i;
+const SECTION_RE = /(?:^|\n)\s*DECISIONS\s*:/i;
 
 /** Model output → summary prose and decision lines. Text with no sections is all summary. */
 function parseSummary(output: string): { text: string; decisions: string[] } {
@@ -145,11 +149,11 @@ function parseSummary(output: string): { text: string; decisions: string[] } {
   const at = all.search(SECTION_RE);
   const head = at >= 0 ? all.slice(0, at) : all;
   const tail = at >= 0 ? all.slice(at).replace(SECTION_RE, '') : '';
-  const text = head.replace(/^\s*(?:SUMMARY|الملخص)\s*:\s*/i, '').trim();
+  const text = head.replace(/^\s*SUMMARY\s*:\s*/i, '').trim();
   const decisions = tail
     .split(/\r?\n/)
     .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/u, '').trim())
-    .filter((l) => l !== '' && !/^(?:none|nothing|n\/a|لا يوجد|لا شيء)\.?$/iu.test(l))
+    .filter((l) => l !== '' && !/^(?:none|nothing|n\/a)\.?$/i.test(l))
     .map((l) => (l.length > DECISION_MAX_CHARS ? `${l.slice(0, DECISION_MAX_CHARS)}…` : l))
     .slice(0, MAX_DECISIONS);
   return { text, decisions };
@@ -228,15 +232,16 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
   /**
    * Called after a run's `result: completed` (background queue). Null while the turns the
    * summary does not cover fit SUMMARY_TRIGGER_RATIO of the cap. With `botId` (a room member's
-   * run, P2-B2) the plan is that member's own summary over its view of the room.
+   * run, P2-B2) the plan is that member's own summary over its view of the room. With `force`
+   * (the person asked) it does not wait for the share, and a short chat keeps its last exchange only.
    */
-  prepareSummary(threadId: string, botId?: string): SummaryPlan | null {
+  prepareSummary(threadId: string, botId?: string, options: { readonly force?: true } = {}): SummaryPlan | null {
     const previous = this.summaryOf(threadId, botId);
     const after = previous?.coveredThroughId ?? null;
     const rows = botId === undefined ? this.#uncovered(threadId, after, null) : this.#member(threadId, botId, after, null);
     const costs = rows.map((r) => estimateTokens(encode(r)));
     const total = costs.reduce((a, b) => a + b, 0);
-    if (total <= this.#cap * SUMMARY_TRIGGER_RATIO) return null;
+    if (options.force !== true && total <= this.#cap * SUMMARY_TRIGGER_RATIO) return null;
 
     let keep = 0;
     let kept = 0;
@@ -246,8 +251,9 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
       keep += 1;
       kept += c;
     }
+    if (options.force === true && keep === rows.length) keep = MIN_RECENT_MESSAGES;
     // Redacted once here: the index, the prompt and the stored summary all come from `fold`.
-    const fold = rows.slice(0, rows.length - keep).map((r) => ({ ...r, text: this.#redactor.text(r.text) }));
+    const fold = rows.slice(0, Math.max(0, rows.length - keep)).map((r) => ({ ...r, text: this.#redactor.text(r.text) }));
     const last = fold.at(-1);
     if (!last) return null;
     return {
@@ -261,12 +267,34 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
     };
   }
 
+  /**
+   * What the chat holds now, for a question asked beside it: its running summary, then the messages
+   * the summary does not cover, newest first to stay under the cap, one JSON object per line. The
+   * reply being written is one of them. '' for a chat with nothing in it.
+   */
+  seedFor(threadId: string): string {
+    const summary = this.summaryOf(threadId);
+    const head = summary ? [JSON.stringify({ summary: summary.text, index: summary.index })] : [];
+    let room = this.#cap - head.reduce((sum, line) => sum + lineTokens(line), 0);
+    const lines: string[] = [];
+    for (const m of this.#uncovered(threadId, summary?.coveredThroughId ?? null, null).reverse()) {
+      let line = encode({ role: m.role, text: cutMiddle(m.text, SEED_MESSAGE_MAX_CHARS) });
+      if (lineTokens(line) > room) {
+        if (lines.length > 0) break;
+        line = encode({ role: m.role, text: cutToTokens(m.text, room / 2) });
+      }
+      room -= lineTokens(line);
+      lines.unshift(line);
+    }
+    return [...head, ...lines].join('\n');
+  }
+
   /** The one-shot request for the cheapest model: no tools, history quoted as data. */
   summaryRequest(plan: SummaryPlan): { prompt: string; instructions: string } {
-    const language = isMostlyArabic(plan.fold.map((m) => m.text).join('\n')) ? 'Arabic' : 'English';
     const words = Math.max(60, Math.round((this.#cap * SUMMARY_TEXT_RATIO) / 6));
     const instructions =
-      `You condense chat history so another assistant can continue it. Reply in ${language}, in exactly this form:\n` +
+      'You condense chat history so another assistant can continue it. Reply in the language of the messages, with the two ' +
+      'headings in English, in exactly this form:\n' +
       `SUMMARY:\n<at most ${words} words: the goal, constraints, what was done, open questions, next steps>\n` +
       'DECISIONS:\n- <one decision or agreed choice per line; nothing if none>\n' +
       'Keep names, numbers and quoted terms exact. Exact ids, file paths and error lines are indexed separately, ' +

@@ -1,13 +1,15 @@
-import type { MajarraBridge } from '../bridge';
+import type { BridgeRequests, MajarraBridge } from '../bridge';
+import { readBook, type SheetBook } from '../sheets/api';
 
 /**
  * The file viewer over IPC (composer, 2026-12-19). The renderer never holds a path: it asks main
- * to open an attachment by id, a path a reply named (main judges it against the chat's folder),
- * or a file from main's own dialog, and gets a token and the text back.
+ * to open an attachment by id, a path a reply named (main judges it against the chat's folder), a
+ * file of the library or of a folder, or one from main's own dialog, and gets a token and the text
+ * back; a spreadsheet comes as an open book.
  */
-export const FILE_VIEW_FORMATS = ['csv', 'tsv', 'text', 'markdown', 'json', 'pdf'] as const;
+export const FILE_VIEW_FORMATS = ['csv', 'tsv', 'text', 'markdown', 'json', 'pdf', 'sheet', 'image'] as const;
 export type FileViewFormat = (typeof FILE_VIEW_FORMATS)[number];
-export const FILE_VIEW_PROBLEMS = ['gone', 'outside', 'too_large', 'not_supported', 'unreadable', 'canceled', 'changed', 'unwritable'] as const;
+export const FILE_VIEW_PROBLEMS = ['gone', 'outside', 'too_large', 'not_supported', 'locked_file', 'unreadable', 'canceled', 'changed', 'unwritable'] as const;
 export type FileViewProblem = (typeof FILE_VIEW_PROBLEMS)[number];
 
 export interface FileViewData {
@@ -19,14 +21,19 @@ export interface FileViewData {
   frameUrl?: string;
   canSave: boolean;
   savesAs: boolean;
+  /** A spreadsheet, open. */
+  book?: SheetBook;
 }
 
-export type FileViewRequest = { attachmentId: string } | { threadId: string; path: string } | { pick: true };
+/** What main opens. */
+type FileViewAsk = BridgeRequests['fileView.open'];
+/** What the viewer is asked to show: something main opens, or a book that is open. One that is `shared` is closed by who opened it. */
+export type FileViewRequest = FileViewAsk | { book: SheetBook; shared?: true };
 export type FileViewOpened = { ok: true; file: FileViewData } | { ok: false; problem: FileViewProblem };
 export type FileViewSaved = { ok: true; bytes: number } | { ok: false; problem: FileViewProblem };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
-const FRAME = /^app:\/\/majarra\/frames\/[0-9a-f-]{36}(?:\.pdf)?$/;
+const FRAME = /^app:\/\/majarra\/frames\/[0-9a-f-]{36}(?:\.(?:pdf|png|jpg|webp))?$/;
 
 function readProblem(data: Record<string, unknown>): FileViewProblem {
   return FILE_VIEW_PROBLEMS.find((p) => p === data.problem) ?? 'unreadable';
@@ -37,6 +44,7 @@ function data(answer: unknown): Record<string, unknown> | null {
 }
 
 export async function openFileView(bridge: MajarraBridge, request: FileViewRequest): Promise<FileViewOpened> {
+  if ('book' in request) return { ok: true, file: sheetFile(request.book) };
   let answer: unknown;
   try {
     answer = await bridge.invoke('fileView.open', request);
@@ -51,6 +59,8 @@ export async function openFileView(bridge: MajarraBridge, request: FileViewReque
   if (typeof f.token !== 'string' || typeof f.name !== 'string' || !format || typeof f.text !== 'string' || typeof f.bytes !== 'number') {
     return { ok: false, problem: 'unreadable' };
   }
+  const book = readBook(f.book);
+  if (format === 'sheet' && !book) return { ok: false, problem: 'unreadable' };
   return {
     ok: true,
     file: {
@@ -62,9 +72,12 @@ export async function openFileView(bridge: MajarraBridge, request: FileViewReque
       ...(typeof f.frameUrl === 'string' && FRAME.test(f.frameUrl) && { frameUrl: f.frameUrl }),
       canSave: f.canSave === true,
       savesAs: f.savesAs === true,
+      ...(book && { book }),
     },
   };
 }
+
+const sheetFile = (book: SheetBook): FileViewData => ({ token: book.token, name: book.name, format: 'sheet', bytes: 0, text: '', canSave: true, savesAs: book.savesAs, book });
 
 export async function saveFileView(bridge: MajarraBridge, token: string, text: string): Promise<FileViewSaved> {
   let answer: unknown;
@@ -88,4 +101,4 @@ export function sizeLabel(bytes: number): string {
 }
 
 /** Whether the viewer opens a file of this name. */
-export const viewableName = (name: string): boolean => /\.(csv|tsv|txt|md|markdown|json|jsonl|log|pdf|ya?ml|xml|sql|toml|ini|html?|js|ts|tsx|jsx|py|css)$/i.test(name);
+export const viewableName = (name: string): boolean => /\.(csv|tsv|xlsx|xlsm|png|jpe?g|webp|txt|md|markdown|json|jsonl|log|pdf|ya?ml|xml|sql|toml|ini|html?|js|ts|tsx|jsx|py|css)$/i.test(name);

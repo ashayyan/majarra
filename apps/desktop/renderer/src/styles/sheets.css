@@ -1,0 +1,841 @@
+/* A spreadsheet: the grid itself, then what stands around it. Rows are 28px high here and in sheets/layout.ts. */
+
+/* ---------- The grid ---------- */
+
+.sg {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  font: 400 var(--t-ui)/20px var(--font);
+  background: var(--bg);
+  cursor: cell;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The active cell has the ring. */
+.sg:focus-visible {
+  outline: none;
+}
+
+.sg:focus .sg-cell[data-active] {
+  outline: var(--focus-width) solid var(--ink);
+}
+
+.sg-canvas {
+  position: relative;
+}
+
+.sg-top {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 4;
+}
+
+.sg-row {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  display: flex;
+  block-size: 28px;
+}
+
+.sg-corner,
+.sg-num,
+.sg-col {
+  flex: none;
+  block-size: 28px;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 27px;
+  text-align: center;
+  background: var(--bg);
+  border: 0 solid var(--line);
+  border-block-end-width: 1px;
+  border-inline-end-width: 1px;
+  cursor: default;
+}
+
+.sg-corner,
+.sg-num {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 3;
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-col {
+  position: absolute;
+}
+
+.sg-stay {
+  position: sticky;
+  z-index: 2;
+  flex: none;
+}
+
+.sg :is(.sg-num, .sg-col)[data-on] {
+  color: var(--ink);
+  background: var(--raise);
+}
+
+.sg :is(.sg-num, .sg-col, .sg-corner)[data-whole] {
+  color: var(--ink);
+  font-weight: 560;
+  background: var(--press);
+}
+
+.sg:not([aria-readonly='true']) :is(.sg-num, .sg-col)[data-whole] {
+  cursor: grab;
+}
+
+.sg[data-drag='move'],
+.sg[data-drag='move'] :is(.sg-num, .sg-col)[data-whole] {
+  cursor: grabbing;
+}
+
+.sg[data-drag='size'] {
+  cursor: col-resize;
+}
+
+.sg-col-more {
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-end: 6px;
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  padding: 0;
+  color: var(--ink-2);
+  background: var(--hover);
+  border: 0;
+  border-radius: var(--r-small);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.sg-col:hover > .sg-col-more,
+.sg-col[data-whole] > .sg-col-more,
+.sg-col-more[data-filtered] {
+  opacity: 1;
+}
+
+.sg-col-more:hover {
+  color: var(--ink);
+  background: var(--press);
+}
+
+.sg-grip {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -5px;
+  z-index: 1;
+  inline-size: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sg-grip:hover {
+  border-inline: 3px solid transparent;
+  background: var(--control) content-box;
+}
+
+.sg[aria-readonly='true'] .sg-grip {
+  display: none;
+}
+
+/* ---------- Cells ---------- */
+
+.sg-cell {
+  position: absolute;
+  block-size: 28px;
+  background: var(--bg);
+  border: 0 solid var(--line);
+  border-block-end-width: 1px;
+  border-inline-end-width: 1px;
+}
+
+.sg-cell.sg-stay {
+  position: sticky;
+}
+
+.sg-cell[data-merged] {
+  z-index: 1;
+}
+
+.sg-cell[data-in] {
+  background: color-mix(in oklab, var(--ink) 9%, var(--bg));
+}
+
+.sg-cell[data-active] {
+  z-index: 2;
+  outline: var(--focus-width) solid var(--mute);
+  outline-offset: -2px;
+}
+
+/* The edge of what is chosen. */
+.sg-cell[data-edges]::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 0 solid var(--ink-2);
+  pointer-events: none;
+}
+
+.sg-cell[data-edges*='t']::after {
+  border-block-start-width: 1px;
+}
+
+.sg-cell[data-edges*='b']::after {
+  border-block-end-width: 1px;
+}
+
+.sg-cell[data-edges*='s']::after {
+  border-inline-start-width: 1px;
+}
+
+.sg-cell[data-edges*='e']::after {
+  border-inline-end-width: 1px;
+}
+
+.sg-text {
+  display: block;
+  block-size: 27px;
+  padding-block: 3px;
+  padding-inline: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* Long words run over the empty cells after them. */
+.sg-text[data-spill] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: inherit;
+}
+
+.sg-cell:is([data-k='n'], [data-k='b'], [data-k='e']) .sg-text {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-cell[data-k='e'] .sg-text {
+  color: var(--bad);
+}
+
+.sg-cell[data-bold] .sg-text {
+  font-weight: 620;
+}
+
+/* What a cell says about itself: a spot in its corner, and the words on it. */
+.sg-cell[data-mark]::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+  z-index: 1;
+  inline-size: 6px;
+  block-size: 6px;
+  background: var(--mute);
+  border-radius: 50%;
+}
+
+.sg-cell[data-mark='stale'] .sg-text {
+  color: var(--mute);
+}
+
+.sg-cell[data-mark='bot']::before {
+  background: var(--hue);
+}
+
+.sg-cell[data-mark='clash']::before {
+  background: var(--sun);
+}
+
+/* On their way: a row keeps its number and shows where its words will be. */
+.sg-row[data-wait] > .sg-cell > .sg-text::before {
+  content: '';
+  display: block;
+  inline-size: 60%;
+  block-size: 8px;
+  margin-block-start: 6px;
+  background: var(--raise);
+  border-radius: 4px;
+}
+
+.sg-cell:has(> .sg-edit, > .sg-mirror) {
+  z-index: 5;
+}
+
+.sg-edit {
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline-start: -1px;
+  min-inline-size: calc(100% + 2px);
+  max-inline-size: 420px;
+  min-block-size: 30px;
+  max-block-size: 220px;
+  margin: 0;
+  padding-block: 4px;
+  padding-inline: 8px;
+  overflow: auto;
+  color: var(--ink);
+  font: inherit;
+  white-space: pre-wrap;
+  background: var(--raise);
+  border: 0;
+  border-radius: 0;
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -1px;
+  resize: none;
+  field-sizing: content;
+  cursor: text;
+}
+
+/* The little square that is pulled to fill. Its reach is wider than it looks. */
+.sg-fill {
+  position: absolute;
+  inset-block-end: -4px;
+  inset-inline-end: -4px;
+  z-index: 3;
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--ink);
+  border: 1px solid var(--bg);
+  border-radius: 1px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.sg-fill::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.sg-ghost {
+  position: absolute;
+  z-index: 3;
+  border: 1.5px dashed var(--ink);
+  pointer-events: none;
+}
+
+/* Cut, and waiting for its place: inside the frame of the selection, which is often round the same cells. */
+.sg-cut {
+  border: 0;
+  outline: 1.5px dashed var(--ink-2);
+  outline-offset: -5px;
+}
+
+.sg-drop {
+  position: absolute;
+  z-index: 5;
+  background: var(--ink);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.sg-drop[data-axis='col'] {
+  inset-block: 0;
+  inline-size: 3px;
+  margin-inline-start: -2px;
+}
+
+.sg-drop[data-axis='row'] {
+  inset-inline: 0;
+  block-size: 3px;
+  margin-block-start: -2px;
+}
+
+/* ---------- What floats over it ---------- */
+
+.sg-float {
+  position: fixed;
+  transform-origin: 0 0;
+}
+
+.sg-menu {
+  max-block-size: calc(100vh - 16px);
+  inline-size: 264px;
+}
+
+.sg-menu .row {
+  min-block-size: 30px;
+}
+
+.sg-menu-group + .sg-menu-group {
+  margin-block-start: 5px;
+  padding-block-start: 5px;
+  border-block-start: 1px solid var(--line);
+}
+
+.sg-looks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding-block-start: 2px;
+}
+
+.sg-look {
+  min-block-size: 30px;
+  padding: 0 2px;
+  color: var(--ink-2);
+  font: 500 var(--t-small)/18px var(--font);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.sg-look:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background: var(--pop-hover);
+}
+
+.sg-look:focus-visible {
+  outline-offset: -2px;
+}
+
+.sg-menu-note {
+  margin: 6px 0 0;
+  padding: 8px;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+  border-block-start: 1px solid var(--line);
+}
+
+@media (pointer: coarse) {
+  .sg-menu .row,
+  .sg-look {
+    min-block-size: 40px;
+  }
+
+  .sg-fill {
+    inline-size: 14px;
+    block-size: 14px;
+    border-radius: 50%;
+  }
+}
+
+/* ---------- The filter of a column ---------- */
+
+.sg-filter {
+  gap: var(--s-2);
+  inline-size: min(300px, 100vw - 16px);
+  max-block-size: min(34rem, 100vh - 16px);
+  padding: var(--s-3);
+}
+
+.sg-filter-title {
+  margin: 0;
+  font: 560 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.sg-filter-span {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-2);
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.sg-filter-values {
+  flex: 1 1 auto;
+  min-block-size: 72px;
+  max-block-size: 232px;
+  overflow-y: auto;
+}
+
+.sg-filter-value {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 32px;
+  padding-inline: 6px;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.sg-filter-value:hover {
+  background: var(--pop-hover);
+}
+
+.sg-filter-value > [dir='auto'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sg-filter-picks,
+.sg-filter-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+
+/* ---------- An open spreadsheet ---------- */
+
+.sv {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.sv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-2) var(--s-3);
+}
+
+.sv-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+
+.sv-actions > .btn:not(.btn-icon) {
+  margin-inline: var(--s-1);
+}
+
+/* What happened, and what can be done about it. */
+.sv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  padding-block: 6px;
+  padding-inline: var(--s-3) 6px;
+  background: var(--raise);
+  border-radius: var(--r-row);
+}
+
+.sv-bar-text {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  margin: 0;
+  font: 400 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.sv-bar-text > p {
+  margin: 0;
+}
+
+/* What the person typed, in their own words and lines. */
+.sv-bar-words {
+  display: block;
+  max-block-size: 60px;
+  overflow-y: auto;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+
+.sv-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+  margin-inline-start: auto;
+}
+
+.sv-dismiss {
+  inline-size: 30px;
+  min-block-size: 30px;
+}
+
+.sv-clash {
+  background: var(--sun-wash);
+}
+
+.sv-clash-title {
+  color: var(--sun);
+  font-weight: 560;
+}
+
+.sv-find {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sv-find > .field {
+  flex: 0 1 18rem;
+  min-inline-size: 0;
+}
+
+.sv-find-count {
+  flex: none;
+  min-inline-size: 5.5rem;
+  margin: 0;
+  padding-inline: var(--s-2);
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The line over the cells, the cells and the sheets are one thing with one edge. */
+.sv-sheet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 14rem;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.sv-line {
+  display: flex;
+  flex: none;
+  border-block-end: 1px solid var(--line);
+}
+
+.sv-at,
+.sv-formula {
+  min-block-size: 36px;
+  margin: 0;
+  padding-block: 8px;
+  padding-inline: 12px;
+  color: var(--ink);
+  font: 400 var(--t-ui)/20px var(--font);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.sv-at {
+  flex: none;
+  inline-size: 92px;
+  color: var(--ink-2);
+  border-inline-end: 1px solid var(--line);
+}
+
+.sv-formula {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-block-size: 116px;
+  overflow-y: auto;
+  resize: none;
+  field-sizing: content;
+}
+
+.sv-formula::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+
+:is(.sv-at, .sv-formula):focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
+}
+
+.sv-at:focus-visible {
+  border-start-start-radius: var(--r-card);
+}
+
+.sv-formula:focus-visible {
+  border-start-end-radius: var(--r-card);
+}
+
+.sv-panel {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+/* The rows could not be read: said over them. */
+.sv-lost {
+  position: absolute;
+  inset-block-end: var(--s-3);
+  inset-inline: var(--s-3);
+  z-index: 6;
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
+}
+
+.sv-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-block-size: 42px;
+  padding-inline: 6px;
+  border-block-start: 1px solid var(--line);
+}
+
+.sv-tabs {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  position: relative;
+}
+
+.sv-tabs > [role='tab'] {
+  flex: none;
+}
+
+.sv-tabs > [role='tab']:focus-visible {
+  outline-offset: -2px;
+}
+
+.sv-tabs > [role='tab'][hidden] {
+  display: none;
+}
+
+.sv-tab-name {
+  inline-size: 9rem;
+  min-block-size: 32px;
+  padding-inline: 11px;
+  color: var(--ink);
+  font: 520 var(--t-ui)/20px var(--font);
+  background: var(--side);
+  border: 1px solid var(--control);
+  border-radius: var(--r-row);
+}
+
+.sv-tab-name:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -1px;
+}
+
+.sv-sum {
+  display: flex;
+  flex: none;
+  gap: var(--s-4);
+  margin: 0;
+  margin-inline-start: auto;
+  padding-inline: var(--s-2);
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
+  white-space: nowrap;
+}
+
+.sv-why {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  padding-inline: var(--s-2);
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
+  text-align: end;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.sv-notes {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+.sv-notes > p {
+  flex: 1;
+  margin: 0;
+  padding-block: 6px;
+  text-wrap: pretty;
+}
+
+/* A narrow panel or a phone: the sum has a line of its own. */
+@container (max-width: 460px) {
+  .sv-foot {
+    flex-wrap: wrap;
+  }
+
+  /* As wide as they are, but never so wide that a button goes to the next line. */
+  .sv-tabs {
+    flex: 1 1 0;
+    max-inline-size: max-content;
+  }
+
+  .sv-sum,
+  .sv-why {
+    inline-size: 100%;
+    margin: 0;
+    padding-block-end: 8px;
+  }
+
+  .sv-why {
+    text-align: start;
+  }
+
+  .sv-at {
+    inline-size: 76px;
+  }
+
+  .sv-head > .fv-icon {
+    display: none;
+  }
+}
+
+/* ---------- A sheet to look at in a small place ---------- */
+
+.sheet-tile {
+  min-block-size: 0;
+  overflow: auto;
+}
+
+.sheet-tile:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
+}
+
+.sheet-tile table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font: 400 var(--t-small)/18px var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-tile :is(th, td) {
+  max-inline-size: 16rem;
+  padding: 4px 8px;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 0 solid var(--line);
+  border-block-end-width: 1px;
+  border-inline-end-width: 1px;
+}
+
+.sheet-tile th {
+  color: var(--mute);
+  font-weight: 400;
+  text-align: center;
+}
+
+.sheet-tile [data-kind='n'] {
+  text-align: end;
+}
+
+.sheet-tile [data-bold] {
+  font-weight: 620;
+}
+
+.sheet-tile-note {
+  margin: 0;
+  padding: var(--s-2);
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
+}

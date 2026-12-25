@@ -7,21 +7,20 @@ function fontSet(answer: (font: string) => Promise<unknown>) {
 }
 
 describe('brand fonts before the first paint (visual baseline steadiness)', () => {
-  it('asks for every start face with Arabic, Latin and digits, so each subset the first screen draws is in', async () => {
+  it('asks for every start face with Latin and digits, so each subset the first screen draws is in', async () => {
     const set = fontSet(() => Promise.resolve([]));
     expect(await loadStartFonts(set, () => new Promise(() => undefined))).toBe('ready');
     expect(set.load.mock.calls.map(([font]) => font)).toEqual([...START_FACES]);
     for (const [, text] of set.load.mock.calls) expect(text).toBe(START_SAMPLE);
-    expect(START_SAMPLE).toMatch(/[\u0600-\u06FF]/);
     expect(START_SAMPLE).toMatch(/[A-Za-z]/);
     expect(START_SAMPLE).toMatch(/[0-9]/);
-    for (const family of ['IBM Plex Sans Arabic', 'Readex Pro Variable', 'Pixelify Sans Variable', 'Jersey 10']) {
+    for (const family of ['Mona Sans Variable', 'JetBrains Mono Variable']) {
       expect(START_FACES.some((f) => f.includes(`"${family}"`))).toBe(true);
     }
   });
 
   it('a face that fails to load does not hold the app: the rest still count as ready', async () => {
-    const set = fontSet((font) => (font.includes('Jersey') ? Promise.reject(new Error('bad file')) : Promise.resolve([])));
+    const set = fontSet((font) => (font.includes('JetBrains') ? Promise.reject(new Error('bad file')) : Promise.resolve([])));
     expect(await loadStartFonts(set, () => new Promise(() => undefined))).toBe('ready');
   });
 

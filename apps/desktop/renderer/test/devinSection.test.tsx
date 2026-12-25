@@ -1,23 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
-import { DevinSection } from '../src/settings/DevinSection';
+import { AccountsSection } from '../src/accounts/AccountsSection';
 import { checkDevin, getDevin, pasteDevinToken } from '../src/connections/devin';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge } from '../src/mockBridge';
+import en from '../src/i18n/en.json';
 
 // Devin as a bot engine (owner, 2026-12-17). Built at run time so secret scanners see no token in the source.
 const FAKE_TOKEN = ['cog', 'x'.repeat(30)].join('_');
 
-function renderSection(bridge: MajarraBridge, locale: Locale = 'en') {
-  render(
-    <I18nProvider locale={locale}>
-      <main>
-        <DevinSection bridge={bridge} />
-      </main>
-    </I18nProvider>,
-  );
+/** Devin signs in where every other plan does: its row among the subscriptions in Settings, under Accounts. */
+async function renderRow(bridge: MajarraBridge) {
+  render(<AccountsSection bridge={bridge} />);
+  await screen.findByRole('button', { name: `${en.devinPasteToken}, Devin` });
+  const row = document.querySelector<HTMLElement>('[data-subscription="devin"]');
+  if (!row) throw new Error('no Devin row');
+  return within(row);
 }
 
 describe('Devin reader', () => {
@@ -36,41 +35,28 @@ describe('Devin reader', () => {
   });
 });
 
-describe('Devin section', () => {
-  it('says where Devin runs and who bills it, pastes a token without showing it, checks it and removes it', async () => {
-    const user = userEvent.setup();
-    const bridge = createMockBridge({ devinClipboard: '' });
-    renderSection(bridge);
-    expect(await screen.findByRole('heading', { name: 'Devin' })).toBeInTheDocument();
-    expect(screen.getByText(/Cognition's servers, not on this PC/)).toBeInTheDocument();
-    expect(screen.getByText('No token yet')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Paste token' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing is copied');
-
-    const filled = createMockBridge({ devinClipboard: 'not a token at all' });
-    cleanup();
-    renderSection(filled);
-    await user.click(await screen.findByRole('button', { name: 'Paste token' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('starts with cog_');
-
-    const good = createMockBridge({ devinClipboard: FAKE_TOKEN, devinHealth: 'ready' });
-    cleanup();
-    renderSection(good);
-    await user.click(await screen.findByRole('button', { name: 'Paste token' }));
-    expect(await screen.findByText('Token saved. The clipboard is cleared.')).toBeInTheDocument();
-    expect(screen.getByText('Token saved')).toBeInTheDocument();
-    expect(document.body.textContent).not.toContain(FAKE_TOKEN);
-    await user.click(screen.getByRole('button', { name: 'Check' }));
-    expect(await screen.findByText('Ready: Devin answered and your token works.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Remove token' }));
-    expect(await screen.findByText('Token removed.')).toBeInTheDocument();
-    expect(screen.getByText('No token yet')).toBeInTheDocument();
+describe('Devin among the subscriptions', () => {
+  it('says how to make a token and that none is here yet', async () => {
+    const row = await renderRow(createMockBridge({}));
+    expect(row.getByText(en.subsDevinHow)).toBeInTheDocument();
+    expect(row.getByText(en.subsNotAdded)).toBeInTheDocument();
   });
 
-  it('reads in Arabic', async () => {
-    renderSection(createMockBridge({}), 'ar');
-    expect(await screen.findByRole('button', { name: 'ألصق الرمز' })).toBeInTheDocument();
-    expect(screen.getByText(/خوادم Cognition/)).toBeInTheDocument();
+  it('says why nothing was pasted, and never shows a token that was', async () => {
+    const user = userEvent.setup();
+    const paste = async (clipboard: string) => {
+      cleanup();
+      const row = await renderRow(createMockBridge({ devinClipboard: clipboard, devinHealth: 'ready' }));
+      await user.click(row.getByRole('button', { name: `${en.devinPasteToken}, Devin` }));
+      return row;
+    };
+    await paste('');
+    expect(await screen.findByText(en.devinErrClipboardEmpty)).toBeInTheDocument();
+    await paste('not a token at all');
+    expect(await screen.findByText(en.devinErrKeyShape)).toBeInTheDocument();
+    const row = await paste(FAKE_TOKEN);
+    expect(await screen.findByText(en.devinTokenSaved)).toBeInTheDocument();
+    expect(row.getByText(en.subsDevinCost)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain(FAKE_TOKEN);
   });
 });

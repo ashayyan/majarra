@@ -111,8 +111,17 @@ export class MachineEngines implements EngineAdapter {
     return engine.prewarm ? engine.prewarm(request) : false;
   }
 
+  /** The chat may have run on another machine before, so every one is told. */
+  async forgetThread(threadId: string): Promise<void> {
+    await Promise.allSettled(this.#all().map((e) => e.forgetThread?.(threadId)));
+  }
+
+  #all(): EngineAdapter[] {
+    return [this.#o.local, ...[...this.#built.values()].map((b) => b.engine)];
+  }
+
   async closeAll(): Promise<void> {
-    const all = [this.#o.local, ...[...this.#built.values()].map((b) => b.engine)];
+    const all = this.#all();
     this.#built.clear();
     await Promise.all(all.map((e) => e.closeAll?.()));
   }

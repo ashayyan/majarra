@@ -2,44 +2,46 @@ import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isE2eBuild, launchApp, type LaunchedApp } from '../launch-app.js';
+import { say } from '../team.js';
 
-// P1-Q1 (first half): the on-screen chat, end to end. A person types an Arabic prompt into the
+// P1-Q1 (first half): the on-screen chat, end to end. A person types a prompt into the
 // composer, the reply streams into the chat view (P1-F1b) from the real main process,
 // orchestrator and SQLite store, and the run leaves one usage_event row. Only the engine is
 // scripted: MAJARRA_FAKE_SCRIPT picks one of the 5 FakeEngine scripts (P1-Q2 harness).
 // Second half (shell call -> approval card -> Deny blocks) is approval.spec.ts.
 
-const ARABIC_PROMPT = 'مرحبا، كيف الحال؟ عندي سؤال عن C:\\Users\\Public';
+const PROMPT = 'Hello, I have a question about C:\\Users\\Public';
 const DB_FILE_NAME = 'majarra.db';
 
-// Strings the person sees, from apps/desktop/renderer/src/i18n/ar.json.
-const AR = {
-  promptLabel: 'رسالتك',
-  send: 'أرسل',
+// Strings the person sees, from apps/desktop/renderer/src/i18n/en.json.
+const UI = {
+  promptLabel: say('chatPromptLabel'),
+  send: say('chatSend'),
   // P7-B1: while a reply runs, the composer's button queues the next message.
-  queue: 'أضِف للانتظار',
+  queue: say('chatQueue'),
   // P7-B1: beside it, a note for the bot that works, read at its next step.
-  steer: 'وجِّه',
-  steerNote: 'ملاحظة أثناء العمل',
-  writing: 'البوت يكتب…',
-  done: 'وصل الرد.',
-  waiting: 'البوت ينتظر موافقتك.',
-  rateLimited: 'توقّف البوت: استنفد المحرك حصته. انتظر قليلًا، ثم حاول مرة أخرى.',
-  kept: 'ما كتبه البوت قبل أن يتوقّف باقٍ في الأعلى.',
-  editOne: 'عدّل هذه الرسالة وتابع منها في محادثة جديدة',
-  editing: 'تعدّل رسالة. الإرسال يبدأ محادثة جديدة من تلك النقطة، وتبقى هذه المحادثة كما هي.',
+  steer: say('chatSteer'),
+  steerNote: say('chatSteerNote'),
+  writing: say('chatWriting'),
+  done: say('chatReplyDone'),
+  sendAgain: say('chatSendAgain'),
+  waiting: say('runWaiting'),
+  rateLimited: say('runErrRateLimited'),
+  kept: say('runErrKept'),
+  editOne: say('chatEditOne'),
+  editing: say('chatEditing'),
 } as const;
 
 // Replies as FAKE_SCRIPTS (packages/core/src/engines/fake-engine.ts) stream them.
 const REPLY = {
-  plain: 'أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.',
-  tool_call: 'سأطّلع على المجلد.وجدت ٣ ملفات.',
-  slow: Array.from({ length: 20 }, () => 'كلمة').join(' '),
-  error: 'لحظة…',
-  approval: 'أحتاج إلى تشغيل أمر.',
+  plain: 'Hello! I am a test engine, and this is a short reply.',
+  tool_call: 'I will look at the folder.I found 3 files.',
+  slow: Array.from({ length: 20 }, () => 'word').join(' '),
+  error: 'One moment…',
+  approval: 'I need to run a command.',
 } as const;
 
-const APPROVED_ONLY_TEXT = 'تم تنفيذ الأمر.';
+const APPROVED_ONLY_TEXT = 'The command ran.';
 
 interface RunRow {
   id: string;
@@ -75,9 +77,9 @@ test.afterEach(async () => {
   launched = undefined;
 });
 
-const composer = (page: Page) => page.getByRole('textbox', { name: AR.promptLabel, exact: true });
-const sendButton = (page: Page) => page.getByRole('button', { name: AR.send, exact: true });
-const queueButton = (page: Page) => page.getByRole('button', { name: AR.queue, exact: true });
+const composer = (page: Page) => page.getByRole('textbox', { name: UI.promptLabel, exact: true });
+const sendButton = (page: Page) => page.getByRole('button', { name: UI.send, exact: true });
+const queueButton = (page: Page) => page.getByRole('button', { name: UI.queue, exact: true });
 const status = (page: Page) => page.locator('.chat-notice');
 const userMessages = (page: Page) => page.locator('.chat-log .msg--user');
 const botMessages = (page: Page) => page.locator('.chat-log .msg--assistant');
@@ -134,18 +136,18 @@ async function watchStream(page: Page): Promise<void> {
 const streamSeen = (page: Page): Promise<string[]> =>
   page.evaluate(() => (window as unknown as { __streamSeen: string[] }).__streamSeen);
 
-test('plain: an Arabic prompt typed in the composer gets a streamed reply on screen and one usage row', async () => {
+test('plain: a prompt typed in the composer gets a streamed reply on screen and one usage row', async () => {
   launched = await launchApp({ fakeScript: 'plain' });
   const { page } = launched;
 
-  await sendPrompt(page, ARABIC_PROMPT);
-  await expect(status(page)).toHaveText(AR.done);
+  await sendPrompt(page, PROMPT);
+  await expect(status(page)).toHaveText(UI.done);
   await expect(botMessages(page)).toHaveCount(1);
   await expect(botMessages(page).first()).toHaveText(REPLY.plain);
   await expect(streamingReply(page)).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   // The new thread shows up in the sidebar list under the prompt as its title.
-  await expect(page.getByTestId('thread-title').filter({ hasText: ARABIC_PROMPT })).toHaveCount(1);
+  await expect(page.getByTestId('thread-title').filter({ hasText: PROMPT })).toHaveCount(1);
   // The composer is empty and focused, ready for the next prompt.
   await expect(composer(page)).toHaveValue('');
   await expect(composer(page)).toBeFocused();
@@ -165,9 +167,34 @@ test('plain: an Arabic prompt typed in the composer gets a streamed reply on scr
     },
   ]);
   expect(stored.messages).toEqual([
-    { role: 'user', text: ARABIC_PROMPT },
+    { role: 'user', text: PROMPT },
     { role: 'assistant', text: REPLY.plain },
   ]);
+});
+
+test('a screenshot: the + menu says how, and the picture on the clipboard is pasted, read by main and sent', async () => {
+  launched = await launchApp({ fakeScript: 'plain' });
+  const { app, page } = launched;
+  await expect(composer(page)).toBeVisible();
+  // What Win+Shift+S leaves behind: a picture on the clipboard.
+  await app.evaluate(async ({ clipboard, ClipboardItem, nativeImage }) => {
+    const shot = nativeImage.createFromBitmap(Buffer.alloc(40 * 30 * 4, 200), { width: 40, height: 30 }).toPNG();
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(shot)], { type: 'image/png' }) })]);
+  });
+  await page.getByRole('button', { name: say('chatPlusMenu') }).click();
+  await page.getByRole('menuitem', { name: say('composerShot') }).click();
+  await expect(page.getByText(say('composerShotHow'))).toBeVisible();
+  await expect(composer(page)).toBeFocused();
+  await page.keyboard.press('Control+V');
+  await expect(page.getByRole('list', { name: say('chatAttachedLabel') }).getByRole('listitem')).toHaveCount(1);
+  await page.keyboard.type('What is in this picture?');
+  await page.keyboard.press('Enter');
+  await expect(userMessages(page).last()).toContainText('What is in this picture?');
+  await expect(status(page)).toHaveText(UI.done);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  // The message main kept names the picture it was given.
+  const stored = await readStore(launched);
+  expect(stored.messages[0]?.text).toMatch(/\.png/);
 });
 
 test('slow: the reply grows on screen delta by delta, and Send is held (it queues) while it streams', async () => {
@@ -175,13 +202,13 @@ test('slow: the reply grows on screen delta by delta, and Send is held (it queue
   const { page } = launched;
   await watchStream(page);
 
-  await sendPrompt(page, ARABIC_PROMPT);
+  await sendPrompt(page, PROMPT);
   await expect(streamingReply(page)).toBeVisible();
-  await expect(status(page)).toHaveText(AR.writing);
+  await expect(status(page)).toHaveText(UI.writing);
   await expect(sendButton(page)).toHaveCount(0);
   await expect(queueButton(page)).toHaveAttribute('aria-disabled', 'true');
 
-  await expect(status(page)).toHaveText(AR.done);
+  await expect(status(page)).toHaveText(UI.done);
   await expect(botMessages(page).first()).toHaveText(REPLY.slow);
 
   // Several partial states were painted, each a longer prefix of the final reply.
@@ -202,30 +229,30 @@ test('slow: the reply grows on screen delta by delta, and Send is held (it queue
 test('steer (P7-B1): a note written while the bot works is read at its next step, and the run goes on', async () => {
   launched = await launchApp({ fakeScript: 'steer' });
   const { page } = launched;
-  const note = 'استعمل أرقام 2025';
-  await sendPrompt(page, ARABIC_PROMPT);
+  const note = 'Use the 2025 figures';
+  await sendPrompt(page, PROMPT);
   await expect(streamingReply(page)).toBeVisible();
   await composer(page).fill(note);
-  await page.getByRole('button', { name: AR.steer, exact: true }).click();
-  await expect(page.locator('.chat-log').getByText(AR.steerNote)).toBeVisible();
+  await page.getByRole('button', { name: UI.steer, exact: true }).click();
+  await expect(page.locator('.chat-log').getByText(UI.steerNote)).toBeVisible();
   await expect(composer(page)).toHaveValue('');
 
-  await expect(status(page)).toHaveText(AR.done);
-  await expect(botMessages(page).first()).toContainText(`«${note}»`);
-  await expect(page.locator('.chat-log').getByText(AR.steerNote)).toBeVisible();
+  await expect(status(page)).toHaveText(UI.done);
+  await expect(botMessages(page).first()).toContainText(`"${note}"`);
+  await expect(page.locator('.chat-log').getByText(UI.steerNote)).toBeVisible();
 
   const stored = await readStore(launched);
   // One run, not stopped; the note is the person's message beside it.
   expect(stored.runs).toMatchObject([{ status: 'done' }]);
-  expect(stored.messages.filter((m) => m.role === 'user').map((m) => m.text)).toEqual([ARABIC_PROMPT, note]);
+  expect(stored.messages.filter((m) => m.role === 'user').map((m) => m.text)).toEqual([PROMPT, note]);
 });
 
 test('tool_call: text on both sides of a tool call joins into one reply; usage keeps cache tokens', async () => {
   launched = await launchApp({ fakeScript: 'tool_call' });
   const { page } = launched;
 
-  await sendPrompt(page, ARABIC_PROMPT);
-  await expect(status(page)).toHaveText(AR.done);
+  await sendPrompt(page, PROMPT);
+  await expect(status(page)).toHaveText(UI.done);
   await expect(botMessages(page)).toHaveCount(1);
   await expect(botMessages(page).first()).toHaveText(REPLY.tool_call);
 
@@ -236,17 +263,17 @@ test('tool_call: text on both sides of a tool call joins into one reply; usage k
   ]);
 });
 
-test('error: a rate limit shows the Arabic alert, keeps the partial reply and writes no usage row', async () => {
+test('error: a rate limit shows the alert, keeps the partial reply and writes no usage row', async () => {
   launched = await launchApp({ fakeScript: 'error' });
   const { page } = launched;
 
-  await sendPrompt(page, ARABIC_PROMPT);
+  await sendPrompt(page, PROMPT);
   // UX-6: Suhail says what stopped the bot and that its partial reply is kept.
-  await expect(page.getByRole('alert')).toHaveText(`${AR.rateLimited}${AR.kept}`);
+  await expect(page.getByRole('alert')).toHaveText(`${UI.rateLimited}${UI.kept}${UI.sendAgain}`);
   await expect(botMessages(page).first()).toHaveText(REPLY.error);
   await expect(streamingReply(page)).toHaveCount(0);
   // The run is over: Send is live again once there is a new prompt.
-  await composer(page).fill('مرة ثانية');
+  await composer(page).fill('once more');
   await expect(sendButton(page)).not.toHaveAttribute('aria-disabled', 'true');
 
   const stored = await readStore(launched);
@@ -258,10 +285,10 @@ test('approval: the run stops at the approval gate; nothing past it streams and 
   launched = await launchApp({ fakeScript: 'approval' });
   const { page } = launched;
 
-  await sendPrompt(page, ARABIC_PROMPT);
+  await sendPrompt(page, PROMPT);
   await expect(streamingReply(page)).toHaveText(REPLY.approval);
   // UX-3: the run line says the bot is waiting on the card.
-  await expect(status(page)).toHaveText(AR.waiting);
+  await expect(status(page)).toHaveText(UI.waiting);
   // Far longer than the engine needs to run past the gate (the script's delays are 5 ms).
   await page.waitForTimeout(1_000);
   await expect(streamingReply(page)).toHaveText(REPLY.approval);
@@ -275,28 +302,28 @@ test('approval: the run stops at the approval gate; nothing past it streams and 
 test('fork: Edit on an earlier prompt goes on in a new chat; the first chat is kept as it was (P7-B1)', async () => {
   launched = await launchApp({ fakeScript: 'plain' });
   const { page } = launched;
-  const FIRST = 'السؤال الأول';
-  const SECOND = 'السؤال الثاني';
-  const EDITED = 'السؤال الثاني، بصيغة أوضح';
+  const FIRST = 'The first question';
+  const SECOND = 'The second question';
+  const EDITED = 'The second question, put more clearly';
 
   await sendPrompt(page, FIRST);
-  await expect(status(page)).toHaveText(AR.done);
+  await expect(status(page)).toHaveText(UI.done);
   await sendPrompt(page, SECOND);
-  await expect(status(page)).toHaveText(AR.done);
+  await expect(status(page)).toHaveText(UI.done);
   await expect(botMessages(page)).toHaveCount(2);
 
-  const edits = page.getByRole('button', { name: AR.editOne, exact: true });
+  const edits = page.getByRole('button', { name: UI.editOne, exact: true });
   await expect(edits).toHaveCount(2);
   await edits.nth(1).click();
   await expect(composer(page)).toHaveValue(SECOND);
-  await expect(page.getByText(AR.editing, { exact: true })).toBeVisible();
+  await expect(page.getByText(UI.editing, { exact: true })).toBeVisible();
   await sendPrompt(page, EDITED);
-  await expect(status(page)).toHaveText(AR.done);
+  await expect(status(page)).toHaveText(UI.done);
 
   // On screen: what came before the edited prompt, then the edit and its reply.
   await expect(userMessages(page)).toHaveText([FIRST, EDITED]);
   await expect(botMessages(page)).toHaveText([REPLY.plain, REPLY.plain]);
-  await expect(page.getByText(AR.editing, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(UI.editing, { exact: true })).toHaveCount(0);
   // Both chats are in the list, under the first prompt as their title.
   await expect(page.getByTestId('thread-title').filter({ hasText: FIRST })).toHaveCount(2);
 

@@ -4,7 +4,7 @@
  */
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { BOT_PACK_FORMAT, MAX_BOTS, type Bot, type BotPack } from '@majarra/shared';
+import { BOT_AVATARS, BOT_PACK_FORMAT, MAX_BOTS, type Bot, type BotPack } from '@majarra/shared';
 import { BotPackError, canonicalJson, exportPack, importInputs, packTier, previewPack, readPack, signPack } from '../../src/bots/bot-pack.js';
 
 const AT = '2026-12-12T08:00:00.000Z';
@@ -128,6 +128,35 @@ describe('import', () => {
     const reordered = JSON.stringify({ signature: signed.signature, bots: signed.bots, title: signed.title, version: 1, format: BOT_PACK_FORMAT });
     expect(readPack(reordered, { keys }).tier).toBe('checked');
     expect(canonicalJson({ b: 1, a: [{ d: 2, c: 3 }] })).toBe('{"a":[{"c":3,"d":2}],"b":1}');
+  });
+
+  it('a pack made with a tone this version no longer has still imports, with no tone, and stays checked', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const keys = [publicKey.export({ type: 'spki', format: 'pem' }).toString()];
+    for (const tone of ['fusha', 'khaleeji']) {
+      const old = signPack(pack({ bots: [{ ...firstBot(), tone } as never] }), privateKey);
+      const read = readPack(JSON.stringify(old), { keys });
+      expect(read.tier).toBe('checked');
+      expect(importInputs(read.pack, [])[0]?.tone).toBeNull();
+    }
+    expect(code(() => readPack(JSON.stringify(pack({ bots: [{ ...firstBot(), tone: 'shouty' } as never] }))))).toBe('BOT_PACK_INVALID');
+  });
+
+  it('carries every planet, and a pack made when there were five still imports and stays checked', () => {
+    const wear = (avatars: readonly string[]) =>
+      pack({ bots: avatars.map((avatar, i) => ({ ...firstBot(), name: `Bot ${String(i)}`, avatar }) as never) });
+    const planets = (text: string, keys: string[] = []) => {
+      const read = readPack(text, { keys });
+      return { tier: read.tier, avatars: importInputs(read.pack, []).map((b) => b.avatar) };
+    };
+    expect(planets(JSON.stringify(wear(BOT_AVATARS))).avatars).toEqual([...BOT_AVATARS]);
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const older = ['sky', 'oasis', 'rose', 'gold', 'ember'];
+    expect(planets(JSON.stringify(signPack(wear(older), privateKey)), [publicKey.export({ type: 'spki', format: 'pem' }).toString()])).toEqual({
+      tier: 'checked',
+      avatars: older,
+    });
+    expect(code(() => readPack(JSON.stringify(wear(['moon']))))).toBe('BOT_PACK_INVALID');
   });
 
   it('a pack, checked or community, never raises the approval level: every bot starts at Ask every time', () => {

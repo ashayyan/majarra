@@ -100,6 +100,8 @@ export interface EngineRunRequest {
   readonly account?: { readonly id: string; readonly profileDir?: string };
   /** Called by EngineRouter when a backup takes the turn over, before any of its events. Core-only. */
   readonly onEngineSwitch?: (engine: string, model: string | undefined, reason: EngineErrorCode) => void;
+  /** Asked by EngineRouter as the turn is about to go to a backup; one that may not take it is passed over. Core-only. */
+  readonly mayTakeOver?: (backup: EngineFallback) => boolean;
   /**
    * Work the turn as a goal (P11-B1): an engine with its own goal loop (Codex `thread/goal/*`)
    * keeps taking turns on `objective` until it calls the goal done, blocked or out of budget, and
@@ -119,6 +121,33 @@ export interface EngineRunRequest {
    * the caller stamps the time, and the renderer stream is unchanged.
    */
   readonly onTiming?: (mark: EngineTimingMark) => void;
+  /** The folder this turn works in, on this PC only, for an engine with one fixed folder (Codex, ACP). Absent: the engine's own. */
+  readonly cwd?: string;
+  /** What the engine may touch: 'read' for a plan, 'none' for a side question. Part of the config fingerprint. Absent: as the bot's level says. */
+  readonly access?: EngineAccess;
+  /** Every send of this message waits for a card. Read only by a chat's team (withTeams), for its roles. */
+  readonly unattended?: true;
+  /** Nobody is at the computer, so only engines that may work alone take part. Read only by a chat's team. */
+  readonly alone?: true;
+  /** Pictures the person attached to this turn. Held in memory only and never logged. */
+  readonly pictures?: readonly EnginePicture[];
+  /** How full the engine's own context is, when it says so. Core-only. */
+  readonly onContext?: (reading: EngineContextReading) => void;
+  /** A piece of a running command's output. Core-only; the caller masks it and stores none of it. */
+  readonly onToolOutput?: (toolCallId: string, chunk: string) => void;
+}
+
+export type EngineAccess = 'read' | 'none';
+export interface EngineContextReading {
+  readonly usedTokens: number;
+  readonly windowTokens: number | null;
+  /** The vendor's tool has just summed the chat up by itself. */
+  readonly compacted?: true;
+}
+export interface EnginePicture {
+  readonly data: Uint8Array;
+  readonly mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+  readonly name: string;
 }
 
 /**
@@ -137,6 +166,10 @@ export interface EngineWarmRequest {
   readonly askEveryTool?: boolean;
   /** Same meaning as EngineRunRequest.engine. */
   readonly engine?: string;
+  /** Same meaning as EngineRunRequest.access. */
+  readonly access?: EngineAccess;
+  /** Same meaning as EngineRunRequest.cwd. */
+  readonly cwd?: string;
 }
 
 /**
@@ -173,6 +206,11 @@ export interface EngineAdapter {
    * EngineRouter answers per engine; absent, every turn runs on this adapter's own `id`.
    */
   engineIdFor?(engine: string | undefined): string;
+  /**
+   * The chat is being deleted: end its idle session and drop the saved resume id. A chat whose
+   * turn still runs is left until that turn ends. Every wrapper passes this on.
+   */
+  forgetThread?(threadId: string): Promise<void>;
 }
 
 export type EngineInputErrorCode =

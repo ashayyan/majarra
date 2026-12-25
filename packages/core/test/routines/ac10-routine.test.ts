@@ -11,6 +11,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { RunEventPayload } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AuditLog } from '../../src/audit/audit-log.js';
+import { EngineRouter } from '../../src/engines/engine-router.js';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import { BotBudget } from '../../src/ledger/bot-budget.js';
 import { RoomCaps, combineCaps } from '../../src/ledger/spending-caps.js';
@@ -33,7 +34,7 @@ const done = { kind: 'emit', event: { type: 'result', status: 'completed' } } as
 const slow = { kind: 'delay', ms: 200 } as const;
 
 const SCRIPTS: Record<string, FakeScript> = {
-  'لخّص بريدي': [text('ملخص اليوم: '), usage(0.01), text('لا جديد.'), done],
+  'Summarise my mail': [text('Summary of today: '), usage(0.01), text('nothing new.'), done],
   // Three tool steps, $0.02 after each.
   steps: [...tool('t1'), usage(0.02), ...tool('t2'), usage(0.02), ...tool('t3'), usage(0.02), text('all done'), done],
   plain: [text('ok'), usage(0.01), done],
@@ -71,7 +72,7 @@ beforeEach(() => {
   orchestrator = new Orchestrator({
     db,
     threads,
-    engine: new FakeEngine({ scripts: SCRIPTS }),
+    engine: new EngineRouter({ defaultEngine: 'openai', engines: { openai: new FakeEngine({ scripts: SCRIPTS }) } }),
     onEvent: (p) => events.push(p),
     now: clock.now,
     threadConfigFor: (id) => bots.threadConfig(id),
@@ -93,7 +94,7 @@ beforeEach(() => {
     audit,
     onFired: (f) => fired.push(f),
   });
-  botId = bots.create({ name: 'General', avatar: 'sky' }).id;
+  botId = bots.create({ name: 'General', avatar: 'sky', engine: 'openai' }).id;
 });
 afterEach(async () => {
   scheduler.stop();
@@ -117,7 +118,7 @@ const capSpend = (routineId: string, day: string) =>
 
 describe('AC10: a daily routine runs unattended and reports (P5-B1)', () => {
   it('fires at 09:00 each day through the orchestrator, writes the reply, and reports start and finish', async () => {
-    const r = routines.create({ name: 'ملخص الصباح', botId, prompt: 'لخّص بريدي', schedule: { kind: 'cron', expr: '0 9 * * *' } });
+    const r = routines.create({ name: 'Morning summary', botId, prompt: 'Summarise my mail', schedule: { kind: 'cron', expr: '0 9 * * *' } });
     scheduler.start();
     clock.advance(10 * HOUR + 59 * 60_000); // 08:59 Riyadh
     expect(fired).toEqual([]);
@@ -127,15 +128,15 @@ describe('AC10: a daily routine runs unattended and reports (P5-B1)', () => {
     const [first] = runRows();
     expect(first).toMatchObject({ status: 'done', routine_id: r.id, trigger: 'schedule' });
     const thread = threads.get(first?.thread_id ?? '');
-    expect(thread).toMatchObject({ title: 'ملخص الصباح', botId });
+    expect(thread).toMatchObject({ title: 'Morning summary', botId });
     expect(thread?.messages.map((m) => [m.role, m.text])).toEqual([
-      ['user', 'لخّص بريدي'],
-      ['assistant', 'ملخص اليوم: لا جديد.'],
+      ['user', 'Summarise my mail'],
+      ['assistant', 'Summary of today: nothing new.'],
     ]);
     // The in-app notification: started, then done, naming the thread and run.
     expect(fired).toEqual([
-      { routineId: r.id, name: 'ملخص الصباح', trigger: 'schedule', status: 'running', threadId: thread?.id, runId: first?.id, at: '2026-12-11T06:00:00.000Z' },
-      { routineId: r.id, name: 'ملخص الصباح', trigger: 'schedule', status: 'done', threadId: thread?.id, runId: first?.id, at: '2026-12-11T06:00:00.000Z' },
+      { routineId: r.id, name: 'Morning summary', trigger: 'schedule', status: 'running', threadId: thread?.id, runId: first?.id, at: '2026-12-11T06:00:00.000Z' },
+      { routineId: r.id, name: 'Morning summary', trigger: 'schedule', status: 'done', threadId: thread?.id, runId: first?.id, at: '2026-12-11T06:00:00.000Z' },
     ]);
     // The reply streamed like any other (run.event).
     expect(events.some((e) => e.threadId === thread?.id && e.event.type === 'result')).toBe(true);
@@ -155,7 +156,7 @@ describe('AC10: a daily routine runs unattended and reports (P5-B1)', () => {
   });
 
   it('a room routine routes like a message: untagged goes to the lead, every member run linked', async () => {
-    const second = bots.create({ name: 'Researcher', avatar: 'oasis' }).id;
+    const second = bots.create({ name: 'Researcher', avatar: 'oasis', engine: 'openai' }).id;
     const roomId = rooms.create({ name: 'Team', memberIds: [botId, second] }).id;
     const r = routines.create({ name: 'Standup', roomId, prompt: '@General @Researcher plain', schedule: { kind: 'cron', expr: '0 9 * * *' } });
     scheduler.start();

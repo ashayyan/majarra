@@ -7,7 +7,8 @@ import { pathToFileURL } from 'node:url';
  * Documents printed to PDF with Chromium (webContents.printToPDF), so a PDF a bot writes shows
  * Arabic and other scripts, laid out right to left where they should be. The page is plain HTML
  * Majarra built from the document's words. It is printed in a hidden window with JavaScript off,
- * in its own in-memory session that loads nothing but that one page and allows no permission.
+ * in its own in-memory session that loads nothing but that one page, with the pictures written into
+ * it, and allows no permission.
  * One document prints at a time, and a print that hangs is given up after a deadline.
  */
 
@@ -54,7 +55,7 @@ export const PRINT_WINDOW_OPTIONS = (session: PrintSession): Record<string, unkn
     contextIsolation: true,
     nodeIntegration: false,
     webSecurity: true,
-    images: false,
+    images: true,
     webgl: false,
     spellcheck: false,
     navigateOnDragDrop: false,
@@ -70,11 +71,11 @@ export const PRINT_OPTIONS = {
   generateDocumentOutline: true,
 } as const;
 
-/** Locks the print session down: the page being printed is the only thing it may load. */
+/** Locks the print session down: the page being printed, and pictures inside it, are all it may load. */
 export function lockPrintSession(session: PrintSession, allowed: () => string | null): void {
   session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.setPermissionCheckHandler(() => false);
-  session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => callback({ cancel: details.url !== allowed() }));
+  session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => callback({ cancel: details.url !== allowed() && !details.url.startsWith('data:image/') }));
 }
 
 /**

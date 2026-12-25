@@ -6,6 +6,12 @@ import {
   THREAD_UPDATED_CHANNEL,
   USAGE_UPDATED_CHANNEL,
   UPDATES_CHANGED_CHANNEL,
+  BOARD_CHANGED_CHANNEL,
+  FILES_CHANGED_CHANNEL,
+  TEAM_UPDATED_CHANNEL,
+  THREAD_CHANGED_CHANNEL,
+  SIDE_EVENT_CHANNEL,
+  TOOL_OUTPUT_CHANNEL,
   parseAuditAppendedPayload,
   parseJobUpdatedPayload,
   parseRoutineFiredPayload,
@@ -13,6 +19,12 @@ import {
   parseThreadUpdatedPayload,
   parseUsageUpdatedPayload,
   parseUpdatesChangedPayload,
+  parseBoardChangedPayload,
+  parseFilesChangedPayload,
+  parseTeamUpdatedPayload,
+  parseThreadChangedPayload,
+  parseSideEventPayload,
+  parseToolOutputPayload,
   type AuditEvent,
   type IpcIssue,
   type JobView,
@@ -21,6 +33,12 @@ import {
   type ThreadUpdatedPayload,
   type UsageUpdatedPayload,
   type UpdateStatus,
+  type BoardChangedPayload,
+  type FilesChangedPayload,
+  type TeamLive,
+  type ThreadChangedPayload,
+  type SideEventPayload,
+  type ToolOutputPayload,
 } from '@majarra/shared';
 
 /** The slice of Electron's WebContents this module needs. */
@@ -157,6 +175,114 @@ export function createUpdatesChangedSender(
       return;
     }
     pushToAll(getTargets(), UPDATES_CHANGED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window that a board changed, by the person or a bot, after the
+ * board.changed schema check. The preload exposes it as onBoardChanged.
+ */
+export function createBoardChangedSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: BoardChangedPayload) => void {
+  return (payload) => {
+    const parsed = parseBoardChangedPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), BOARD_CHANGED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window that an open book or the library changed, after the
+ * files.changed schema check. The preload exposes it as onFilesChanged.
+ */
+export function createFilesChangedSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: FilesChangedPayload) => void {
+  return (payload) => {
+    const parsed = parseFilesChangedPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), FILES_CHANGED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window how a chat's team stands, after the
+ * team.updated schema check. The preload exposes it as onTeamUpdated.
+ */
+export function createTeamUpdatedSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: TeamLive) => void {
+  return (payload) => {
+    const parsed = parseTeamUpdatedPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), TEAM_UPDATED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window which part of a chat to read again, after the
+ * thread.changed schema check. The preload exposes it as onThreadChanged.
+ */
+export function createThreadChangedSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: ThreadChangedPayload) => void {
+  return (payload) => {
+    const parsed = parseThreadChangedPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), THREAD_CHANGED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Pass a side question's answer to every live window as it is written, after the
+ * side.event schema check. The preload exposes it as onSideEvent.
+ */
+export function createSideEventSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: SideEventPayload) => void {
+  return (payload) => {
+    const parsed = parseSideEventPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), SIDE_EVENT_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Pass a running command's output, already masked, to every live window, after the
+ * run.toolOutput schema check. The preload exposes it as onToolOutput.
+ */
+export function createToolOutputSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: ToolOutputPayload) => void {
+  return (payload) => {
+    const parsed = parseToolOutputPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), TOOL_OUTPUT_CHANNEL, parsed.payload);
   };
 }
 

@@ -28,18 +28,12 @@ export interface LaunchedApp {
   close(): Promise<void>;
 }
 
-/** Main's settings file in the profile (apps/desktop/main/src/locale.ts). */
+/** Main's settings file in the profile (apps/desktop/main/src/settings-file.ts). */
 export const SETTINGS_FILE_NAME = 'settings.json';
 
 export interface LaunchOptions {
   /** FakeEngine script every run plays (E2E builds only). Never inherited from the shell. */
   readonly fakeScript?: string;
-  /**
-   * UI language saved in the profile before launch (D21). Default 'ar', so specs do not depend
-   * on the runner's Windows language. 'system' saves nothing: a true first run, where main
-   * follows app.getPreferredSystemLanguages().
-   */
-  readonly locale?: 'ar' | 'en' | 'system';
   /**
    * First-run welcome (P5-F2). Default 'done': the profile says it was finished, so specs and the
    * visual baselines open on the shell. 'fresh' saves no onboarding state, as on a new install.
@@ -59,11 +53,35 @@ export interface LaunchOptions {
    * then filled with history. The caller owns it: close() leaves it in place.
    */
   readonly profileDir?: string;
+  /** A CommonJS file that runs in main before the app, e.g. to answer the system's own dialogs, which no test can click. */
+  readonly before?: string;
 }
 
 /** Remove a profile a spec made or kept (Windows may hold the WAL files for a moment). */
 export function removeProfileDir(dir: string): void {
   removeProfile(dir);
+}
+
+/**
+ * Ends the app as a crash does: at once, with nothing said. On Windows Playwright starts Electron
+ * under a shell, so the process it knows is that shell: ending it leaves the app running.
+ *
+ * There Chromium makes the key of the vault at the very first start and writes it up to 10 s later,
+ * so the crash waits for that: what was sealed before it cannot be read afterwards.
+ */
+export async function crashApp(app: ElectronApplication): Promise<void> {
+  if (process.platform === 'win32') {
+    const file = path.join(await app.evaluate((electron) => electron.app.getPath('userData')), 'Local State');
+    for (let waited = 0; !(existsSync(file) && readFileSync(file, 'utf8').includes('"encrypted_key"')); waited += 200) {
+      if (waited >= 20_000) throw new Error('Windows did not get the key of the vault within 20 s');
+      await new Promise((done) => setTimeout(done, 200));
+    }
+  }
+  const started = app.process();
+  const gone = new Promise((resolve) => started.once('exit', resolve));
+  const pid = await app.evaluate(() => process.pid);
+  process.kill(pid, 'SIGKILL');
+  await gone;
 }
 
 export function assertBuilt(): void {
@@ -94,18 +112,18 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
 
   const ownProfile = options.profileDir === undefined;
   const profileDir = options.profileDir ?? mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
-  const locale = options.locale ?? 'ar';
-  const settings: Record<string, unknown> = {};
-  if (locale !== 'system') settings.locale = locale;
+  const settingsFile = path.join(profileDir, SETTINGS_FILE_NAME);
+  // A profile of an earlier launch keeps what main wrote there.
+  const settings: Record<string, unknown> = existsSync(settingsFile) ? (JSON.parse(readFileSync(settingsFile, 'utf8')) as Record<string, unknown>) : {};
   if ((options.onboarding ?? 'done') === 'done') settings.onboarding = { done: true, step: 'meet' };
   Object.assign(settings, options.settings);
-  if (Object.keys(settings).length > 0) writeFileSync(path.join(profileDir, SETTINGS_FILE_NAME), JSON.stringify(settings));
+  if (Object.keys(settings).length > 0) writeFileSync(settingsFile, JSON.stringify(settings));
   let app: ElectronApplication | undefined;
   try {
     const profileArg = `--user-data-dir=${profileDir}`;
     app = await electron.launch({
       executablePath: options.executablePath ?? electronPath,
-      args: options.executablePath === undefined ? [mainDir, profileArg] : [profileArg],
+      args: [...(options.before === undefined ? [] : ['-r', options.before]), ...(options.executablePath === undefined ? [mainDir] : []), profileArg],
       env,
       timeout: 30_000,
     });

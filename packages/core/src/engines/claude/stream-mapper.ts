@@ -1,4 +1,5 @@
 import type { EngineErrorCode, EngineEventBody } from '@majarra/shared';
+import type { EngineContextReading } from '../types.js';
 
 /**
  * Maps Claude Code `--output-format stream-json` lines (CLI 2.1.x, see docs/trials/T1.md)
@@ -60,6 +61,8 @@ export interface MapResult {
   readonly costTotalUsd?: number;
   /** P3-B12: a rate_limit_event's plan window. Never an engine event; never anything but these fields. */
   readonly planReading?: ClaudePlanReading;
+  /** How full the chat is after its last model call. Never an engine event. */
+  readonly context?: EngineContextReading;
 }
 
 /** P3-B12: what Claude Code's rate_limit_event says of the plan (times in ms since 1970). */
@@ -82,6 +85,8 @@ export interface ClaudeStreamMapperOptions {
    * for the process, while `usage` is per turn; a warm process's turn costs the difference.
    */
   readonly costBaselineUsd?: number;
+  /** The model's context window as a turn before this one heard it: only a result line names it. */
+  readonly contextWindow?: number | null;
 }
 
 type Json = Record<string, unknown>;
@@ -131,12 +136,18 @@ export class ClaudeStreamMapper {
   #authFailed = false;
   /** API message id from the latest `message_start` stream event. */
   #messageId: string | undefined;
+  #contextWindow: number | null;
+  /** The last model call of the chat itself: its model and the tokens it took. */
+  #lastCall: { readonly model: string | undefined; readonly usedTokens: number } | undefined;
+  /** Claude Code has summed the chat up, and no call since has said how long it is now. */
+  #compacted = false;
   /** Message ids whose text already went out as stream deltas; their assistant lines add no text. */
   readonly #streamedText = new Set<string>();
 
   constructor(options: ClaudeStreamMapperOptions = {}) {
     const baseline = options.costBaselineUsd ?? 0;
     this.#costBaselineUsd = Number.isFinite(baseline) && baseline > 0 ? baseline : 0;
+    this.#contextWindow = options.contextWindow ?? null;
   }
 
   map(line: string): MapResult {
@@ -160,8 +171,10 @@ export class ClaudeStreamMapper {
         return this.#streamEvent(msg);
       case 'rate_limit_event':
         return this.#rateLimit(msg);
+      case 'system':
+        if (msg['subtype'] === 'compact_boundary') this.#compacted = true;
+        return none;
       default:
-        // system and future types.
         return none;
     }
   }
@@ -199,7 +212,9 @@ export class ClaudeStreamMapper {
     }
     const message = msg['message'];
     const content = isObject(message) ? message['content'] : undefined;
-    if (!Array.isArray(content)) return none;
+    const reading = isObject(message) && typeof msg['parent_tool_use_id'] !== 'string' ? this.#call(message) : undefined;
+    const context = reading && { context: reading };
+    if (!Array.isArray(content)) return { ...none, ...context };
     const id = isObject(message) ? str(message['id']) : undefined;
     // With --include-partial-messages the text already went out as deltas. Older streams
     // (and messages that streamed no text) still get their text from this line.
@@ -215,7 +230,32 @@ export class ClaudeStreamMapper {
         if (id && name) events.push({ type: 'tool_call', toolCallId: id, name, input: block['input'] ?? {} });
       }
     }
-    return { events, terminal: false };
+    return { events, terminal: false, ...context };
+  }
+
+  /** One call's tokens are the whole chat so far; the result line adds the turn's calls up. */
+  #call(message: Json): EngineContextReading | undefined {
+    const u = message['usage'];
+    if (!isObject(u)) return undefined;
+    const usedTokens = count(u['input_tokens']) + count(u['cache_read_input_tokens']) + count(u['cache_creation_input_tokens']) + count(u['output_tokens']);
+    if (usedTokens === 0) return undefined;
+    this.#lastCall = { model: str(message['model']), usedTokens };
+    const compacted = this.#compacted;
+    this.#compacted = false;
+    return { usedTokens, windowTokens: this.#contextWindow, ...(compacted && { compacted: true as const }) };
+  }
+
+  /** `modelUsage` names each model's window, a small helper model's too: only the chat's own counts. */
+  #window(modelUsage: unknown): EngineContextReading | undefined {
+    const last = this.#lastCall;
+    if (last?.model === undefined || !isObject(modelUsage)) return undefined;
+    // The long-context variant of a model carries a suffix in brackets here only.
+    const key = Object.keys(modelUsage).find((k) => k.replace(/\[.*\]$/, '') === last.model);
+    const usage = key === undefined ? undefined : modelUsage[key];
+    const window = isObject(usage) ? count(usage['contextWindow']) : 0;
+    if (window === 0) return undefined;
+    this.#contextWindow = window;
+    return { usedTokens: last.usedTokens, windowTokens: window };
   }
 
   /**
@@ -290,7 +330,8 @@ export class ClaudeStreamMapper {
     const u = isObject(msg['usage']) ? msg['usage'] : {};
     const reported = msg['total_cost_usd'];
     const total = typeof reported === 'number' && Number.isFinite(reported) && reported >= 0 ? reported : undefined;
-    const cost = total === undefined ? {} : { costTotalUsd: total };
+    const context = this.#window(msg['modelUsage']);
+    const cost = { ...(total !== undefined && { costTotalUsd: total }), ...(context && { context }) };
     const usage: EngineEventBody = {
       type: 'usage',
       inputTokens: count(u['input_tokens']),

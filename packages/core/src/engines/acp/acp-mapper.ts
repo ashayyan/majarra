@@ -4,7 +4,9 @@
  * is untrusted: every field is checked before use and anything unexpected is dropped.
  */
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import type { PolicyRisk } from '../../policy/approval-policy.js';
+import type { EngineContextReading } from '../types.js';
 
 /** The ACP major version this client speaks (`initialize.protocolVersion`). */
 export const ACP_PROTOCOL_VERSION = 1;
@@ -103,12 +105,21 @@ export function riskFor(info: AcpToolInfo): PolicyRisk {
   return KIND_RISK[info.kind ?? 'other'];
 }
 
-/** The input shown and judged for a call: the agent's raw input, else the paths it touches. */
-export function toolInputFor(info: AcpToolInfo): unknown {
-  if (info.rawInput !== undefined) return info.rawInput;
-  if (info.paths.length === 1) return { path: info.paths[0] };
-  if (info.paths.length > 1) return { paths: info.paths };
-  return {};
+/** Fields that plainly name the one file a call is about. */
+const NAMES_THE_FILE = new Set(['path', 'file_path', 'filePath', 'file']);
+
+/**
+ * The input shown and judged for a call: the agent's raw input, else the paths it touches. A place
+ * the agent says it touches and its raw input does not name is added, so it is judged as well.
+ * `cwd` is the session's folder, where a relative path starts.
+ */
+export function toolInputFor({ rawInput, paths }: AcpToolInfo, cwd: string): unknown {
+  if (rawInput === undefined) return paths.length === 1 ? { path: paths[0] } : paths.length > 1 ? { paths } : {};
+  const { resolve } = cwd.startsWith('/') ? path.posix : path.win32;
+  const named = isRecord(rawInput) ? Object.entries(rawInput).flatMap(([key, value]) => (NAMES_THE_FILE.has(key) && typeof value === 'string' ? [resolve(cwd, value)] : [])) : [];
+  const locations = paths.filter((p) => !named.includes(resolve(cwd, p)));
+  if (locations.length === 0) return rawInput;
+  return isRecord(rawInput) ? { ...rawInput, locations } : { input: rawInput, locations };
 }
 
 export function summaryFor(info: AcpToolInfo): string {
@@ -181,6 +192,13 @@ export function parseCostUsd(update: Record<string, unknown>): number | undefine
   return currency?.toUpperCase() === 'USD' ? amount : undefined;
 }
 
+/** `usage_update.used` and `.size`: how full the session is. Undefined when the agent sends a cost only. */
+export function parseContext(update: Record<string, unknown>): EngineContextReading | undefined {
+  const { used, size } = update;
+  if (typeof used !== 'number' || !Number.isInteger(used) || used < 0) return undefined;
+  return { usedTokens: used, windowTokens: typeof size === 'number' && Number.isInteger(size) && size > 0 ? size : null };
+}
+
 export interface PermissionOption {
   readonly optionId: string;
   readonly kind: string;
@@ -214,12 +232,12 @@ export function permissionOutcome(
 }
 
 /**
- * What shapes a session (ADR 0001 §4): the role text. A thread whose role text changes gets a new
- * session. Stored as a hash so a persisted session store never holds the role prompt itself.
+ * What shapes a session (ADR 0001 §4): the role text, and a folder other than the engine's own. A
+ * thread where one of them changes gets a new session. Stored as a hash so a persisted session store never holds the role prompt itself.
  */
-export function acpFingerprint(instructions: string | undefined): string {
+export function acpFingerprint(instructions: string | undefined, cwd?: string): string {
   return createHash('sha256')
-    .update(instructions ?? '')
+    .update(cwd === undefined ? (instructions ?? '') : JSON.stringify([cwd, instructions ?? '']))
     .digest('hex')
     .slice(0, 32);
 }

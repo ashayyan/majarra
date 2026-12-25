@@ -54,6 +54,7 @@ describe('providerUrlProblem', () => {
   it('takes public https addresses for a cloud provider', () => {
     expect(providerUrlProblem('https://api.openai.com/v1', 'cloud')).toBeNull();
     expect(providerUrlProblem('https://api.deepseek.com', 'cloud')).toBeNull();
+    expect(providerUrlProblem('https://localhost./v1', 'cloud')).toBe('is not a public address');
   });
   it.each([
     ['http://api.openai.com/v1', 'is not an https address'],
@@ -129,7 +130,7 @@ describe('OpenAiCompatEngine', () => {
     expect(log[0]?.redirect).toBe('error');
     expect(log[0]?.body).toMatchObject({ model: 'gpt-4.1-mini', stream: true, stream_options: { include_usage: true } });
     expect(JSON.stringify(events)).not.toContain('sk-test');
-    expect(events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('')).toBe('أهلًا! This is a short reply.');
+    expect(events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('')).toBe('Hello! This is a short reply.');
     const usage = events.find((e) => e.type === 'usage');
     // 24 input at $0.40/M and 9 output at $1.60/M, a list price: an estimate.
     expect(usage).toMatchObject({ inputTokens: 24, outputTokens: 9, costUsd: 0.000024, costEstimated: true, model: 'gpt-4.1-mini-2025-04-14' });
@@ -215,11 +216,37 @@ describe('OpenAiCompatEngine', () => {
     expect(log[1]?.body.messages.at(-1)?.content?.length).toBe(API_TOOL_RESULT_MAX + 1);
   });
 
-  it('says a picture from a tool did not reach this model, and never sends its data (P4-B4)', async () => {
+  it('gives a board tool\'s answer whole: a diagram must go back whole to be changed', async () => {
+    const log: FakeFetchLog[] = [];
+    const long = 'x'.repeat(API_TOOL_RESULT_MAX + 500);
+    const boards = new OpenAiCompatEngine({
+      id: 'api-openai',
+      provider: OPENAI,
+      tools: { list: async () => [{ name: 'boards__look', description: '', inputSchema: { type: 'object' } }], call: async () => ({ text: long, isError: false }) },
+      fetch: fakeFetch('openai', { log, reply: (body) => ({ lines: sse('openai', body.messages.at(-1)?.role === 'tool' ? [{ content: 'ok' }] : [{ toolCalls: [{ index: 0, id: 'c1', name: 'boards__look', args: '{}' }] }, { finish: 'tool_calls' }]) }) }),
+    });
+    await collect(boards, 'x', { onEvent: approveAll(boards) });
+    expect(log[1]?.body.messages.at(-1)?.content).toBe(long);
+  });
+
+  it('pressing the same key again and again is work, not a loop', async () => {
+    const pressed: unknown[] = [];
+    let n = 0;
+    const e: OpenAiCompatEngine = new OpenAiCompatEngine({
+      id: 'api-openai',
+      provider: OPENAI,
+      tools: { list: async () => [{ name: 'web_browser__press', description: '', inputSchema: { type: 'object' } }], call: async (_name, args) => (pressed.push(args), { text: 'Pressed.', isError: false }) },
+      fetch: fakeFetch('openai', { reply: () => ({ lines: sse('openai', n++ < 8 ? [{ toolCalls: [{ index: 0, id: `c${n}`, name: 'web_browser__press', args: '{"key":"Tab"}' }] }, { finish: 'tool_calls' }] : [{ content: 'ok' }]) }) }),
+    });
+    await collect(e, 'x', { onEvent: approveAll(e) });
+    expect(pressed).toHaveLength(8);
+  });
+
+  it('says a picture from a tool did not reach a model that takes words only, and never sends its data (P4-B4)', async () => {
     const log: FakeFetchLog[] = [];
     const e = new OpenAiCompatEngine({
       id: 'api-openai',
-      provider: OPENAI,
+      provider: { ...OPENAI, defaultModel: 'gpt-3.5-turbo' },
       tools: { ...fakeTools(), call: async () => ({ text: 'A picture of the window.', isError: false, image: { data: 'iVBORpicturedata', mimeType: 'image/png' as const } }) },
       fetch: fakeFetch('openai', { log }),
     });
@@ -297,7 +324,7 @@ describe('OpenAiCompatEngine', () => {
     });
     expect(calls).toHaveLength(2);
     expect(events.filter((ev) => ev.type === 'tool_call')).toHaveLength(2);
-    expect(events.at(-1)).toMatchObject({ type: 'error', message: 'Stopped after 2 tool steps in one turn' });
+    expect(events.slice(-2)).toMatchObject([{ type: 'text_delta', text: 'I stopped after 2 tool steps, before the work was done.' }, { type: 'result', status: 'completed' }]);
 
     const batch: { name: string; args: unknown }[] = [];
     const three = () => ({
@@ -314,16 +341,54 @@ describe('OpenAiCompatEngine', () => {
     });
     expect(batch).toHaveLength(2);
     expect(second.filter((ev) => ev.type === 'approval_request')).toHaveLength(2);
-    expect(second.at(-1)).toMatchObject({ type: 'error', code: 'UNKNOWN' });
+    expect(second.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
   });
 
-  it('stops a turn that keeps calling tools', async () => {
+  it.each([
+    ['sends no id', undefined],
+    ['says the same id each time', 'call_0'],
+  ])('a server that %s: each step has an id of its own, in one turn and the next, and its result goes back to its call', async (_, id) => {
+    const log: FakeFetchLog[] = [];
+    let n = 0;
+    const reply = () =>
+      ++n % 3 === 0
+        ? { lines: sse('openai', [{ content: 'Saved.' }]) }
+        : { lines: sse('openai', [{ toolCalls: [{ index: 0, ...(id !== undefined && { id }), name: 'documents__write', args: `{"name":"${n}","text":"b"}` }] }, { finish: 'tool_calls' }]) };
+    const e = engine('openai', { log, reply });
+    const results: string[] = [];
+    const events: EngineEvent[] = [];
+    for (const runId of ['r1', 'r2']) {
+      for await (const ev of e.start({ runId, threadId: 't-ids', prompt: 'x', onToolResult: (call) => results.push(call) }, new AbortController().signal)) {
+        events.push(ev);
+        await approveAll(e)(ev);
+      }
+    }
+    const shown = events.flatMap((ev) => (ev.type === 'tool_call' ? [ev.toolCallId] : []));
+    const asked = events.flatMap((ev) => (ev.type === 'approval_request' ? [ev.toolCallId] : []));
+    expect(shown).toHaveLength(4);
+    // What the server says itself may come back in another turn; the run then tells them apart.
+    const perRun = events.flatMap((ev) => (ev.type === 'tool_call' ? [`${ev.runId} ${ev.toolCallId}`] : []));
+    expect(new Set(id === undefined ? shown : perRun).size).toBe(4);
+    expect(asked).toEqual(shown);
+    expect(results).toEqual(shown);
+    for (const { body } of log) {
+      const calls = (body.messages as { role: string; tool_calls?: { id: string }[]; tool_call_id?: string }[]).flatMap((m) => m.tool_calls?.map((c) => c.id) ?? []);
+      const answers = (body.messages as { tool_call_id?: string }[]).flatMap((m) => (m.tool_call_id === undefined ? [] : [m.tool_call_id]));
+      expect(answers).toEqual(calls);
+    }
+  });
+
+  it('stops a turn that keeps calling tools, and offers none for its last words', async () => {
+    const log: FakeFetchLog[] = [];
     const e = engine('openai', {
+      log,
       maxToolSteps: 2,
       reply: () => ({ lines: sse('openai', [{ toolCalls: [{ index: 0, id: `c${Math.random()}`, name: 'nope', args: '{}' }] }, { finish: 'tool_calls' }]) }),
     });
     const events = await collect(e, 'x');
-    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'UNKNOWN', message: 'Stopped after 2 tool steps in one turn' });
+    expect(events.filter((ev) => ev.type === 'tool_call')).toHaveLength(2);
+    expect(log.map((l) => l.body.tools !== undefined)).toEqual([true, true, false]);
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
   });
 
   it.each([
@@ -379,7 +444,7 @@ describe('OpenAiCompatEngine', () => {
     await go('plain');
     expect(log[0]?.body.messages.map((m) => m.role)).toEqual(['system', 'user']);
     expect(log[1]?.body.messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
-    expect(log[1]?.body.messages.slice(0, 3)).toEqual(log[0]?.body.messages.concat([{ role: 'assistant', content: 'أهلًا! This is a short reply.' }]));
+    expect(log[1]?.body.messages.slice(0, 3)).toEqual(log[0]?.body.messages.concat([{ role: 'assistant', content: 'Hello! This is a short reply.' }]));
     await go('plain', 'gpt-4o-mini');
     expect(log[2]?.body.messages.map((m) => m.role)).toEqual(['system', 'user']);
     await collect(first, 'slow', { threadId: 'warm', instructions: 'Be brief.', model: 'gpt-4o-mini', onEvent: (ev, run) => { if (ev.seq === 0) run.abort(); } });
@@ -449,12 +514,12 @@ describe('OpenAiCompatEngine', () => {
 
   it('steering: a note that comes while the last answer is written gets one more answer in the same run', async () => {
     const log: FakeFetchLog[] = [];
-    const note = 'and in Arabic too';
+    const note = 'and one more thing';
     const e = engine('openai', {
       log,
       reply: (body) =>
         body.messages.at(-1)?.content === note
-          ? { lines: sse('openai', [{ content: 'وبالعربية أيضًا.' }]) }
+          ? { lines: sse('openai', [{ content: 'And once more.' }]) }
           : { lines: sse('openai', [{ content: 'one ' }, { content: 'two ' }, { content: 'three' }]), delayMs: 10 },
     });
     let sent = false;
@@ -470,7 +535,7 @@ describe('OpenAiCompatEngine', () => {
     expect(log).toHaveLength(2);
     expect(log[1]?.body.messages.slice(-2).map((m) => m.role)).toEqual(['assistant', 'user']);
     const text = events.flatMap((ev) => (ev.type === 'text_delta' ? [ev.text] : [])).join('');
-    expect(text).toBe('one two three\n\nوبالعربية أيضًا.');
+    expect(text).toBe('one two three\n\nAnd once more.');
     expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
     // The kept conversation has the note, so the next turn's model saw it.
     await collect(e, 'plain', { threadId: 's2' });
@@ -532,7 +597,27 @@ describe('OpenAiCompatEngine review fixes', () => {
     expect(JSON.stringify(events)).not.toContain('SIG_A');
   });
 
-  it('a reply stopped at the length limit is not a finished reply, runs no tool and is not kept', async () => {
+  it('a tool call cut off at the length limit never runs, and the model is told to send less', async () => {
+    const log: FakeFetchLog[] = [];
+    const calls: { name: string; args: unknown }[] = [];
+    let first = true;
+    const e = engine('openai', {
+      log,
+      calls,
+      reply: () => {
+        if (!first) return { lines: sse('openai', [{ content: 'Then not.' }]) };
+        first = false;
+        return { lines: sse('openai', [{ toolCalls: [{ index: 0, id: 'call_cut', name: 'documents__write', args: '{"name":"a.md","te' }] }, { finish: 'length' }]) };
+      },
+    });
+    const events = await collect(e, 'long');
+    expect(calls).toEqual([]);
+    expect(events.some((ev) => ev.type === 'approval_request')).toBe(false);
+    expect(log[1]?.body.messages.at(-1)?.content).toMatch(/^Error: The call was too long to send at once/);
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
+  it('a reply stopped at the length limit is not a finished reply, and is not kept', async () => {
     const log: FakeFetchLog[] = [];
     const calls: { name: string; args: unknown }[] = [];
     let first = true;
@@ -543,7 +628,7 @@ describe('OpenAiCompatEngine review fixes', () => {
         if (!first) return { lines: sse('openai', [{ content: 'Fresh.' }]) };
         first = false;
         return {
-          lines: sse('openai', [{ content: 'The first half ' }, { toolCalls: [{ index: 0, id: 'call_cut', name: 'documents__write', args: '{"name":"a.md","te' }] }, { finish: 'length' }]),
+          lines: sse('openai', [{ content: 'The first half ' }, { finish: 'length' }]),
         };
       },
     });

@@ -7,7 +7,7 @@ import { QUEUE_MAX_PER_THREAD, type EngineEvent } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { Orchestrator, QueueUnavailableError, type OrchestratorOptions } from '../../src/orchestrator/orchestrator.js';
-import { QueueError, QueuedMessages, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+import { QueueError, QueuedMessages, ThreadStore, openDatabase, pauseEverything, runMigrations } from '../../src/store/index.js';
 
 /** Each turn waits until the test lets it end, as done or as an error. */
 class GateEngine implements EngineAdapter {
@@ -123,6 +123,34 @@ describe('message queue (P7-B1)', () => {
     engine.end();
   });
 
+  it('a message that waited in a copy put back goes out only when the person sends it', async () => {
+    const orch = make();
+    const threadId = threads.create({ title: 'q' }).id;
+    queue.add(threadId, 'Send the invoice');
+    queue.add(threadId, 'And the report');
+    pauseEverything(db);
+
+    // A new message goes out itself, not the old one, and its end sends nothing old.
+    orch.queueMessage(threadId, 'hello');
+    await tick(() => engine.waiting === 1);
+    orch.queueMessage(threadId, 'and this');
+    engine.end();
+    await tick(() => engine.prompts.length === 2 && engine.waiting === 1);
+    engine.end();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(engine.prompts).toEqual(['hello', 'and this']);
+    expect(texts(orch, threadId)).toEqual(['Send the invoice', 'And the report']);
+
+    // One press, one message.
+    const pressed = orch.sendQueued(threadId);
+    await tick(() => engine.waiting === 1);
+    engine.end();
+    expect(await pressed?.done).toBe('done');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(engine.prompts).toEqual(['hello', 'and this', 'Send the invoice']);
+    expect(texts(orch, threadId)).toEqual(['And the report']);
+  });
+
   it('holds the queue after an error or a stop, until the person sends the next one', async () => {
     const orch = make();
     const threadId = threads.create({ title: 'q' }).id;
@@ -147,6 +175,27 @@ describe('message queue (P7-B1)', () => {
     expect(engine.prompts).toEqual(['one', 'two']);
     expect(texts(orch, threadId)).toEqual(['three']);
     expect(sent).toEqual([]);
+  });
+
+  it('a message that a spending limit holds back says so, and goes once there is room', async () => {
+    let capped = false;
+    const orch = make({ caps: { capsFor: () => (capped ? [{ scope: 'room', scopeId: 'r', capUsd: 1, spentUsd: 1 }] : []), runCostUsd: () => 0 } });
+    const threadId = threads.create({ title: 'q' }).id;
+    const first = orch.send({ threadId, text: 'one' });
+    await tick(() => engine.waiting === 1);
+    orch.queueMessage(threadId, 'two');
+    capped = true;
+    engine.end();
+    await first.done;
+    await tick(() => orch.queuedMessages(threadId)[0]?.refused !== undefined);
+    expect(orch.queuedMessages(threadId)).toMatchObject([{ text: 'two', refused: 'cap' }]);
+    expect(engine.prompts).toEqual(['one']);
+    capped = false;
+    expect(orch.sendQueued(threadId)).not.toBeNull();
+    await tick(() => engine.waiting === 1);
+    expect(engine.prompts).toEqual(['one', 'two']);
+    expect(orch.queuedMessages(threadId)).toEqual([]);
+    engine.end();
   });
 
   it('removes a waiting message without sending it', async () => {
@@ -206,5 +255,27 @@ describe('message queue (P7-B1)', () => {
     await new Promise((r) => setTimeout(r, 30));
     db.prepare('DELETE FROM thread WHERE id = ?').run(threadId);
     expect((db.prepare('SELECT COUNT(*) AS n FROM queued_message').get() as { n: number }).n).toBe(0);
+  });
+});
+
+describe('a waiting message changed', () => {
+  it('goes out as it reads now, in its place; once sent, removed or empty it is not changed', async () => {
+    const orch = make();
+    const threadId = threads.create({ title: 'q' }).id;
+    orch.send({ threadId, text: 'one' });
+    await tick(() => engine.waiting === 1);
+    orch.queueMessage(threadId, 'two');
+    const [two] = orch.queueMessage(threadId, 'three').queued;
+    if (!two) throw new Error('Nothing waits');
+    expect(orch.editQueued(threads.create({ title: 'other' }).id, two.id, 'mine')).toBe(false);
+    expect(() => orch.editQueued(threadId, two.id, '  ')).toThrow(QueueError);
+    expect(orch.editQueued(threadId, two.id, 'two, better')).toBe(true);
+    expect(texts(orch, threadId)).toEqual(['two, better', 'three']);
+    engine.end();
+    await tick(() => engine.prompts.length === 2);
+    expect(engine.prompts[1]).toBe('two, better');
+    expect(orch.editQueued(threadId, two.id, 'too late')).toBe(false);
+    expect(userTexts(threadId)).toEqual(['one', 'two, better']);
+    orch.cancelThread(threadId);
   });
 });

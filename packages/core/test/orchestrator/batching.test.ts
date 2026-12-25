@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { parseEngineEvent, type EngineEvent, type EngineEventBody, type RunEventPayload } from '@majarra/shared';
+import { parseEngineEvent, type EngineEvent, type EngineEventBody, type RunEventPayload, type RunPushEvent } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { DELTA_FRAME_MS, Orchestrator, type FrameTimers } from '../../src/orchestrator/orchestrator.js';
 import { ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
@@ -82,7 +82,7 @@ beforeEach(() => {
   db = openDatabase(':memory:');
   runMigrations(db);
   threads = new ThreadStore(db);
-  threadId = threads.create({ title: 'دفعات' }).id;
+  threadId = threads.create({ title: 'Batches' }).id;
   pushed = [];
   time = new ManualTime();
   // Count every write to message rows, inserts and updates alike.
@@ -98,7 +98,7 @@ afterEach(() => db.close());
 const messageWrites = (): number => (db.prepare('SELECT n FROM writes').get() as { n: number }).n;
 const assistantText = (): string =>
   (db.prepare("SELECT text FROM message WHERE role = 'assistant'").get() as { text: string } | undefined)?.text ?? '';
-const events = (): EngineEvent[] => pushed.map((p) => p.event);
+const events = (): RunPushEvent[] => pushed.map((p) => p.event);
 const deltas = (): string[] => events().flatMap((e) => (e.type === 'text_delta' ? [e.text] : []));
 const delta = (at: number, text: string): Step => ({ at, body: { type: 'text_delta', text } });
 
@@ -141,7 +141,7 @@ describe('delta batching (P1.5-B3)', () => {
   });
 
   it('a slow stream still arrives delta by delta', async () => {
-    const steps: Step[] = Array.from({ length: 20 }, (_, i) => delta(i * 50, `كلمة${i} `));
+    const steps: Step[] = Array.from({ length: 20 }, (_, i) => delta(i * 50, `word${i} `));
     steps.push({ at: 1_000, body: { type: 'result', status: 'completed' } });
     await make(steps).send({ threadId, text: 'x' }).done;
     expect(deltas()).toHaveLength(20);
@@ -150,20 +150,20 @@ describe('delta batching (P1.5-B3)', () => {
 
   it('a pending frame goes out when its time is up, while the engine is quiet', async () => {
     const steps: Step[] = [
-      delta(0, 'أ'),
-      delta(5, 'ب'),
-      delta(6, 'ج'),
+      delta(0, 'a'),
+      delta(5, 'b'),
+      delta(6, 'c'),
       {
         at: 5 + DELTA_FRAME_MS + 1,
         check: () => {
-          expect(deltas()).toEqual(['أ', 'بج']);
-          expect(assistantText()).toBe('أبج');
+          expect(deltas()).toEqual(['a', 'bc']);
+          expect(assistantText()).toBe('abc');
         },
       },
       { at: 500, body: { type: 'result', status: 'completed' } },
     ];
     await make(steps).send({ threadId, text: 'x' }).done;
-    expect(deltas()).toEqual(['أ', 'بج']);
+    expect(deltas()).toEqual(['a', 'bc']);
     expectGaplessAndValid();
   });
 
@@ -207,7 +207,7 @@ describe('delta batching (P1.5-B3)', () => {
   });
 
   it('a burst of large deltas is split so no frame breaks the event schema', async () => {
-    const big = 'ن'.repeat(10_000);
+    const big = 'é'.repeat(10_000);
     const steps: Step[] = [
       ...Array.from({ length: 10 }, () => delta(0, big)),
       { at: 0, body: { type: 'result', status: 'completed' } },

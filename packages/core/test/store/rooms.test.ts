@@ -28,7 +28,7 @@ beforeEach(() => {
   rooms = new RoomStore(db, { now });
   threads = new ThreadStore(db, { now });
   a = bots.create({ name: 'Researcher', avatar: 'oasis' }).id;
-  b = bots.create({ name: 'الباحث', avatar: 'sky' }).id;
+  b = bots.create({ name: 'Writer', avatar: 'sky' }).id;
   c = bots.create({ name: 'Computer operator', avatar: 'rose' }).id;
 });
 afterEach(() => db.close());
@@ -50,6 +50,19 @@ describe('RoomStore (P2-B2)', () => {
     expect(rooms.get(room.id)).toEqual(room);
     expect(rooms.list()).toEqual([room]);
     expect(rooms.create({ name: 'T2', memberIds: [a, b], leadBotId: b }).leadBotId).toBe(b);
+  });
+
+  it('old rooms keep the lead; the pick is stored and given to the router with what each member does', () => {
+    const room = rooms.create({ name: 'Pick', memberIds: [a, b] });
+    expect(room.pick).toBe('lead');
+    const thread = threads.create({ title: 't', roomId: room.id }).id;
+    expect(rooms.routing(thread)?.pick).toBe('lead');
+    expect(rooms.update(room.id, { pick: 'best' }).pick).toBe('best');
+    expect(rooms.update(room.id, { name: 'Renamed' }).pick).toBe('best');
+    bots.update(a, { description: 'Reads papers', rolePrompt: 'You find sources.' });
+    expect(rooms.routing(thread)).toMatchObject({ pick: 'best', members: [{ botId: a, description: 'Reads papers', rolePrompt: 'You find sources.' }, { botId: b }] });
+    expect(rooms.list()[0]?.pick).toBe('best');
+    expect(rooms.update(room.id, { pick: 'lead' }).pick).toBe('lead');
   });
 
   it('keeps a daily cap (P2-B7): none by default, set on create or update, null removes it', () => {
@@ -133,9 +146,10 @@ describe('RoomStore (P2-B2)', () => {
     expect(rooms.routing(thread.id)).toEqual({
       roomId: room.id,
       leadBotId: a,
+      pick: 'lead',
       members: [
-        { botId: b, name: 'الباحث', engine: 'claude', approvalLevel: 'ask_risky' },
-        { botId: a, name: 'Researcher', instructions: 'You research.', model: 'haiku', engine: 'claude', approvalLevel: 'ask_risky' },
+        { botId: b, name: 'Writer', description: '', rolePrompt: '', engine: 'claude', approvalLevel: 'ask_risky' },
+        { botId: a, name: 'Researcher', description: '', rolePrompt: 'You research.', instructions: 'You research.', model: 'haiku', engine: 'claude', approvalLevel: 'ask_risky' },
       ],
     });
     expect(rooms.routing(threads.create({ title: 'plain' }).id)).toBeUndefined();
@@ -161,7 +175,7 @@ describe('RoomStore (P2-B2)', () => {
   it('the starter team room has General as its lead and members in team order', () => {
     const fresh = openDatabase(':memory:');
     runMigrations(fresh);
-    ensureStarterTeam(fresh, new BotStore(fresh), { locale: 'en' });
+    ensureStarterTeam(fresh, new BotStore(fresh));
     const [room] = new RoomStore(fresh).list();
     const names = new BotStore(fresh).list();
     expect(room?.memberIds).toEqual(names.map((x) => x.id));

@@ -22,7 +22,7 @@ describe('rendererResponse', () => {
     expect(await res.text()).toContain('<title>ok</title>');
   });
 
-  it('serves the Arabic error page, not a 404, when index.html cannot be read', async () => {
+  it('serves the error page, not a 404, when index.html cannot be read', async () => {
     const log = vi.fn();
     const res = await rendererResponse(root(), `${APP_ORIGIN}/index.html`, { log, read: eacces });
     expect(res.status).toBe(200);
@@ -57,13 +57,5 @@ describe('rendererResponse', () => {
     await rendererResponse(dir, `${APP_ORIGIN}/index.html`, { log, read: eacces });
     expect(JSON.stringify(log.mock.calls)).not.toContain(dir);
     expect(JSON.stringify(log.mock.calls)).not.toContain('permission denied');
-  });
-});
-
-describe('rendererResponse in the UI language', () => {
-  it('serves the error page in the locale it is given', async () => {
-    const { loadErrorHtml } = await import('../src/load-failure.js');
-    const res = await rendererResponse(root(), LOAD_ERROR_URL, { log: vi.fn(), locale: () => 'en' });
-    expect(await res.text()).toBe(loadErrorHtml('en'));
   });
 });

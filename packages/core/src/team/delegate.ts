@@ -11,21 +11,24 @@ import {
   type ChatMode,
   type HelperLimits,
   type PolicyLevel,
+  type TeamEffort,
 } from '@majarra/shared';
 import { BotBudgetReachedError, RUN_COST_SQL, runCostFrom } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
-import type { Orchestrator, RunOutcome } from '../orchestrator/orchestrator.js';
+import { MachineStore } from '../machines/machine-store.js';
+import { EngineNeedsYouError, type Orchestrator, type RunOutcome } from '../orchestrator/orchestrator.js';
 import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
 import { botNameKey, type BotStore } from '../store/bots.js';
 import type { ThreadStore } from '../store/threads.js';
+import { ChatFamily } from './family.js';
 import { lowerLevel } from './handoff.js';
 
 /**
  * P8-B5: a bot hands separate parts of its work to helpers that run at the same time.
  *
  * Each part runs in a child thread of its own with the same bot as the thread that asked, so a
- * helper has that bot's role, model, tools and approval level and never more. A plain chat's
- * helpers keep the chat's own mode and model. Every helper turn goes through the orchestrator,
+ * helper has that bot's role, model, tools and approval level and never more. A chat's own mode,
+ * engine, model and effort go to its helpers too, and they run on its machine. Every helper turn goes through the orchestrator,
  * so approvals, the bot's daily budget, the spending caps and the audit log hold as usual.
  *
  * Agents (owner, 2026-12-19): no fixed cap of 6 any more. Each chat sets how many parts one call
@@ -111,7 +114,7 @@ export class DelegateError extends Error {
 export interface DelegatorOptions {
   readonly db: DatabaseSync;
   readonly threads: Pick<ThreadStore, 'create' | 'choice'>;
-  readonly orchestrator: Pick<Orchestrator, 'send' | 'cancelThread'>;
+  readonly orchestrator: Pick<Orchestrator, 'send' | 'cancelThread' | 'whileBusy'>;
   /** Agents (2026-12-19): lets a part name another bot. Absent: every part is the asking bot's. */
   readonly bots?: Pick<BotStore, 'list' | 'get'>;
   /** A ceiling under the chat's own setting (tests); never above HELPERS_PARALLEL_MAX. */
@@ -157,18 +160,16 @@ export function readBudget(input: unknown): number | null {
   return input;
 }
 
-/** Every run under a helper's chat: its own helpers' and theirs, all the way down. */
-const DESCENDANT_RUNS_SQL = `WITH RECURSIVE d(child, run) AS (
-    SELECT child_thread_id, run_id FROM delegate_task WHERE parent_thread_id = ?
-    UNION ALL
-    SELECT t.child_thread_id, t.run_id FROM delegate_task t JOIN d ON t.parent_thread_id = d.child
-  ) SELECT run FROM d WHERE run IS NOT NULL`;
+/** The run a helper's chat was started for. */
+const HELPER_RUN_SQL = 'SELECT run_id AS run FROM delegate_task WHERE child_thread_id = ? AND run_id IS NOT NULL';
 
-/** What a part's helper is: which bot, and the mode and model its chat starts with. */
+/** What a part's helper is: which bot, and the mode, engine, model and effort its chat starts with. */
 interface HelperSeat {
   readonly botId: string | null;
   readonly mode?: ChatMode;
   readonly model?: string;
+  readonly engine?: string;
+  readonly effort?: TeamEffort;
 }
 
 export class Delegator {
@@ -181,6 +182,8 @@ export class Delegator {
   readonly #now: () => Date;
   readonly #newId: () => string;
   readonly #runCost: StatementSync;
+  readonly #family: ChatFamily;
+  readonly #machines: MachineStore;
 
   constructor(options: DelegatorOptions) {
     this.#db = options.db;
@@ -192,36 +195,18 @@ export class Delegator {
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? randomUUID;
     this.#runCost = this.#db.prepare(RUN_COST_SQL);
+    this.#family = new ChatFamily(this.#db);
+    this.#machines = new MachineStore(this.#db, this.#now);
   }
 
-  /** True for a helper's own chat. */
-  isHelper(threadId: string): boolean {
-    return this.#db.prepare('SELECT 1 FROM delegate_task WHERE child_thread_id = ?').get(threadId) !== undefined;
-  }
-
-  /** The chats above a thread, nearest first: a helper's asking chat, and its asking chat… */
-  #above(threadId: string): string[] {
-    const up = this.#db.prepare('SELECT parent_thread_id AS id FROM delegate_task WHERE child_thread_id = ?');
-    const chain: string[] = [];
-    let at = threadId;
-    // A chain is at most HELPERS_DEPTH_MAX long; the bound only guards against a bad row.
-    for (let i = 0; i <= HELPERS_DEPTH_MAX + 1; i++) {
-      const row = up.get(at) as { id: string } | undefined;
-      if (!row || chain.includes(row.id)) break;
-      chain.push(row.id);
-      at = row.id;
-    }
-    return chain;
-  }
-
-  /** 0 for a person's chat, 1 for its helper, 2 for a helper's helper. */
+  /** 0 for a person's chat or a team role's, 1 for its helper, 2 for a helper's helper. */
   depth(threadId: string): number {
-    return this.#above(threadId).length;
+    return this.#family.helperDepth(threadId);
   }
 
-  /** The chat's helper limits; a helper's chat has its top chat's. */
+  /** The chat's helper limits; a helper's or a role's chat has its top chat's. */
   limits(threadId: string): HelperLimits {
-    const top = this.#above(threadId).at(-1) ?? threadId;
+    const top = this.#family.topChat(threadId);
     const row = this.#db.prepare('SELECT helpers_per_task AS per, helpers_parallel AS par FROM thread WHERE id = ?').get(top) as
       | { per: number | null; par: number | null }
       | undefined;
@@ -232,7 +217,7 @@ export class Delegator {
   setLimits(threadId: string, limits: HelperLimits | null): HelperLimits {
     const refused = this.check(threadId);
     if (refused === 'NO_THREAD' || refused === 'IN_ROOM') throw new DelegateError(refused);
-    if (this.isHelper(threadId)) throw new DelegateError('NESTED');
+    if (!this.#family.isTop(threadId)) throw new DelegateError('NESTED');
     const clean = limits === null ? null : helperLimitsOf(limits.perTask, limits.parallel);
     this.#db
       .prepare('UPDATE thread SET helpers_per_task = ?, helpers_parallel = ? WHERE id = ?')
@@ -245,7 +230,7 @@ export class Delegator {
    * helper (depth HELPERS_DEPTH_MAX).
    */
   check(threadId: string): DelegateErrorCode | null {
-    const row = this.#db.prepare('SELECT room_id FROM thread WHERE id = ?').get(threadId) as { room_id: string | null } | undefined;
+    const row = this.#db.prepare('SELECT room_id FROM thread WHERE id = ? AND deleted_at IS NULL').get(threadId) as { room_id: string | null } | undefined;
     if (row === undefined) return 'NO_THREAD';
     if (row.room_id !== null) return 'IN_ROOM';
     if (this.depth(threadId) >= HELPERS_DEPTH_MAX) return 'NESTED';
@@ -280,8 +265,8 @@ export class Delegator {
   }
 
   /**
-   * Who does each part. The asking bot keeps the chat's own mode and model. Another bot named by
-   * the part starts at the lower of the asking chat's level and its own, so a helper never has
+   * Who does each part. The asking bot keeps the chat's own mode, engine, model and effort. Another
+   * bot named by the part starts at the lower of the asking chat's level and its own, so a helper never has
    * more access than the chat that asked.
    */
   #seats(threadId: string, parentBot: string | null, tasks: readonly DelegateTask[]): HelperSeat[] {
@@ -290,6 +275,8 @@ export class Delegator {
       botId: parentBot,
       ...(choice.mode !== undefined && { mode: choice.mode }),
       ...(choice.model !== undefined && { model: choice.model }),
+      ...(choice.engine !== undefined && { engine: choice.engine }),
+      ...(choice.effort !== undefined && { effort: choice.effort }),
     };
     if (!tasks.some((t) => t.bot !== undefined)) return tasks.map(() => same);
     const live = this.#bots?.list() ?? [];
@@ -328,13 +315,17 @@ export class Delegator {
     const running = new Set<Started>();
     let stop: 'budget' | 'cancelled' | null = null;
 
-    const below = this.#db.prepare(DESCENDANT_RUNS_SQL);
+    const helperRun = this.#db.prepare(HELPER_RUN_SQL);
+    const nestedCost = (threadId: string): number => {
+      const own = helperRun.get(threadId) as { run: string } | undefined;
+      return own === undefined ? 0 : runCostFrom(this.#runCost, own.run);
+    };
     // A helper's cost includes its own helpers', so a split part stays inside the call's budget.
     const spent = (): number =>
       exact(
         started.reduce((sum, s) => {
           if (s.runId === null) return sum;
-          const nested = (below.all(s.threadId) as { run: string }[]).reduce((n, r) => n + runCostFrom(this.#runCost, r.run), 0);
+          const nested = this.#family.descendants(s.threadId, { handoffs: false }).reduce((n, m) => n + nestedCost(m.threadId), 0);
           return sum + runCostFrom(this.#runCost, s.runId) + nested;
         }, 0),
       );
@@ -347,6 +338,10 @@ export class Delegator {
     const onAbort = (): void => halt('cancelled');
     if (input.signal?.aborted) halt('cancelled');
     input.signal?.addEventListener('abort', onAbort, { once: true });
+    // The helpers work for the chat's own message, so they end with it, also before the engine's process is gone.
+    const asking = this.#orchestrator.whileBusy(input.threadId);
+    if (asking?.aborted) halt('cancelled');
+    asking?.addEventListener('abort', onAbort, { once: true });
     const watch = setInterval(() => {
       if (running.size > 0 && over()) halt('budget');
     }, this.#pollMs);
@@ -372,6 +367,7 @@ export class Delegator {
     } finally {
       clearInterval(watch);
       input.signal?.removeEventListener('abort', onAbort);
+      asking?.removeEventListener('abort', onAbort);
     }
     const done = outcomes.map((o, i) => o ?? { title: tasks[i]?.title ?? '', status: 'error' as const, reply: 'The part did not run.', costUsd: 0, threadId: null });
     return { tasks: done, spentUsd: spent(), budgetUsd };
@@ -391,7 +387,10 @@ export class Delegator {
       ...(seat.botId !== null && { botId: seat.botId }),
       ...(seat.mode !== undefined && { mode: seat.mode }),
       ...(seat.model !== undefined && { model: seat.model }),
+      ...(seat.engine !== undefined && { engine: seat.engine }),
+      ...(seat.effort !== undefined && { effort: seat.effort }),
     });
+    this.#machines.inheritMachine(parentId, child.id);
     const id = this.#newId();
     const at = this.#now().toISOString();
     // P11-B11: the run that asked is the parent chat's run still going (a chat runs one turn at a time).
@@ -421,6 +420,7 @@ export class Delegator {
       if (error instanceof BotBudgetReachedError || error instanceof SpendingCapReachedError) {
         return finish('budget', 'A spending limit stopped this part before it started.');
       }
+      if (error instanceof EngineNeedsYouError) return finish('error', 'This part could not start: nobody is at the computer now, and its plan needs somebody there. Do it yourself, or leave it for the person.');
       return finish('error', 'This part could not start.');
     }
     entry.runId = run.runId;

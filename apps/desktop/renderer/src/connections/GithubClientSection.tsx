@@ -1,6 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { GITHUB_CLIENT_ID_MAX, GITHUB_CLIENT_ID_PATTERN, type GithubClientView, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { LoadError } from '../states/Blocks';
+import { SetupFold } from './SetupFold';
+import { AppLogo } from './gallery/AppLogo';
+import { ownAppName } from './gallery/galleryModel';
 import { Skeleton } from '../states/Skeleton';
 import { connectErrorKey } from './api';
 import {
@@ -125,19 +129,14 @@ export function GithubClientSection({
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('githubTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('githubLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void getGithubClient(bridge).then(show);
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            void getGithubClient(bridge).then(show);
+          }}
+        >
+          {t('githubLoadFailed')}
+        </LoadError>
       </section>
     );
   }
@@ -170,17 +169,15 @@ export function GithubClientSection({
         <h3 id={ids.title} className="catalogue-title">
           {t('githubTitle')}
         </h3>
-        <p className="sand small">{t('githubIntro')}</p>
+        <p className="app-part-intro">{t('githubIntro')}</p>
       </div>
 
-      <details className="setup-steps" open={view.clientId === ''}>
-        <summary>{t('setupSteps')}</summary>
+      <SetupFold done={view.clientId !== ''}>
         <ol className="phone-steps">
           <li>{t('githubStepApp')}</li>
           <li>{t('githubStepFields')}</li>
           <li>{t('githubStepCopy')}</li>
         </ol>
-      </details>
 
       <form
         className="connections-field"
@@ -198,7 +195,6 @@ export function GithubClientSection({
           <input
             id={ids.clientId}
             className="connections-input"
-            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             maxLength={GITHUB_CLIENT_ID_MAX + 10}
@@ -207,7 +203,7 @@ export function GithubClientSection({
             aria-describedby={ids.clientHint}
             onChange={(e) => setClientId(e.target.value)}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy || waiting || !typedValid || typed === view.clientId}>
+          <button type="submit" className="btn" disabled={busy || waiting || !typedValid || typed === view.clientId}>
             {t('githubSave')}
           </button>
         </div>
@@ -215,37 +211,51 @@ export function GithubClientSection({
           {t(typedValid ? 'githubClientIdHint' : 'githubClientIdInvalid')}
         </p>
       </form>
+      </SetupFold>
 
-      {view.status === 'waiting' && view.code !== null ? (
-        <div className="connections-field" data-github="code" role="status" aria-live="polite">
-          <p>{t('githubCodeLabel')}</p>
-          <p className="catalogue-title" dir="ltr" data-github="user-code">
-            {view.code.userCode}
-          </p>
-          <p className="field-hint">{t('githubCodeHint')}</p>
+      <div className="app-row" data-status={view.status}>
+        <AppLogo id="github" name={ownAppName('github')} />
+        <div className="app-words">
+          <span className="connection-name">{ownAppName('github')}</span>
+          {!(view.status === 'waiting' && view.code !== null) && (
+            <span className="app-state" data-github="status">
+              {t(STATUS_WORDS[view.status === 'waiting' ? 'none' : view.status])}
+            </span>
+          )}
         </div>
-      ) : (
-        <p className="sand small" data-github="status">
-          {t(STATUS_WORDS[view.status === 'waiting' ? 'none' : view.status])}
-        </p>
-      )}
-
-      <div className="catalogue-sync">
-        {view.status === 'waiting' ? (
-          <button type="button" className="btn btn-ghost" data-github="cancel" disabled={busy} onClick={() => void run(() => cancelGithub(bridge), 'githubCancelled')}>
-            {t('githubCancel')}
-          </button>
-        ) : (
-          view.status !== 'connected' && (
-            <button type="button" className="btn" data-github="connect" disabled={busy || view.clientId === ''} onClick={() => void run(() => connectGithub(bridge), null)}>
-              {t(busy ? 'githubConnecting' : 'githubConnect')}
+        <div className="app-end">
+          {view.status === 'waiting' ? (
+            <button type="button" className="btn btn-small" data-github="cancel" disabled={busy} onClick={() => void run(() => cancelGithub(bridge), 'githubCancelled')}>
+              {t('githubCancel')}
             </button>
-          )
-        )}
-        {signedIn && (
-          <button type="button" className="btn btn-ghost" data-github="revoke" disabled={busy} onClick={() => void run(() => revokeGithub(bridge), 'githubRevoked', true)}>
-            {t('githubRevoke')}
-          </button>
+          ) : (
+            view.status !== 'connected' && (
+              <button
+                type="button"
+                className="btn btn-small"
+                data-github="connect"
+                aria-label={busy ? undefined : t('githubConnect')}
+                disabled={busy || view.clientId === ''}
+                onClick={() => void run(() => connectGithub(bridge), null)}
+              >
+                {t(busy ? 'githubConnecting' : 'connConnect')}
+              </button>
+            )
+          )}
+          {signedIn && (
+            <button type="button" className="btn btn-small btn-quiet" data-github="revoke" disabled={busy} onClick={() => void run(() => revokeGithub(bridge), 'githubRevoked', true)}>
+              {t('githubRevoke')}
+            </button>
+          )}
+        </div>
+        {view.status === 'waiting' && view.code !== null && (
+          <div className="app-more app-code" data-github="code" role="status" aria-live="polite">
+            <p>{t('githubCodeLabel')}</p>
+            <p className="app-code-text" data-github="user-code">
+              {view.code.userCode}
+            </p>
+            <p className="field-hint">{t('githubCodeHint')}</p>
+          </div>
         )}
       </div>
 

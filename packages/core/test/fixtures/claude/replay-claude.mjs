@@ -21,7 +21,7 @@
  *   100 ms later: the CLI is gone but its stdout stays open (the grandchild's pid goes to the pidfile).
  * Like the real CLI, `total_cost_usd` on result lines is a running total for the process.
  * MAJARRA_REPLAY_IGNORE_EOF=1: stay alive after stdin closes (a CLI that lingers on close).
- * MAJARRA_REPLAY_ARGV_LOG: append one line {"pid","argv","cwd"} per process started (P1.5-B4, P7-B4).
+ * CLAUDE_REPLAY_ARGV_LOG: append one line {"pid","argv","cwd"} per process started (P1.5-B4, P7-B4).
  * MAJARRA_REPLAY_STDIN_LOG: append one line {"pid","line"} per line read from stdin (P1.5-B4).
  * Like Claude Code 2.1.345, it prints a few non-`system` state lines (`active_goal`,
  * `autocompact_state`) as soon as it has loaded, and its `system/init` line only once the first
@@ -77,8 +77,8 @@ const out = (line) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const json = (value) => out(JSON.stringify(value));
 
-if (process.env.MAJARRA_REPLAY_ARGV_LOG) {
-  appendFileSync(process.env.MAJARRA_REPLAY_ARGV_LOG, `${JSON.stringify({ pid: process.pid, argv: args, cwd: process.cwd() })}\n`);
+if (process.env.CLAUDE_REPLAY_ARGV_LOG) {
+  appendFileSync(process.env.CLAUDE_REPLAY_ARGV_LOG, `${JSON.stringify({ pid: process.pid, argv: args, cwd: process.cwd() })}\n`);
 }
 if (process.env.MAJARRA_REPLAY_ENV_LOG) {
   const env = Object.fromEntries(
@@ -288,7 +288,7 @@ async function play(content) {
           interruptedResult();
           return;
         }
-        json({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'كلمة ' }] } });
+        json({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'word ' }] } });
         await sleep(50);
       }
       json(success);
@@ -299,7 +299,7 @@ async function play(content) {
       if (process.env.MAJARRA_REPLAY_PIDFILE) writeFileSync(process.env.MAJARRA_REPLAY_PIDFILE, `${process.pid} ${child.pid}`);
       json(init);
       for (;;) {
-        json({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'كلمة ' }] } });
+        json({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'word ' }] } });
         await sleep(50);
       }
     }
@@ -317,7 +317,9 @@ for (;;) {
   }
   // A control response with no pending request (e.g. a late approval answer): ignore it.
   if (msg.type !== 'user') continue;
-  const content = typeof msg.message?.content === 'string' ? msg.message.content : '';
+  const given = msg.message?.content;
+  // A message with pictures comes as blocks; the words are in the text ones.
+  const content = Array.isArray(given) ? given.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n') : (given ?? '');
   turn += 1;
   await play(content);
   earlier.push(content);

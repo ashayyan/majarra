@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { learnSite, siteHost, siteWarningsFor, LEARNED_SITES_MAX } from '@majarra/core';
+import { learnSite, siteHost, siteWarningsFor, LEARNED_SITES_MAX, moveIntoNow } from '@majarra/core';
 import type { SiteWarning } from '@majarra/shared';
 
 export const SITE_BLOCKS_FILE = 'site-blocks.json';
@@ -46,7 +46,7 @@ export function openLearnedSites(dataDir: string): LearnedSites {
         mkdirSync(dataDir, { recursive: true });
         const tmp = `${file}.tmp`;
         writeFileSync(tmp, `${JSON.stringify({ sites })}\n`);
-        renameSync(tmp, file);
+        moveIntoNow(tmp, file);
       } catch {
         // Kept for this session; the next block tries the file again.
       }

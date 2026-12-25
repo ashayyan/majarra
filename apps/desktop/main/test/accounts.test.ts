@@ -14,7 +14,7 @@ import {
   probeSignIn,
   profileDirFor,
   writeHandoverFile,
-  type LoginTerminalDeps,
+  type TerminalDeps,
   type SignInProbeDeps,
 } from '../src/accounts.js';
 import { createDefaultHandlers, NotFoundError, NotImplementedError } from '../src/handlers.js';
@@ -173,7 +173,7 @@ describe('accounts.* handlers', () => {
 describe('openLoginTerminal', () => {
   const deps = (platform: NodeJS.Platform, has: readonly string[] = []) => {
     const calls: { command: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
-    const d: LoginTerminalDeps = {
+    const d: TerminalDeps = {
       platform,
       has: (p) => has.includes(p),
       spawn: (command, args, options) => {
@@ -247,6 +247,15 @@ describe('probeSignIn and agentSignIn', () => {
     expect(await probeSignIn('claude', null, deps(run))).toBe('unknown');
     run.mockResolvedValueOnce(7);
     expect(await probeSignIn('claude', null, deps(run))).toBe('unknown');
+  });
+
+  it('asks with the environment a turn has, so a key a turn would not get is no sign-in', async () => {
+    vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'k');
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '/c');
+    const run = vi.fn<SignInProbeDeps['run']>(async () => 0);
+    await probeSignIn('claude', null, deps(run)).finally(() => vi.unstubAllEnvs());
+    expect(run.mock.calls[0]?.[2]).toMatchObject({ CLAUDE_CONFIG_DIR: '/c' });
+    expect(run.mock.calls[0]?.[2]).not.toHaveProperty('AWS_SECRET_ACCESS_KEY');
   });
 
   it('asks the ACP agent when there is no status command, and stops it after', async () => {

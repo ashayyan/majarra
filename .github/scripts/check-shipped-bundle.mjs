@@ -22,6 +22,8 @@ const banned = [
   '__majarraE2ePress',
   'createE2eShortcuts',
   'fake-point-unreadable',
+  // The script that calls the bots' own tools as a message says.
+  'Use your tools:',
 ];
 const found = banned.filter((s) => code.includes(s));
 if (found.length > 0) {

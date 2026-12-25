@@ -1,615 +1,603 @@
-/* P2-F2 bot editor: naming a planet in your sky. The sheet, head, foot and confirm question are
-   the memory panel's (memory.css); this adds the planet being named, the picker, the fields and
-   the rail's bot buttons. Gold is the only accent; ember only on "Just do it" and delete.
-   Logical sides only. */
+/* Bots: the editor page that bots, rooms and routines are written on (bots/EditorSheet.tsx), then the
+   bot's own parts: its planet and name, the picker, the engines, backups and packs. The sheet, fields,
+   buttons and rows are the kit's (ui.css). Logical sides only. */
 
-/* ---------- Rail: count, New bot, each bot's row and its speech bubble ---------- */
+/* ---------- The hidden bots' entrance ---------- */
 
-.rail-bots-head {
+/* Reduced motion (OS or in-app) keeps them still. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='still']) .side-hidden-row {
+    animation: motion-rise var(--dur-enter) var(--ease-out) both;
+  }
+
+  :root:not([data-motion='still']) .side-hidden-row:nth-child(2) {
+    animation-delay: var(--stagger);
+  }
+
+  :root:not([data-motion='still']) .side-hidden-row:nth-child(n + 3) {
+    animation-delay: calc(2 * var(--stagger));
+  }
+}
+
+/* ---------- An editor page ----------
+   One dialog, nearly as tall as the window. Its parts read down the page: a name on the start side,
+   the fields beside it, a rule between two parts. */
+
+.editor {
+  inset-block-start: 4vh;
+  inline-size: min(800px, 100vw - 24px);
+  max-block-size: 92vh;
+}
+
+.editor-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-3);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-6) var(--s-3);
+}
+
+.editor-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font: 560 var(--t-ui)/20px var(--font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-aside {
+  flex: none;
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.editor-form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.editor-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-6);
+  min-block-size: 0;
+  padding-block: var(--s-2) var(--s-6);
+  padding-inline: var(--s-6);
+  overflow-y: auto;
+  scroll-padding-block: var(--s-5);
+}
+
+/* The body scrolls; its parts keep their height instead of shrinking to fit. */
+.editor-body > * {
+  flex: none;
+}
+
+.editor-part {
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr);
+  gap: var(--s-4) var(--s-5);
+  padding-block-start: var(--s-5);
+  border-block-start: 1px solid var(--line);
+}
+
+.editor-part-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.editor-part h3 {
+  margin: 0;
+  color: var(--ink);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+}
+
+.editor-part-fields,
+.editor-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-inline-size: 0;
+}
+
+/* A legend is not a flex child, so it keeps its own distance. */
+.editor legend {
+  margin-block-end: 6px;
+  padding: 0;
+}
+
+/* Under a field: its hint, and the count once the end is near. */
+.editor-under {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.editor-under .field-count {
+  flex: none;
+}
+
+.editor-add {
+  align-self: flex-start;
+}
+
+.editor-money {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  color: var(--ink-2);
+}
+
+.editor-money .field {
+  inline-size: 7rem;
+}
+
+/* The name is the title of the page: typed at that size, on a line in the bot's own colour. */
+.editor-name {
+  inline-size: calc(100% + 2 * var(--s-2));
+  min-inline-size: 0;
+  min-block-size: 50px;
+  margin-inline: calc(-1 * var(--s-2));
+  padding-block: 4px;
+  padding-inline: var(--s-2);
+  color: var(--ink);
+  font: 620 var(--t-view)/38px var(--font);
+  font-stretch: var(--wide);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-row);
+  caret-color: var(--hue);
+  transition: border-color var(--dur-hover);
+}
+
+.editor-name:hover,
+.editor-name:placeholder-shown {
+  border-color: var(--control);
+}
+
+.editor-name::placeholder {
+  color: var(--mute);
+  font-weight: 500;
+  opacity: 1;
+}
+
+.editor-name:focus-visible {
+  border-color: transparent;
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -1px;
+}
+
+/* Something to put right wins over every other edge, with the focus ring outside it. */
+.editor-name[aria-invalid='true']:is(:hover, :placeholder-shown, :focus-visible, *) {
+  border-color: var(--bad);
+}
+
+.editor-name[aria-invalid='true']:focus-visible {
+  outline-offset: 2px;
+}
+
+/* The fold: one row that opens the rest. */
+.editor-more {
+  padding-block-start: var(--s-4);
+  border-block-start: 1px solid var(--line);
+}
+
+.editor-fold > summary {
+  inline-size: auto;
+  margin-inline: calc(-1 * var(--s-2));
+  list-style: none;
+  cursor: pointer;
+}
+
+/* What is inside is said whole, on two lines if it must be. */
+.editor-fold > summary .row-text > * {
+  white-space: normal;
+}
+
+.editor-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.editor-more-mark {
+  color: var(--mute);
+  transition: transform var(--dur-menu) var(--ease-out);
+}
+
+.editor-fold[open] > summary .editor-more-mark {
+  transform: rotate(90deg);
+}
+
+.editor-more-body {
+  padding-block-start: var(--s-4);
+  padding-inline-start: 176px;
+}
+
+.editor-foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-6);
+  border-block-start: 1px solid var(--line);
+}
+
+.editor-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
 }
 
-.rail-bots-head .rail-heading {
-  flex: 1 1 auto;
+.confirm .editor-actions {
+  margin-block-start: var(--s-2);
 }
 
-.rail-bots-count {
-  font-size: 14px;
-  color: var(--muted);
+/* ---------- Answers ----------
+   One of a few: the pick has a check as well as a lighter fill, so it never rests on shade alone.
+   The room for the check is the same picked or not. The radio itself is out of sight; the keyboard
+   and screen readers have it. */
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.rail-bot-add {
+.choice {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  min-block-size: 32px;
-  padding-inline: var(--s-2) var(--s-3);
-  color: var(--canopus);
-  border-color: var(--line);
+  min-block-size: var(--control-h);
+  padding-block: 5px;
+  padding-inline: 19px;
+  color: var(--ink-2);
+  font: 500 var(--t-ui)/20px var(--font);
+  background: var(--raise);
+  border-radius: var(--r-row);
+  cursor: pointer;
+  transition:
+    background var(--dur-hover),
+    color var(--dur-hover);
 }
 
-.rail-bot-add:hover {
-  border-color: var(--gold);
-}
-
-.rail-bot-add .sprite-icon {
-  color: var(--gold);
-}
-
-.rail-bot-add[aria-disabled='true'] {
-  color: var(--muted);
-  cursor: not-allowed;
-}
-
-.rail-bot-add[aria-disabled='true'] .sprite-icon {
-  color: var(--muted);
-}
-
-.rail-bots-full {
-  margin: 0;
-  font-size: 13px;
-  color: var(--sand);
-}
-
-.rail-bots-status {
-  margin: 0;
-  font-size: 13px;
-  color: var(--oasis);
-}
-
-.rail-bots-status:empty {
-  display: none;
-}
-
-/* GU-2: bots hidden from the rail, folded under one quiet button. */
-.rail-hidden-bots {
-  display: grid;
-  gap: var(--s-2);
-  justify-items: start;
-}
-
-.rail-hidden-toggle {
-  color: var(--sand);
-}
-
-.rail-hidden-list {
-  display: grid;
-  gap: var(--s-2);
+.choice > input {
+  position: absolute;
+  inset: 0;
   inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
 }
 
-.rail-hidden-list[hidden] {
-  display: none;
+.choice:hover {
+  color: var(--ink);
+  background: var(--hover);
 }
 
-.rail-hidden-hint {
-  margin: 0;
-  font-size: 13px;
-  color: var(--sand);
+.choice:has(input:checked) {
+  padding-inline: 27px 11px;
+  color: var(--ink);
+  background: var(--press);
 }
 
-.rail-hidden-rows {
-  display: grid;
-  gap: var(--s-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.choice-check {
+  position: absolute;
+  inset-block-start: calc(50% - 7px);
+  inset-inline-start: 8px;
+  color: var(--ink);
+  opacity: 0;
 }
 
-.rail-hidden-row {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--s-2);
+.choice:has(input:checked) .choice-check {
+  opacity: 1;
 }
 
-.rail-hidden-row .bot-name {
+.choice:has(input[aria-invalid='true']) {
+  box-shadow: inset 0 0 0 1px var(--bad);
+}
+
+.choice:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* A bot or a room as an answer: its planet, then its name. */
+.choice-bot,
+.choice-bot:has(input:checked) {
+  max-inline-size: 100%;
+  min-block-size: 40px;
+  padding-inline: 11px 28px;
+}
+
+.choice-bot .choice-check {
+  inset-inline: auto 8px;
+}
+
+.choice-bot .planet {
+  margin-inline-start: -6px;
+}
+
+.choice-bot-name {
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Rows rise in one after another, in whole pixel steps; reduced motion (OS or in-app) keeps them still. */
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion='still']) .rail-hidden-row {
-    animation: motion-rise var(--dur-enter) steps(3, end) both;
-  }
-
-  :root:not([data-motion='still']) .rail-hidden-row:nth-child(2) {
-    animation-delay: var(--stagger);
-  }
-
-  :root:not([data-motion='still']) .rail-hidden-row:nth-child(n + 3) {
-    animation-delay: calc(2 * var(--stagger));
-  }
+.choice-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* The rows' words line up with the fields above them. */
+  margin-inline: calc(-1 * var(--s-3));
 }
 
-.galaxy-empty-add {
-  grid-column: 1 / -1;
-  justify-self: start;
-}
-
-.orbit-bot--actions {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--s-1);
-  padding-block: 0;
-}
-
-/* The row is the button: planet on the spine, name and state beside it. */
-.orbit-pick {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  align-items: center;
+.choice-row {
+  display: flex;
+  align-items: flex-start;
   gap: var(--s-3);
+  padding-block: 10px;
+  padding-inline: var(--s-3);
+  color: var(--ink);
+  border-radius: var(--r-row);
+  cursor: pointer;
+  transition: background var(--dur-hover);
+}
+
+.choice-row:hover,
+.choice-row:has(input:checked) {
+  background: var(--raise);
+}
+
+.choice-row:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
+}
+
+.choice-row > input {
+  margin-block-start: 1px;
+}
+
+.choice-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-inline-size: 0;
-  margin: 0;
-  padding-block: var(--s-1);
-  padding-inline: 0 var(--s-2);
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-s);
-  cursor: pointer;
 }
 
-.orbit-pick:hover {
-  background: var(--raised);
+.choice-row-label {
+  font: 560 var(--t-ui)/20px var(--font);
 }
 
-.orbit-pick[aria-expanded='true'] {
-  background: var(--raised);
-  box-shadow: inset calc(-1 * var(--s-1)) 0 0 0 var(--gold);
+.choice-row-hint {
+  max-inline-size: 64ch;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+  text-wrap: pretty;
 }
 
-[dir='rtl'] .orbit-pick[aria-expanded='true'] {
-  box-shadow: inset var(--s-1) 0 0 0 var(--gold);
-}
-
-.orbit-chat {
-  display: grid;
-  place-items: center;
-  inline-size: 36px;
-  block-size: 36px;
-  margin: 0;
-  padding: 0;
-  color: var(--sand);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-s);
-  cursor: pointer;
-}
-
-.orbit-chat:hover {
-  color: var(--gold);
-  border-color: var(--line);
-}
-
-.orbit-pick:focus-visible,
-.orbit-chat:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-/* The speech bubble's tail points to the inline start. */
-[dir='rtl'] .orbit-chat .sprite-icon {
-  transform: scaleX(-1);
-}
-
-/* Palette: a bot's row wears a pixel planet in its own colour. */
-.palette-icon[data-icon='planet']::before {
-  content: '';
-  position: absolute;
-  inset: 3px;
-  background: currentColor;
-  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
-}
-
-.palette-icon[data-planet='sky'] {
-  color: var(--art-sky);
-}
-
-.palette-icon[data-planet='oasis'] {
-  color: var(--art-oasis);
-}
-
-.palette-icon[data-planet='rose'] {
-  color: var(--art-rose);
-}
-
-.palette-icon[data-planet='gold'] {
-  color: var(--art-gold);
-}
-
-.palette-icon[data-planet='ember'] {
-  color: var(--art-ember);
-}
-
-/* Compact rail: planets only. The bubble and the words step aside; the editor has New chat. */
-.shell--compact .orbit-bot--actions {
-  grid-template-columns: 48px;
-}
-
-.shell--compact .orbit-pick {
-  grid-template-columns: 48px;
-  padding-inline: 0;
-}
-
-.shell--compact .orbit-chat,
-.shell--narrow .orbit-chat,
-.shell--compact .rail-hidden-bots,
-.shell--compact .rail-bots-full,
-.shell--narrow .rail-bots-full {
-  display: none;
-}
-
-.shell--compact .rail-bots-head {
-  flex-direction: column;
-  order: 2;
-}
-
-.shell--compact .rail-bots {
-  align-items: center;
-}
-
-.shell--compact .rail-bots-count,
-.shell--narrow .rail-bots-count,
-.shell--compact .rail-bot-add-label,
-.shell--narrow .rail-bot-add-label {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.shell--compact .rail-bot-add,
-.shell--narrow .rail-bot-add {
-  inline-size: 48px;
-  block-size: 48px;
-  justify-content: center;
-  padding: 0;
-  border-style: dashed;
-}
-
-/* Narrow strip: the planets, then the New bot square after them. The planets keep their width
-   (the strip scrolls); the no-bots text may still wrap. */
-.shell--narrow .rail-bots:has(.orbit-list) {
-  flex: none;
-}
-
-.shell--narrow .rail-bots-head {
-  order: 2;
-}
-
-.shell--narrow .orbit-bot--actions,
-.shell--narrow .orbit-pick {
-  grid-template-columns: 1fr;
-  justify-items: center;
-  padding-inline: 0;
-}
-
-.shell--narrow .orbit-pick {
-  inline-size: 100%;
-  gap: var(--s-1);
-}
-
-.shell--narrow .rail-bots-status {
-  display: none;
-}
-
-.shell--compact .galaxy-empty-add,
-.shell--narrow .galaxy-empty-add {
-  min-block-size: 32px;
-  padding-inline: var(--s-2);
-  font-size: 13px;
-}
-
-/* ---------- The sheet ---------- */
-
-.bot-sheet {
-  inline-size: min(600px, 100vw);
-}
-
-.bot-form {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-block-size: 0;
-}
-
-.bot-body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--s-5);
-  min-block-size: 0;
-  overflow-y: auto;
-  padding-block: var(--s-2) var(--s-5);
-  padding-inline: var(--s-5);
-}
-
-/* The body scrolls; its parts keep their height instead of shrinking to fit. */
-.bot-body > * {
-  flex: none;
-}
-
-/* ---------- The planet being named ---------- */
+/* ---------- The bot itself: its planet, its name, the picker ---------- */
 
 .bot-hero {
-  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(var(--s-6), 1fr) auto;
-  grid-template-areas:
-    'sun path planet'
-    'name name name';
+  grid-template-columns: 152px minmax(0, 1fr);
   align-items: center;
-  column-gap: var(--s-3);
-  row-gap: var(--s-2);
-  padding-block: var(--s-4) var(--s-4);
-  padding-inline: var(--s-5);
-  overflow: hidden;
-  background: var(--night);
-  border: 1px solid var(--line);
-  box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--raised);
+  gap: var(--s-4) var(--s-5);
+  padding-block-end: var(--s-2);
 }
 
-.bot-hero-stars {
-  position: absolute;
-  inset: 0;
-}
-
-.bot-hero-sun,
-.bot-hero-path,
-.bot-hero-planet,
-.bot-hero-name {
-  position: relative;
-}
-
-.bot-hero-sun {
-  grid-area: sun;
-}
-
-/* The orbit you are adding it to: gold dots on a 4 px beat, from your sun to the new planet. */
-.bot-hero-path {
-  grid-area: path;
-  block-size: 4px;
-  background: repeating-linear-gradient(to right, var(--gold) 0 4px, transparent 4px 12px);
-  opacity: 0.7;
-}
-
+/* The planet's glow reaches past its box, so the box may be a little larger than its column. */
 .bot-hero-planet {
-  grid-area: planet;
-  animation: bot-arrive 180ms steps(3, end) both;
+  margin: -8px;
+  line-height: 0;
+  animation: bot-arrive var(--dur-enter) var(--ease-out) both;
 }
 
 .bot-hero-planet[data-motion='still'] {
   animation: none;
 }
 
-/* A new colour arrives along the path in three whole steps. */
 @keyframes bot-arrive {
   from {
-    transform: translateX(-24px);
+    transform: scale(0.9);
     opacity: 0.4;
   }
   to {
-    transform: translateX(0);
+    transform: scale(1);
     opacity: 1;
   }
 }
 
-@keyframes bot-arrive-rtl {
-  from {
-    transform: translateX(24px);
-    opacity: 0.4;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
-[dir='rtl'] .bot-hero-planet {
-  animation-name: bot-arrive-rtl;
-}
-
-.bot-hero-name {
-  grid-area: name;
-  justify-self: end;
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 700 28px/1.3 var(--f-display);
-  color: var(--canopus);
-}
-
-.bot-hero-name[data-empty] {
-  color: var(--muted);
-  font-weight: 600;
-  text-shadow: none;
-}
-
-.bot-count {
-  margin: 0;
-  margin-block-start: calc(-1 * var(--s-3));
-  font-size: 13px;
-  color: var(--sand);
-}
-
-/* ---------- Fields ---------- */
-
-.bot-field {
+.bot-hero-fields {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-4);
   min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
 
-.bot-field legend {
-  padding: 0;
-  margin-block-end: var(--s-2);
-}
-
-/* A legend sits outside the flex gap; the hint under it keeps the same rhythm. */
-.bot-choices > .field-hint {
-  margin-block-start: calc(-1 * var(--s-2));
-}
-
-.bot-field-row {
+.planet-pick,
+.planet-picker {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
+  gap: 2px;
+}
+
+.planet-pick {
   gap: var(--s-1) var(--s-3);
+  margin-inline-start: -5px;
 }
 
-.bot-field-row .field-hint {
-  flex: 1 1 14rem;
+.planet-choice {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    transform var(--dur-spring) var(--ease-spring),
+    background var(--dur-hover);
 }
 
-.bot-input {
-  inline-size: 100%;
-  min-block-size: 44px;
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
-  font: 400 16px/1.5 var(--f-body);
-  color: var(--canopus);
-  background: var(--night);
-  border: 1px solid var(--control);
-  border-radius: var(--radius-s);
+.planet-choice:hover {
+  background: var(--raise);
 }
 
-.bot-input--name {
-  font: 600 20px/1.4 var(--f-display);
+.planet-choice:active {
+  transform: scale(0.92);
 }
 
-.bot-input:focus-visible,
-.bot-role:focus-visible,
-.bot-describe-input:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+.planet-choice[aria-checked='true'] {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.planet-choice:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
-.bot-input[aria-invalid='true'] {
-  border-color: var(--ember);
-}
-
-.bot-role {
-  min-block-size: 112px;
-}
-
-/* P12-B10: the words a new bot is drafted from, set apart above the form they fill. */
-.bot-describe {
-  padding: var(--s-3);
-  border: 2px dashed var(--line);
-}
+/* ---------- Its parts ---------- */
 
 .bot-describe-input {
   min-block-size: 64px;
 }
 
-.bot-draft-button {
-  flex-shrink: 0;
-}
-
-/* P12-B14: the app's templates, one button each, before the box for a shared pack. */
-.bot-templates {
+.bot-engines {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-4);
 }
 
-.bot-template-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: var(--s-2);
+.bot-engine-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bot-engine-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding-block: var(--s-3) var(--s-1);
+}
+
+/* A plan has limits where a key has money. */
+.plan-room {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-room-line {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.bot-kept-cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+}
+
+.bot-kept-cap p {
+  flex: 1 1 20rem;
+  margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.bot-warning {
+  margin: 0;
+}
+
+/* P3-B7: up to two backups, each an engine and an optional model on one line. */
+.bot-fallbacks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.bot-template {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  inline-size: 100%;
-  block-size: 100%;
-  text-align: start;
-  white-space: normal;
+.bot-fallback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--s-2);
 }
 
-.bot-template-name {
-  font-weight: 600;
-}
+/* ---------- P12-B13: bots from a template or a pack someone shared ---------- */
 
-/* P12-B13: bots someone shared, as a pack: pasted, checked, read, then added. */
-.bot-pack {
-  align-items: flex-start;
-}
-
+.bot-pack,
 .bot-pack-body {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  inline-size: 100%;
-  padding: var(--s-3);
-  border: 2px dashed var(--line);
+  gap: var(--s-4);
+}
+
+.bot-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  margin-inline: calc(-1 * var(--s-2));
 }
 
 .bot-pack-text {
-  min-block-size: 64px;
-  font: 400 13px/1.5 ui-monospace, monospace;
-}
-
-.bot-pack-text:focus-visible,
-.bot-pack-file input:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
+  font: 400 var(--t-small)/1.5 var(--mono);
 }
 
 .bot-pack-file {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  min-inline-size: 0;
+  position: relative;
 }
 
-.bot-pack-file input {
-  max-inline-size: 100%;
+.bot-pack-file:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
 }
 
 .bot-pack-preview {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--s-2);
-  padding-block-start: var(--s-2);
+  padding-block-start: var(--s-4);
   border-block-start: 1px solid var(--line);
 }
 
 .bot-pack-title {
   margin: 0;
-  font: 600 16px/1.4 var(--f-display);
+  font: 600 var(--t-ui)/20px var(--font);
   overflow-wrap: anywhere;
 }
 
 .bot-pack-preview [data-tier='community'] {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .bot-pack-bots {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -617,287 +605,19 @@
 
 .bot-pack-bot {
   display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: var(--s-2);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
+  column-gap: var(--s-2);
+}
+
+.bot-pack-name,
+.bot-pack-about {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 .bot-pack-name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.bot-pack-about {
-  grid-column: 2;
-  overflow-wrap: anywhere;
-}
-
-.bot-subfield {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding-inline-start: var(--s-4);
-  border-inline-start: 2px dashed var(--line);
-}
-
-/* P3-B7: up to two backups, each an engine and an optional model. */
-.bot-fallbacks {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-2);
-}
-
-.bot-fallback-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  align-self: stretch;
-}
-
-.bot-fallback {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--s-2);
-  padding-inline-start: var(--s-4);
-  border-inline-start: 2px dashed var(--line);
-}
-
-.bot-fallback-part {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  min-width: 10rem;
-  flex: 1;
-}
-
-/* ---------- Planet picker: five planets, the chosen one lifted onto gold ---------- */
-
-.planet-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-.planet-choice {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-1);
-  min-inline-size: 72px;
-  padding-block: var(--s-2) var(--s-3);
-  padding-inline: var(--s-2);
-  color: var(--sand);
-  font: 600 13px/1.3 var(--f-display);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-s);
-  cursor: pointer;
-}
-
-.planet-choice:hover {
-  background: var(--raised);
-}
-
-.planet-choice[aria-checked='true'] {
-  color: var(--canopus);
-  background: var(--raised);
-  border-color: var(--line);
-  box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--gold);
-}
-
-.planet-choice:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-/* The engine picker: tools, model APIs and local models, each with its own row of chips. */
-.bot-engine-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.bot-engine-group-label {
-  margin: 0;
-  font-weight: 600;
-}
-
-/* ---------- Radio chips and the approval rows ---------- */
-
-.chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-.chip,
-.approval-choice {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-block-size: 40px;
-  padding-block: var(--s-1);
-  padding-inline: var(--s-3);
-  color: var(--canopus);
-  background: transparent;
-  border: 1px solid var(--line);
-  cursor: pointer;
-}
-
-.chip:hover,
-.approval-choice:hover {
-  border-color: var(--muted);
-}
-
-.chip:has(input:checked),
-.approval-choice:has(input:checked) {
-  background: var(--raised);
-  border-color: var(--gold);
-}
-
-.chip:has(input:focus-visible),
-.approval-choice:has(input:focus-visible) {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-/* A square pixel radio: checked, a gold block with a night pixel in the middle (the memory checkbox's twin). */
-.chip input,
-.approval-choice input {
-  appearance: none;
-  flex: none;
-  inline-size: 16px;
-  block-size: 16px;
-  margin: 0;
-  background: var(--night);
-  border: 1px solid var(--control);
-  border-radius: 0;
-  cursor: pointer;
-}
-
-.chip input:checked,
-.approval-choice input:checked {
-  background: var(--gold);
-  border-color: var(--gold);
-  box-shadow: inset 0 0 0 3px var(--gold), inset 0 0 0 8px var(--on-gold);
-}
-
-.chip input:focus-visible,
-.approval-choice input:focus-visible {
-  outline: none;
-}
-
-.approval-choices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.approval-choice {
-  align-items: flex-start;
-  padding-block: var(--s-3);
-}
-
-.approval-choice input {
-  margin-block-start: 4px;
-}
-
-.approval-choice-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.approval-choice-label {
-  font: 600 16px/1.4 var(--f-display);
-}
-
-.approval-choice-hint {
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--sand);
-}
-
-.approval-choice[data-level='just_do_it']:has(input:checked) {
-  border-color: var(--ember);
-}
-
-.approval-choice[data-level='just_do_it'] input:checked {
-  background: var(--ember);
-  border-color: var(--ember);
-  box-shadow: inset 0 0 0 3px var(--ember), inset 0 0 0 8px var(--night);
-}
-
-.bot-warning {
-  margin: 0;
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
-  font-size: 15px;
-  color: var(--canopus);
-  background: var(--night);
-  border: 1px solid var(--ember);
-  border-inline-start-width: var(--border-card);
-}
-
-.bot-budget-row {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  justify-content: flex-end;
-  max-inline-size: 12rem;
-}
-
-[dir='ltr'] .bot-budget-row {
-  justify-content: flex-start;
-}
-
-.bot-budget-unit {
-  font: 600 20px/1 var(--f-display);
-  color: var(--gold);
-}
-
-.bot-input--money {
-  inline-size: 8rem;
-}
-
-/* ---------- Foot ---------- */
-
-.bot-foot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.bot-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-.bot-actions-more {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin-inline-start: auto;
-}
-
-.bot-delete {
-  color: var(--ember);
-  border-color: var(--line);
-}
-
-.bot-delete:hover {
-  border-color: var(--ember);
-}
-
-.bot-confirm {
-  margin-block-start: 0;
+  font-weight: 560;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -906,144 +626,80 @@
   }
 }
 
-@media (max-width: 599.98px) {
-  .bot-body {
+/* A narrow window: the page is the whole window, and a part's name stands over its fields. */
+@media (max-width: 760px) {
+  .editor {
+    inset-block: 0;
+    inline-size: 100vw;
+    max-block-size: none;
+    border-radius: 0;
+  }
+
+  .editor-head {
+    padding-inline: var(--s-4) var(--s-2);
+  }
+
+  .editor-body {
+    gap: var(--s-5);
     padding-inline: var(--s-4);
-    gap: var(--s-4);
+  }
+
+  .editor-foot {
+    padding-inline: var(--s-4);
+  }
+
+  .editor-part {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .editor-more-body {
+    padding-inline-start: 0;
+  }
+
+  .editor-name {
+    font-size: var(--t-head);
+    line-height: 28px;
   }
 
   .bot-hero {
-    padding-inline: var(--s-3);
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 0;
   }
 
-  .bot-hero-name {
-    font-size: 22px;
+  .bot-hero-fields {
+    inline-size: 100%;
+  }
+
+  .planet-pick {
+    flex-direction: column;
+    align-items: stretch;
+    margin-inline: -5px;
+  }
+
+  .planet-pick > :not(.planet-picker) {
+    text-align: center;
   }
 
   .planet-picker {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--s-1);
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    justify-items: center;
+    gap: 0;
   }
 
   .planet-choice {
-    min-inline-size: 0;
-    padding-inline: 0;
+    inline-size: min(44px, 100%);
+    block-size: auto;
+    aspect-ratio: 1;
   }
 
-  .bot-actions-more {
-    margin-inline-start: 0;
+  .bot-fallback {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-}
 
-/* P11-B10: the PC apps a bot may use, in its editor. */
-.pc-app-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pc-app {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
-}
-
-.pc-app-name {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-}
-
-.pc-add {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.pc-add-row {
-  display: flex;
-  gap: var(--s-2);
-  align-items: center;
-}
-
-.pc-none,
-.pc-not-ready {
-  margin: 0;
-}
-
-/* The bar while a bot controls the PC: fixed, so it never moves the shell's layout. */
-.pc-bar {
-  position: fixed;
-  inset-block-end: var(--s-4);
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--ember);
-  border-radius: var(--radius-s);
-  background: var(--surface);
-  color: var(--canopus);
-}
-
-[dir='rtl'] .pc-bar {
-  transform: translateX(50%);
-}
-
-.pc-bar-dot {
-  inline-size: 0.6rem;
-  block-size: 0.6rem;
-  border-radius: 0;
-  background: var(--ember);
-}
-
-/* P12-S2: the recording bar sits above the PC bar so both can show. */
-.recording-bar {
-  inset-block-end: calc(var(--s-4) + 3rem);
-  border-color: var(--line);
-}
-
-/* ---------- UX-13: three groups and one fold (DESIGN.md §5) ---------- */
-
-.bot-group,
-.bot-more-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-5);
-}
-
-.bot-group + .bot-group,
-.bot-more {
-  border-block-start: var(--border-card) solid var(--line);
-  padding-block-start: var(--s-4);
-}
-
-.bot-group-title {
-  margin: 0;
-  font: 600 15px/22px var(--f-display);
-  color: var(--canopus);
-}
-
-.bot-more-summary {
-  display: flex;
-  align-items: center;
-  min-block-size: var(--control-h);
-  font: 600 15px/22px var(--f-display);
-  color: var(--sand);
-  cursor: pointer;
-}
-
-.bot-more[open] > .bot-more-summary {
-  color: var(--canopus);
-  margin-block-end: var(--s-4);
-}
-
-.bot-more-summary:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
+  .bot-fallback > :nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
 }

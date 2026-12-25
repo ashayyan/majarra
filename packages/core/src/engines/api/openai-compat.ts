@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { pictureUrl } from '../pictures.js';
+import type { EnginePicture } from '../types.js';
 import {
   ApiEngine,
   API_TOOL_ARGS_MAX,
@@ -52,10 +55,14 @@ export function readUsage(raw: unknown): ApiUsage | null {
   return { input: prompt - cached, output: count(raw['completion_tokens']), cacheRead: cached, cacheWrite: 0 };
 }
 
+const textPart = (text: string): unknown => ({ type: 'text', text });
+const picturePart = (picture: EnginePicture): unknown => ({ type: 'image_url', image_url: { url: pictureUrl(picture) } });
+
 function messages(system: string | undefined, turns: readonly Turn[]): unknown[] {
   const out: unknown[] = system === undefined ? [] : [{ role: 'system', content: system }];
+  const toolOf = new Map<string, string>();
   for (const turn of turns) {
-    if (turn.role === 'user') out.push({ role: 'user', content: turn.text });
+    if (turn.role === 'user') out.push({ role: 'user', content: turn.pictures ? [textPart(turn.text), ...turn.pictures.map(picturePart)] : turn.text });
     else if (turn.role === 'assistant') {
       out.push({
         role: 'assistant',
@@ -69,8 +76,14 @@ function messages(system: string | undefined, turns: readonly Turn[]): unknown[]
           })),
         }),
       });
+      for (const c of turn.calls) toolOf.set(c.id, c.name);
     } else {
       for (const r of turn.results) out.push({ role: 'tool', tool_call_id: r.id, content: r.text });
+      // A tool message carries words only, so the pictures follow in a message of their own.
+      const pictures = turn.results.flatMap((r) =>
+        (r.pictures ?? []).flatMap((p) => [textPart(`The picture ${p.name} from the tool ${toolOf.get(r.id) ?? 'you called'}:`), picturePart(p)]),
+      );
+      if (pictures.length > 0) out.push({ role: 'user', content: pictures });
     }
   }
   return out;
@@ -90,7 +103,8 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
     stream: true,
     stream_options: { include_usage: true },
     ...(request.reasoningEffort !== undefined && { reasoning_effort: request.reasoningEffort }),
-    ...(request.tools.length > 0 && {
+    // Left out rather than forbidden: a local server may not know `tool_choice`.
+    ...(request.tools.length > 0 && request.toolsOff !== true && {
       tools: request.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })),
     }),
   }),
@@ -155,8 +169,8 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
     if (!finished) throw new ProviderError('INVALID_OUTPUT', `${provider.id} ended the stream before the reply was whole`, true);
     const calls: WireCall[] = [...drafts.entries()]
       .sort(([a], [b]) => a - b)
-      .map(([index, d]) => ({ name: d.name, args: d.args, id: (d.id || `call_${index}`).slice(0, 120), ...(d.extra !== undefined && { extra: d.extra }) }));
-    yield { kind: 'done', text, calls, usage, model, ...(cutOff && { cutOff }) };
+      .map(([, d]) => ({ name: d.name, args: d.args, id: (d.id || `call_${randomUUID()}`).slice(0, 120), ...(d.extra !== undefined && { extra: d.extra }) }));
+    yield { kind: 'done', text, calls, usage, model, ...(cutOff && { cutOff: 'reply' as const }) };
   },
 };
 

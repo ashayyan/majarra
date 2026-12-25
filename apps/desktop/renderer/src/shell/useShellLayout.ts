@@ -1,14 +1,15 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * UX.md §2: wide (>= 1024 px) has three zones; compact (< 1024) shows the rail as planets only;
- * narrow (< 600, the 360 px case) is one column with a top strip of planets.
+ * How the window is laid out (spec, Layout). wide (from 1100 px): sidebar, chat and work panel side
+ * by side. compact (760 to 1099): the open work panel takes the sidebar's place. narrow (under 760,
+ * down to 360): one column; the sidebar is a drawer and the work panel covers the screen.
  * The shell carries the result as a class, so CSS and tests read one source.
  */
 export type ShellLayout = 'wide' | 'compact' | 'narrow';
 
-const WIDE = '(min-width: 1024px)';
-const NARROW = '(max-width: 599.98px)';
+const WIDE = '(min-width: 1100px)';
+const NARROW = '(max-width: 759.98px)';
 
 function query(q: string): MediaQueryList | null {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(q) : null;
@@ -30,17 +31,4 @@ function read(): ShellLayout {
 
 export function useShellLayout(): ShellLayout {
   return useSyncExternalStore(subscribe, read, () => 'wide');
-}
-
-const DRAWER = '(max-width: 719.98px)';
-
-function subscribeDrawer(onChange: () => void) {
-  const list = query(DRAWER);
-  list?.addEventListener?.('change', onChange);
-  return () => list?.removeEventListener?.('change', onChange);
-}
-
-/** UX-9 (DESIGN.md §4): below 720 px the full rail lives in a drawer opened from the title bar. */
-export function useDrawerWidth(): boolean {
-  return useSyncExternalStore(subscribeDrawer, () => query(DRAWER)?.matches ?? false, () => false);
 }

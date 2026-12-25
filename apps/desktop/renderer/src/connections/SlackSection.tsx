@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { SLACK_OWNER_PATTERN, listBots, type BotSummary, type MajarraBridge, type SlackView } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { LoadError } from '../states/Blocks';
+import { SetupFold } from './SetupFold';
 import { Skeleton } from '../states/Skeleton';
 import { forgetSlack, getSlack, normalizeOwnerId, pasteSlackToken, setSlack, type SlackResult } from './slackApi';
 
@@ -79,19 +81,14 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('slackTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('slackLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void getSlack(bridge).then(show);
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            void getSlack(bridge).then(show);
+          }}
+        >
+          {t('slackLoadFailed')}
+        </LoadError>
       </section>
     );
   }
@@ -125,26 +122,25 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
         <p className="sand small">{t('slackIntro')}</p>
       </div>
 
-      <details className="setup-steps" open={!(view.appToken && view.botToken)}>
-        <summary>{t('setupSteps')}</summary>
+      <SetupFold done={(view.appToken && view.botToken)}>
         <ol className="phone-steps">
           <li>{t('slackStepApp')}</li>
           <li>{t('slackStepScopes')}</li>
           <li>{t('slackStepTokens')}</li>
           <li>{t('slackStepOwner')}</li>
         </ol>
-      </details>
+      </SetupFold>
 
       <div className="connections-field" aria-describedby={ids.tokenHint}>
         <div className="phone-topic-row">
           <span data-slack-token="app">{t(view.appToken ? 'slackAppTokenSaved' : 'slackAppTokenMissing')}</span>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => pasteSlackToken(bridge, 'app'), 'slackTokenSaved')}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => pasteSlackToken(bridge, 'app'), 'slackTokenSaved')}>
             {t('slackPasteApp')}
           </button>
         </div>
         <div className="phone-topic-row">
           <span data-slack-token="bot">{t(view.botToken ? 'slackBotTokenSaved' : 'slackBotTokenMissing')}</span>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => pasteSlackToken(bridge, 'bot'), 'slackTokenSaved')}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => pasteSlackToken(bridge, 'bot'), 'slackTokenSaved')}>
             {t('slackPasteBot')}
           </button>
         </div>
@@ -169,7 +165,6 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
           <input
             id={ids.owner}
             className="connections-input"
-            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             maxLength={OWNER_MAX + 4}
@@ -178,7 +173,7 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
             aria-describedby={ids.ownerHint}
             onChange={(e) => setOwner(e.target.value)}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy || !ownerValid || typedOwner === view.ownerId}>
+          <button type="submit" className="btn" disabled={busy || !ownerValid || typedOwner === view.ownerId}>
             {t('slackSave')}
           </button>
         </div>
@@ -227,7 +222,7 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
 
       {(view.appToken || view.botToken) && (
         <div className="catalogue-sync">
-          <button type="button" className="btn btn-ghost" data-slack="forget" disabled={busy} onClick={() => void run(() => forgetSlack(bridge), 'slackForgot')}>
+          <button type="button" className="btn" data-slack="forget" disabled={busy} onClick={() => void run(() => forgetSlack(bridge), 'slackForgot')}>
             {t('slackForget')}
           </button>
         </div>

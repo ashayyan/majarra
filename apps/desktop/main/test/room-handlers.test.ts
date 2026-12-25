@@ -32,9 +32,9 @@ describe('room.* (P2-B2)', () => {
   it('create, list, get, update and delete', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, bots, rooms });
     const a = bots.create({ name: 'Researcher', avatar: 'oasis' }).id;
-    const b = bots.create({ name: 'الكاتب', avatar: 'sky' }).id;
-    const room = await handlers['room.create']({ name: 'الفريق', memberIds: [a, b] });
-    expect(room).toMatchObject({ name: 'الفريق', memberIds: [a, b], leadBotId: a });
+    const b = bots.create({ name: 'Writer', avatar: 'sky' }).id;
+    const room = await handlers['room.create']({ name: 'Team', memberIds: [a, b] });
+    expect(room).toMatchObject({ name: 'Team', memberIds: [a, b], leadBotId: a });
     await expect(handlers['room.list']({})).resolves.toEqual({ rooms: [room] });
     await expect(handlers['room.get']({ roomId: room.id })).resolves.toEqual(room);
     await expect(handlers['room.get']({ roomId: UNKNOWN })).resolves.toBeNull();
@@ -60,7 +60,7 @@ describe('room.* (P2-B2)', () => {
 
   it('thread.send in a room routes by @mention and tags each event with the member; an empty room answers ROOM_EMPTY', async () => {
     const a = bots.create({ name: 'Researcher', avatar: 'oasis' }).id;
-    const b = bots.create({ name: 'الكاتب', avatar: 'sky' }).id;
+    const b = bots.create({ name: 'Writer', avatar: 'sky' }).id;
     const room = rooms.create({ name: 'R', memberIds: [a, b], leadBotId: b });
     const threadId = threads.create({ title: 't', roomId: room.id }).id;
     const events: RunEventPayload[] = [];
@@ -72,7 +72,7 @@ describe('room.* (P2-B2)', () => {
       roomFor: (id) => rooms.routing(id),
     });
     const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads, bots, rooms, orchestrator }));
-    await expect(dispatch('thread.send', { threadId, text: '@Researcher @الكاتب hi' })).resolves.toMatchObject({ ok: true });
+    await expect(dispatch('thread.send', { threadId, text: '@Researcher @Writer hi' })).resolves.toMatchObject({ ok: true });
     const runs = (): unknown[] => db.prepare('SELECT bot_id, status FROM run ORDER BY rowid').all();
     await vi.waitFor(() => expect(runs()).toEqual([
       { bot_id: a, status: 'done' },
@@ -99,7 +99,7 @@ describe('room.owner / room.setOwner (P12-H3)', () => {
     const audit = { record: (e: { kind: string; roomId?: string; summary: string }) => void recorded.push(e) };
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, bots, rooms, audit: audit as never });
     const a = bots.create({ name: 'Researcher', avatar: 'oasis' }).id;
-    const b = bots.create({ name: 'الكاتب', avatar: 'sky' }).id;
+    const b = bots.create({ name: 'Writer', avatar: 'sky' }).id;
     const outsider = bots.create({ name: 'Operator', avatar: 'rose' }).id;
     const room = rooms.create({ name: 'Team', memberIds: [a, b] });
     const threadId = threads.create({ title: 't', roomId: room.id }).id;

@@ -1,10 +1,111 @@
 # Majarra handover for the next agent (Claude Code)
 
-Written 2026-12-24 (Riyadh) by Claude, at the owner's request, for the Claude Code agent who takes Majarra over.
-Read this whole file before you touch anything. It replaces the older handovers: `docs/HANDOVER.md` (Dec 17) and
-the Dec 11 version of this file are history only.
+Written 2026-12-24, brought up to date 2026-12-25 by Claude, at the owner's request, when all work in the background was
+stopped. Read this whole file before you touch anything. Older handovers (`docs/HANDOVER.md`) are history only.
 
-Owner: Ahmed Ashoor. Repo: github.com/ashayyan/majarra. Main at the time of writing: `9d9016d`.
+Owner: Ahmed Ashoor. Repo: github.com/ashayyan/majarra. Pull request: #283 (draft), branch
+`claude/peaceful-euler-l6wj75`. `main` does not hold any of this work yet.
+
+---
+
+## A. Where things stand (2026-12-25), start here
+
+**In one line:** the redesign and feature packages 1 to 6 are built; paying in God mode is not safe yet; packages 7 to 10
+are about half built on a branch of their own; the web app has not been started.
+
+### A.1 The three lines of work
+
+| Branch | Holds | State |
+|---|---|---|
+| `claude/peaceful-euler-l6wj75` (PR #283) | Redesign, packages 1 to 6, five rounds of review fixes, this file | Every suite passed on Linux at `13f0bf53`. `679f0b8f` was the last commit with all ten CI checks green, Windows too; look at CI for the head |
+| `work/next` = `361e21ca` | The line above plus the unfinished gate "paying asks first" (3 commits) | Stopped in the middle. The core package type-checks, nothing else was run |
+| `work/pack2` = `d2da34a4` | Packages 7 to 10: Stages 0, 1 and 2, from `84f593db` | Stage 2 is built and reviewed; its repairs had only just begun. The core package type-checks at the head, nothing else was run there |
+
+`work/next` and `work/pack2` were local branches of a cloud session. If they are not on GitHub, the owner has them in
+the zip `majarra-handover-2026-12-25.zip`, together with the reports named below (`reports/`) and the scripts of the last attack.
+This repository is public, so the reports are not in it. Unzip outside the repository, then:
+`git fetch <folder>/majarra-unfinished-work.bundle work/next:work/next work/pack2:work/pack2`.
+Never push or merge the old local branches `work/clean` and `work/features` (their history holds a made-up test value
+that looks like a Stripe key, and GitHub refuses it).
+
+### A.2 Paying in God mode: the next thing to do
+
+Five attacks in a row found ways to pay without a yes. The last one, on `13f0bf53`: with a cap of 0 and nothing approved,
+"Confirm", "Continue" and the like were pressed 208 times out of 208 on pages that show a price without a word such as
+Total. **So nobody should use God mode where it could pay until this is done.** Reading the words of a page cannot prove
+what a press costs, and the coordinator (not the owner) decided:
+
+1. Paying waits for the person by default, also in God mode: one question with a picture of the page, the button, the site
+   and the sum as read. All other steps go on.
+2. A press may pay unless it is on a closed list. On a page with any sum, a card or checkout field, or a part that cannot
+   be read, an unknown label waits.
+3. "Pay without asking me" is a separate switch, off, with its own cap and honest words (cap 0 means off).
+4. A yes holds for one press of the same button on the same page text. It is counted and uses up an approved purchase.
+
+The owner was told of this rule and has not objected; they have not said yes to it either. The full brief, with the orders for the
+window, the attackers and the everyday-use check, is `reports/pay-asks-first-brief.md` in the zip. What
+the last attack opened is at the end of `reports/paying-report.md`. On `work/next` the gate is in
+`packages/core/src/policy/may-pay.ts` and `pay-ask.ts`, and what the page tells is in `packages/core/src/browser/page-facts.ts`;
+the table of presses is `packages/core/test/policy/may-pay.test.ts`. The page side, the window and the attack are not begun.
+No migration on that branch.
+
+### A.3 Packages 7 to 10
+
+The order of work is `docs/superpowers/plans/2026-12-24-feature-contract-2.md` (on `work/pack2`).
+
+- **Done, tested on Linux only, and not yet to be seen in the app:** goals, undo, terminals, pull requests, outside
+  tools, own server, tasks, triggers, check-in and Today, preview and pick, moving a goal to the server and back, backup
+  and restore, voice pins, apps turned off per chat.
+- **Stage 2 review: 7 must, 7 should, 3 nit** (`stage2-report.md`, the parts "review:safety" and "review:fit"). The first commit
+  of repairs (`d2da34a4`) touches the Host check of the event receiver, the mail trigger, the log of too many calls, Today and one comment;
+  check it against the findings. Still open for certain:
+  - `apps/server/src/inbox.ts`: a phone can allow a parked payment made by a command, a `run_check` script that moves
+    money, and steps it was never shown.
+  - `apps/desktop/main/src/server-move.ts`: Stop is lost while a goal comes back or moves; job.cancel does not stop a goal
+    on the server; files are renamed without a retry on Windows and without a flush; lost commits are not told; an old
+    problem stays on the strip.
+  - `apps/desktop/main/src/restore-at-start.ts`: a `ready.json` that cannot be read ends a half-done restore.
+  - `packages/core/src/own-server/far-answer.ts` misses payments in plain sight; `apps/server/src/push.ts` does not tell
+    the phone twice of the same question.
+- **Then, in this order:**
+  1. Merge `work/next` into `work/pack2` once A.2 is settled.
+  2. The Policy lane: the policy half of 10.1, 7.6, `GodMode.#inScope` false for chats of outside tools, 10.9 core.
+     The server for other tools stays off until then.
+  3. Stage 3, main wiring, one builder. The lists are in `stage1-report.md` ("4. WIRING LIST") and in each part of
+     `stage2-report.md` ("Stage 3"). One joined list of what Stop all must stop was not written.
+  4. Stage 4, the screens.
+  5. Stage 5: 7.13, 8.16, 9.16, the whole Electron run, Windows pictures, docs, the owner's list. 9.4 and 9.5 go out only
+     together with 9.13.
+
+### A.4 After that
+
+Section 4 leftovers (package 10 covers many), then the web app (plan `docs/superpowers/plans/2026-12-24-web-app.md`), then
+a run on a real Windows PC.
+
+### A.5 What was never tested
+
+Real models at work, real vendor programs signed in, a real server over SSH, sleep and restart, a real update, a live shop,
+packages 7 to 10 on Windows at all, and the judge of clicks in apps of a real Windows PC.
+
+### A.6 Decisions of the owner since 2026-12-24
+
+- The design is approved ("Design is very good").
+- Also wanted: what OpenBot, Grok Bot, Open Mouse AI and similar apps have and Majarra lacks; interactive diagrams, dashboards and
+  Excel files in the app; God mode ("Guide mode"); Orchestra mode with any number of roles and a model for each;
+  everything T3 Code offers.
+- The questions about merging, goal retries and the Ember branch were skipped. **A skip is not a yes: do not merge to
+  `main` before the owner says so.** Goals keep 10 tries by default, and each goal can raise it.
+- On 2026-12-25 the owner had all background work stopped. Nothing is scheduled for this project.
+
+### A.7 Things that cost time
+
+- Tests must never find a real vendor program on the machine. One test began a real `claude` sign-in in a throw-away
+  folder; the builder reported that nobody signed in. `work/pack2` closes such holes.
+- A login shell resets PATH, so a stand-in on PATH alone is not enough.
+- Time limits fail on a busy machine: run such a test alone before you believe it, then find the cause.
+- `pnpm -r --no-bail` silently skips packages that depend on a failed one; use `--no-sort`.
+- Before each push: `node .github/scripts/token-audit.mjs packages apps` after a build, and look for test values that
+  look like real keys.
 
 ---
 
@@ -32,7 +133,7 @@ Owner: Ahmed Ashoor. Repo: github.com/ashayyan/majarra. Main at the time of writ
    (architecture, tricky debugging, design direction). Use lighter models for small, mechanical subagent tasks.
 5. **Git:** one pull request per change, from a branch off `main`. Never force-push. Never rewrite history.
    The owner's earlier standing rule was "merge each PR once all checks pass, then tell me" (Dec 12, and again
-   "Merge when green" on Dec 19). Confirm with him once that it still holds for your work before you merge.
+   "Merge when green" on Dec 19). Asked again on 2026-12-24, the owner skipped the question, so do not merge yet.
 6. **Owner-only steps stay his:** signing anything, accepting terms, opening accounts (Apple, payment
    providers, domain registrar), paying, publishing a release, and asking Anthropic in writing about Claude
    subscription use (2.4). Prepare everything, then hand him the one step.
@@ -66,6 +167,8 @@ and the owner has signed off.
 
 ## 2. Owner decisions you must apply first
 
+Points 1 and 2 are done (on the branch of PR #283).
+
 1. **Remove Arabic completely (2026-12-24).** English only, left to right. Delete `ar.json`, the language
    switch, RTL styles and logic, Arabic fonts, `docs/ARABIC.md`, the `ux-araby` skill, Arabic test cases and
    Arabic visual baselines, and rewrite the Arabic rules in `CLAUDE.md`. Keep the product name Majarra.
@@ -92,7 +195,8 @@ Paths are under `apps/desktop/renderer/src`, `apps/desktop/main/src`, `packages/
 - Starter team (General, Researcher, Computer operator) and bot packs/catalogue (`offers/`, `teams/`).
 - Chats per bot, forks, follow-ups, queued messages while a bot works, long-thread paging (`chat/`, `messages/`).
 - Rooms: group chats with several bots, a lead, @mentions (`rooms/`).
-- Pipelines of 2 to 5 bots and model teams (`pipeline/`, `teams/`, core `team/`).
+- Teams: up to twelve roles, each with its own engine, model and backups, at work in one chat (`teams/`, core `team/`,
+  `docs/adr/0005`). Pipelines are teams whose roles name bots; their own screen is gone.
 - Galaxy home and rail (bots as planets, live states) (`galaxy/`, `shell/GalaxyRail.tsx`, `sprites/`).
 - Command palette and keyboard map (`palette/`, `keymap/`), ask bar over any app (`askbar/`), deep links (`links/`).
 
@@ -110,7 +214,10 @@ Paths are under `apps/desktop/renderer/src`, `apps/desktop/main/src`, `packages/
   60 steps, 3 levels); composer toggle; up to 10 tries per failing step (core `jobs/`, `jobs/JobPanel.tsx`). PR #279.
 - Sub-agents ("helpers"): up to 50 per task, chosen concurrency, one level of nesting, can use another bot
   (core `team/delegate.ts`, `chat/HelperLimits`). PR #279.
-- God mode: time-boxed auto-approve with a spending cap (`godmode/`, core `policy/god-mode.ts`).
+- God mode: for one chat or bot, on this PC or one machine, with a time window and a spending cap. Each step is judged:
+  it goes, goes after a copy, waits in a report (the next session takes it over), or is refused (`godmode/`, core
+  `policy/god-*.ts`, `docs/adr/0006`). What a payment costs and what a pay button says are read by closed lists of words
+  (core `policy/spend-amount.ts`, `said-sum.ts`, `page-total.ts`): what is not known waits for the person.
 - Approvals: per bot and per chat levels, risk classes, always-allow, ask-first rules, earlier yeses
   (`approval/`, core `policy/`).
 - Routines: scheduled runs (cron, interval, once, plain sentence) (`routines/`). Check whether event triggers and
@@ -154,6 +261,9 @@ since; re-check every row against main and update the table as you go. The A-to-
 
 ## 4. What is still left (from everything the owner asked for)
 
+This is the list of 2026-12-24. Parts of it are done since; section A and the plan of package 10
+(`docs/superpowers/plans/2026-12-24-handover-leftovers.md`) are newer. Check a row against the code before you start it.
+
 **From the Dec 19 list (subscriptions, browsers, cleaner chat)**
 - Sidebar: reorganize it, simpler and smarter, every screen reachable (not started; it waited on Ember).
 - Show **plan limits instead of money** in the UI: the top bar's cost chip (`shell/TodayKpi.tsx`), the Usage
@@ -186,6 +296,8 @@ since; re-check every row against main and update the table as you go. The A-to-
 ---
 
 ## 5. Redesign from A to Z
+
+**Done and approved by the owner.** Kept here as the brief that new screens must meet.
 
 The owner's verdict: the current look is very bad at design, UX and UI. Redesign everything.
 
@@ -224,9 +336,11 @@ Build it with skills from skills.sh for web apps and landing pages. Dark theme.
   `xvfb-run -a npx playwright test` in `e2e/`.
 - A new IPC channel goes in every channel list: shared, preload, `bridge.ts`, `mockBridge.ts`,
   `e2e/bridge-contract.ts`, and the ipc-router and preload tests.
-- Migrations are numbered `schema-vN.ts` in core `store/`; the newest is v57; never leave a gap.
-- CI runs 9 checks. Windows visual baselines: see `CLAUDE.md`. Wait for a Windows run to finish before pushing
-  the same branch again.
+- A new text field of a request is read for pasted keys in main `paste-gate.ts`, or stands with a reason on the list in
+  `paste-gate-fields.test.ts`; that test fails until it does.
+- Migrations are numbered `schema-vN.ts` in core `store/`; the newest is v65; never leave a gap.
+- CI runs 10 checks; on Windows the unit tests and the app are two jobs. Windows visual baselines: see `CLAUDE.md`.
+  Wait for a Windows run to finish before pushing the same branch again.
 - Known sandbox-only failure: core "cancel kills claude and its children within 1000 ms" (passes on CI).
 - Run tests with `TZ=UTC`; some snapshots depend on the time zone.
 

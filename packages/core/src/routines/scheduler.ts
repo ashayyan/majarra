@@ -1,13 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { EVENT_TEXT_MAX, type EventSource, type Routine, type RoutineRunStatus, type RoutineTrigger } from '@majarra/shared';
+import { EVENT_TEXT_MAX, type EventSource, type Routine, type RoutineRunStatus, type RoutineTrigger, readTeamRoles } from '@majarra/shared';
 import type { AuditLog } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { checkEngineUse } from '../engines/engine-policy.js';
 import { readFallbacks } from '../store/bots.js';
-import { RoomEmptyError, ThreadBusyError, type RunOutcome, type StartedRun, type UntrustedContext } from '../orchestrator/orchestrator.js';
+import { EngineNeedsYouError, RoomEmptyError, ThreadBusyError, type RunOutcome, type StartedRun, type UntrustedContext } from '../orchestrator/orchestrator.js';
 import type { ThreadStore } from '../store/threads.js';
 import { nextRunAfter } from './next-run.js';
+import { pickProblem } from '../team/team-check.js';
+import { TeamRows } from '../team/team-rows.js';
 import { RoutineStoreError, type RoutineStore } from './routine-store.js';
 import type { RoutineRuns } from './routine-runs.js';
 import { routineSkillName, routineSkillText } from '../skills/routine-skill.js';
@@ -78,7 +80,7 @@ export interface RoutineSchedulerOptions {
   routines: RoutineStore;
   runs: RoutineRuns;
   threads: Pick<ThreadStore, 'create'>;
-  orchestrator: { send(input: { threadId: string; text: string; unattended?: boolean; context?: UntrustedContext }): StartedRun };
+  orchestrator: { send(input: { threadId: string; text: string; unattended?: boolean; presence?: 'here' | 'away'; context?: UntrustedContext }): StartedRun };
   now?: () => Date;
   timers?: SchedulerTimers;
   audit?: AuditLog;
@@ -311,7 +313,7 @@ export class RoutineScheduler {
     let started: StartedRun;
     try {
       // P12-S8: nobody is watching, so the run's mail and posts wait for the person's Send.
-      started = this.#orchestrator.send({ threadId, text: this.#text(routine), unattended: true, ...(context && { context }) });
+      started = this.#orchestrator.send({ threadId, text: this.#text(routine), unattended: true, presence: trigger === 'manual' ? 'here' : 'away', ...(context && { context }) });
     } catch (error) {
       this.#runs.unbind(threadId);
       const [status, code] = refusal(error);
@@ -365,9 +367,22 @@ export class RoutineScheduler {
 
   /**
    * True when every engine the routine's bot, or its room's live members, run on allows unattended
-   * use, backups included (P3-B7): a backup could take a turn over with nobody there.
+   * use, backups included (P3-B7): a backup could take a turn over with nobody there. A chat the
+   * routine writes in may have an engine of its own; it then runs on that one alone. With a team on,
+   * the chat works on the engines of the team's roles.
    */
   #unattendedAllowed(routine: Routine): boolean {
+    if (routine.botId !== null && routine.threadMode === 'same' && routine.threadId !== null) {
+      const chat = this.#db.prepare('SELECT team_id AS teamId FROM thread WHERE id = ? AND deleted_at IS NULL').get(routine.threadId) as { teamId: string | null } | undefined;
+      if (chat && chat.teamId !== null) {
+        const picks = (readTeamRoles(new TeamRows(this.#db).team(chat.teamId)?.roles) ?? []).flatMap((r) => [r, ...r.backups]);
+        return picks.length > 0 && picks.every((p) => pickProblem(p, { unattended: true }) === null);
+      }
+      const own = this.#db
+        .prepare('SELECT t.engine FROM thread t JOIN bot b ON b.id = t.bot_id WHERE t.id = ? AND t.deleted_at IS NULL AND t.engine <> b.engine')
+        .get(routine.threadId) as { engine: string } | undefined;
+      if (own) return checkEngineUse(own.engine, { unattended: true }) === null;
+    }
     const rows = (
       routine.botId !== null
         ? this.#db.prepare('SELECT engine, fallbacks FROM bot WHERE id = ?').all(routine.botId)
@@ -385,7 +400,7 @@ export class RoutineScheduler {
   /** 'same' reuses the routine's thread while it exists; otherwise a new thread for the target. */
   #threadFor(routine: Routine): string {
     if (routine.threadMode === 'same' && routine.threadId !== null) {
-      const live = this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(routine.threadId) !== undefined;
+      const live = this.#db.prepare('SELECT 1 FROM thread WHERE id = ? AND deleted_at IS NULL').get(routine.threadId) !== undefined;
       if (live) return routine.threadId;
     }
     return this.#threads.create({
@@ -466,5 +481,6 @@ function refusal(error: unknown): [RoutineRunStatus, string] {
   if (error instanceof SpendingCapReachedError) return ['refused', error.code];
   if (error instanceof BotBudgetReachedError) return ['refused', error.code];
   if (error instanceof RoomEmptyError) return ['skipped', 'ROOM_EMPTY'];
+  if (error instanceof EngineNeedsYouError) return ['refused', error.code];
   return ['error', 'INTERNAL'];
 }

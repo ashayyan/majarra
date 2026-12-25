@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { secretOk } from './paste.js';
 
 /**
  * P7-B1 (part one): messages the person writes while a run is live wait in the thread's queue and
@@ -11,12 +12,20 @@ export const QUEUE_MAX_PER_THREAD = 20;
 /** Longest queued message, as thread.send. */
 export const QUEUE_TEXT_MAX = 32_000;
 
+/** Why Majarra did not send the next waiting message by itself: nobody was there, a spending limit, or something else. */
+export const QUEUE_REFUSALS = Object.freeze(['needs_you', 'cap', 'failed'] as const);
+export type QueueRefusal = (typeof QUEUE_REFUSALS)[number];
+
 const id = z.string().min(1).max(100);
 
 export const queuedMessageSchema = z.strictObject({
   id,
   text: z.string().min(1).max(QUEUE_TEXT_MAX),
   createdAt: z.string().max(40),
+  // From a copy of the data that was opened, so it may be sent already: it waits for the person.
+  held: z.literal(true).optional(),
+  // It was its turn and it could not go: the person reads why, and sends it.
+  refused: z.enum(QUEUE_REFUSALS).optional(),
 });
 export type QueuedMessageView = z.output<typeof queuedMessageSchema>;
 
@@ -30,6 +39,7 @@ export const queueRequestSchemas = {
       .string()
       .max(QUEUE_TEXT_MAX)
       .refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
+    secretOk,
   }),
   'thread.queue.list': z.strictObject({ threadId: id }),
   'thread.queue.remove': z.strictObject({ threadId: id, id }),
@@ -42,6 +52,7 @@ export const queueRequestSchemas = {
       .string()
       .max(QUEUE_TEXT_MAX)
       .refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
+    secretOk,
   }),
 } as const;
 

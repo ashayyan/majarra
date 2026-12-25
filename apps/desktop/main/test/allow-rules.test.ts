@@ -37,6 +37,20 @@ describe('openAllowRules (P12-L2)', () => {
     expect(openAllowRules(dataDir).list()).toEqual([]);
   });
 
+  it('takes an Always allow rule that was saved with a key in it out of the file, and keeps the ones that hold a bot back', () => {
+    const dataDir = dir();
+    const key = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+    const file = path.join(dataDir, ALLOW_RULES_FILE);
+    const rule = (n: number, value: string, effect: string) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, botId: null, scope: { ...scope, value }, effect, createdAt: '2026-12-12T00:00:00.000Z' });
+    writeFileSync(file, JSON.stringify({ rules: [rule(1, `deploy ${key}`, 'allow'), rule(2, 'npm test', 'allow'), rule(3, 'npm publish', 'never')] }));
+    expect(openAllowRules(dataDir).list().map((r) => r.scope.value)).toEqual(['npm test', 'npm publish']);
+    expect(readFileSync(file, 'utf8')).not.toContain(key);
+    expect(openAllowRules(dataDir).list()).toHaveLength(2);
+    // A Never rule goes on holding the bot back.
+    writeFileSync(file, JSON.stringify({ rules: [rule(1, `deploy ${key}`, 'never')] }));
+    expect(openAllowRules(dataDir).list()).toHaveLength(1);
+  });
+
   it('writes only the rules, nothing about the step that made them', () => {
     const dataDir = dir();
     openAllowRules(dataDir).add('bot-a', scope);

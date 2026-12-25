@@ -1,98 +1,132 @@
-/* Approval card (P1-F2a). BRAND.md §7: square corners, card fill and shadow from .card. */
+/* A question the bot cannot go on without (P1-F2a). Waiting, it is docked to the message box
+   (chat.css, .chat-dock); settled, it is a short record in the chat. */
+
 .approval-card {
-  display: flex;
-  flex-direction: column;
+  container: approval / inline-size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--s-3);
   min-inline-size: 0;
   max-inline-size: 100%;
-  color: var(--canopus);
+  padding: 15px var(--s-4) var(--s-4);
+  color: var(--ink);
+  background: var(--sun-wash);
+  border-radius: var(--r-composer);
+}
+
+.approval-mark {
+  display: grid;
+}
+
+.approval-words {
+  display: grid;
+  grid-column: 2;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.approval-words:first-child {
+  grid-column: 1 / -1;
 }
 
 .approval-title {
   margin: 0;
-  font: 600 18px/1.4 var(--f-display);
+  overflow-wrap: anywhere;
+  font: 600 var(--t-lead)/24px var(--font);
+}
+
+.approval-line {
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
+}
+
+.approval-line:empty {
+  display: none;
+}
+
+.approval-risk {
+  color: var(--ink-2);
+}
+
+/* Long lines wrap. A command that goes on is cut in the middle of a line, with a button that says how
+   many lines follow and shows them. */
+.approval-command {
+  --lines: 8;
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  max-block-size: min(40vh, 320px);
+  overflow-y: auto;
+  color: var(--ink);
+  background: var(--side);
+  font: 400 var(--t-small)/1.5 var(--mono);
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: var(--r-row);
+}
+
+.approval-command[data-fold='shut'] {
+  max-block-size: calc(var(--s-2) + (var(--lines) + 0.55) * 1.5em);
+  overflow: hidden;
+}
+
+/* Open, the question scrolls as one and its buttons stay under it. */
+.approval-command[data-fold='open'] {
+  max-block-size: none;
+  overflow: visible;
+}
+
+.approval-words:has(> [data-fold='open']) {
+  max-block-size: min(560px, calc(100vh - 340px));
+  overflow-y: auto;
+}
+
+.approval-more {
+  gap: 6px;
+  margin-inline-end: auto;
+}
+
+.approval-more > svg {
+  rotate: 90deg;
+  transition: rotate var(--dur-hover);
+}
+
+.approval-more[aria-expanded='true'] > svg {
+  rotate: -90deg;
+}
+
+.approval-card[data-decision] .approval-more {
+  align-self: flex-start;
+  margin-inline: 28px 0;
+}
+
+.approval-command:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
 }
 
 .approval-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-3) var(--s-5);
+  gap: var(--s-2) var(--s-5);
   margin: 0;
+  font: 400 var(--t-ui)/20px var(--font);
 }
 
-.approval-meta dt,
-.approval-label {
-  margin: 0;
-  font-size: 14px;
-  color: var(--sand);
+.approval-meta dt {
+  color: var(--ink-2);
 }
 
 .approval-meta dd {
   margin: 0;
-}
-
-.approval-tool {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-}
-
-.approval-risk {
-  display: inline-block;
-  padding-block: 2px;
-  padding-inline: var(--s-2);
-  color: var(--ember);
-  background: var(--surface);
-  border: 1px solid var(--ember);
-  font-weight: 600;
-}
-
-/* The whole command must stay visible: wrap long lines rather than hide them behind a scroll. */
-.approval-command {
-  margin: 0;
-  padding: var(--s-3);
-  color: var(--canopus);
-  background: var(--night);
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  border: 1px solid var(--line);
-  font-size: 14px;
-  line-height: 1.5;
-  text-align: start;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-block-size: 40vh;
-  overflow-y: auto;
-}
-
-.approval-command:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-.approval-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-3);
-}
-
-.approval-actions .btn {
-  flex: 1 1 120px;
-}
-
-.approval-actions .btn[aria-disabled='true'] {
-  opacity: 0.6;
-}
-
-/* P1-F2b: a settled card stays in the thread and says how it ended. */
-.approval-outcome {
-  margin: 0;
-  font-weight: 600;
-  color: var(--canopus);
 }
 
 /* P12-L9: a public post that looks like it holds private data says what was found. */
 .approval-private {
-  border-inline-start: 3px solid var(--ember);
-  padding-inline-start: var(--s-3);
-  color: var(--ember);
+  color: var(--bad);
+  font: 400 var(--t-ui)/20px var(--font);
 }
 
 .approval-private p,
@@ -102,4 +136,87 @@
 
 .approval-private ul {
   padding-inline-start: var(--s-4);
+}
+
+.approval-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  justify-content: flex-end;
+}
+
+.approval-actions .btn[aria-disabled='true'] {
+  opacity: 0.6;
+}
+
+/* Settled: what was asked and how it ended, as quiet as a step. */
+.approval-card[data-decision] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+
+.approval-outcome {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
+}
+
+.approval-outcome > svg {
+  flex: none;
+}
+
+.approval-card[data-decision='denied'] .approval-outcome,
+.approval-card[data-decision='expired'] .approval-outcome {
+  color: var(--ink);
+}
+
+.approval-card[data-decision] .approval-command {
+  --lines: 3;
+  margin-inline-start: 28px;
+}
+
+@container approval (max-width: 360px) {
+  .approval-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  /* On a line of its own, right under the command it is about. */
+  .approval-actions .approval-more {
+    flex: 1 0 100%;
+    justify-content: flex-start;
+  }
+}
+
+/* Right after Never, where the card stood: what holds from now on, with Undo. */
+.never-note {
+  align-items: center;
+  padding-block: var(--s-2);
+  font: 400 var(--t-ui)/20px var(--font);
+}
+
+.never-note-mark {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.never-note-words {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.never-note-words p {
+  margin: 0;
+}
+
+.never-note-failed {
+  color: var(--bad);
 }

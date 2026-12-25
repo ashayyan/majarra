@@ -1,45 +1,50 @@
 /**
  * P12-G4: the morning brief. Settings in Connections (off by default, a local time, "show now");
  * the card lists meetings, deadline mail and waiting jobs; "Plan my day" only puts a draft in a new
- * chat. English and Arabic.
+ * chat. Copy is read from the catalogue.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, BriefView, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { BriefCard, briefDraft } from '../src/brief/BriefCard';
 import { BriefSection } from '../src/brief/BriefSection';
 import { readBrief, readBriefSettings } from '../src/brief/api';
 import { createMockBridge, sampleBrief } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 const NOW = new Date();
 const BRIEF = sampleBrief(NOW);
 
-function setup(today: BriefView | null = BRIEF, locale: Locale = 'en', withSection = false) {
+function setup(today: BriefView | null = BRIEF, withSection = false) {
   const mock = createMockBridge({ brief: { today } });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const onPlan = vi.fn();
   render(
-    <I18nProvider locale={locale}>
+    <>
       {withSection && <BriefSection bridge={bridge} />}
       <BriefCard bridge={bridge} onPlan={onPlan} />
-    </I18nProvider>,
+    </>,
   );
   return { invoke, onPlan, user: userEvent.setup() };
 }
 
 describe('P12-G4 morning brief card', () => {
-  it("lists today's meetings, deadline mail and waiting jobs", async () => {
+  it("lists today's meetings and deadline mail, and leaves the waiting jobs to the Needs you list beside it", async () => {
     setup();
     const card = await screen.findByRole('region', { name: en.briefCardTitle });
     expect(within(card).getAllByText('Weekly marketing sync')).toHaveLength(2);
-    expect(within(card).getByText('اجتماع خطة التسويق')).toBeInTheDocument();
+    expect(within(card).getByText('Marketing plan meeting')).toBeInTheDocument();
     expect(within(card).getAllByText('Grant report due by Thursday')).toHaveLength(2);
-    expect(within(card).getByText('Jobs waiting on you: 1.')).toBeInTheDocument();
+    expect(BRIEF.waiting).toBe(1);
+    expect(card).not.toHaveTextContent(/need you/i);
+  });
+
+  it('has no "look at these first" when only jobs wait', async () => {
+    setup({ ...BRIEF, first: [{ kind: 'waiting', title: null, at: null }] });
+    const card = await screen.findByRole('region', { name: en.briefCardTitle });
+    expect(within(card).queryByText(en.briefFirst)).toBeNull();
   });
 
   it('Plan my day gives a draft to a new chat and sends nothing', async () => {
@@ -73,9 +78,7 @@ describe('P12-G4 morning brief card', () => {
     const mock = createMockBridge({ brief: { today: BRIEF } });
     const onRevealed = vi.fn();
     render(
-      <I18nProvider locale="en">
-        <BriefCard bridge={mock} onPlan={vi.fn()} reveal onRevealed={onRevealed} />
-      </I18nProvider>,
+      <BriefCard bridge={mock} onPlan={vi.fn()} reveal onRevealed={onRevealed} />,
     );
     const plan = await screen.findByRole('button', { name: en.briefPlan });
     expect(plan).toBeInTheDocument();
@@ -83,6 +86,25 @@ describe('P12-G4 morning brief card', () => {
     expect(window.localStorage.getItem('majarra.brief.folded')).toBeNull();
     expect(onRevealed).toHaveBeenCalledTimes(1);
     window.localStorage.clear();
+  });
+
+  it('ends a long list on a whole line, and Show all gives the rest in place', async () => {
+    const deadlines = ['One', 'Two', 'Three', 'Four', 'Five'];
+    const { user } = setup({ ...BRIEF, deadlines });
+    const card = await screen.findByRole('region', { name: en.briefCardTitle });
+    expect(deadlines.map((d) => within(card).queryByText(d) !== null)).toEqual([true, true, true, false, false]);
+    await user.click(within(card).getByRole('button', { name: en.briefAll, expanded: false }));
+    for (const d of deadlines) expect(within(card).getByText(d)).toBeInTheDocument();
+    const less = within(card).getByRole('button', { name: en.briefLess, expanded: true });
+    expect(less).toHaveFocus();
+    await user.click(less);
+    expect(within(card).queryByText('Five')).toBeNull();
+  });
+
+  it('has no Show all while everything shows', async () => {
+    setup();
+    const card = await screen.findByRole('region', { name: en.briefCardTitle });
+    expect(within(card).queryByRole('button', { name: en.briefAll })).toBeNull();
   });
 
   it('shows nothing before a brief is made', async () => {
@@ -104,9 +126,8 @@ describe('P12-G4 morning brief card', () => {
     const first = within(card).getAllByRole('list')[0];
     if (!first) throw new Error('no first list');
     const items = within(first).getAllByRole('listitem').map((li) => li.textContent);
-    expect(items[0]).toBe('Jobs waiting on you: 1');
-    expect(items[1]).toMatch(/^Meeting at .+: Weekly marketing sync$/);
-    expect(items[2]).toBe('Deadline in mail: Grant report due by Thursday');
+    expect(items[0]).toMatch(/^Meeting at .+: Weekly marketing sync$/);
+    expect(items[1]).toBe('Deadline in mail: Grant report due by Thursday');
     expect(within(card).getByText(en.briefMessages)).toBeInTheDocument();
     expect(within(card).getByText('Can you send the campaign numbers before the sync?')).toBeInTheDocument();
     expect(within(card).getByText('#marketing')).toBeInTheDocument();
@@ -124,16 +145,16 @@ describe('P12-G4 morning brief card', () => {
     expect(readBrief({ ...BRIEF, chat: undefined })).toBeNull();
   });
 
-  it('says it in Arabic', async () => {
-    setup(BRIEF, 'ar');
-    const card = await screen.findByRole('region', { name: ar.briefCardTitle });
-    expect(within(card).getByRole('button', { name: ar.briefPlan })).toBeInTheDocument();
+  it('shows the card with a button to plan the day', async () => {
+    setup(BRIEF);
+    const card = await screen.findByRole('region', { name: en.briefCardTitle });
+    expect(within(card).getByRole('button', { name: en.briefPlan })).toBeInTheDocument();
   });
 });
 
 describe('P12-G4 morning brief settings', () => {
   it('is off by default; turning it on and setting a time saves both', async () => {
-    const { invoke, user } = setup(null, 'en', true);
+    const { invoke, user } = setup(null, true);
     const box = await screen.findByRole('switch', { name: en.briefOn });
     expect(box).not.toBeChecked();
     await user.click(box);
@@ -143,7 +164,7 @@ describe('P12-G4 morning brief settings', () => {
   });
 
   it("Show today's brief makes it now and the card appears", async () => {
-    const { invoke, user } = setup(null, 'en', true);
+    const { invoke, user } = setup(null, true);
     await user.click(await screen.findByRole('button', { name: en.briefNow }));
     expect(invoke).toHaveBeenCalledWith('brief.now', {});
     expect(await screen.findByRole('region', { name: en.briefCardTitle })).toBeInTheDocument();
@@ -156,9 +177,7 @@ describe('P12-G4 brief reading', () => {
     const mock = createMockBridge({ brief: { today: null } });
     const onShown = vi.fn();
     render(
-      <I18nProvider locale="en">
-        <BriefSection bridge={mock} onShown={onShown} />
-      </I18nProvider>,
+      <BriefSection bridge={mock} onShown={onShown} />,
     );
     await userEvent.setup().click(await screen.findByRole('button', { name: en.briefNow }));
     await waitFor(() => expect(onShown).toHaveBeenCalledTimes(1));
@@ -177,7 +196,7 @@ describe('P12-G4 brief reading', () => {
 
   it('the draft leaves out parts with nothing in them', () => {
     const t = (key: keyof typeof en) => en[key];
-    expect(briefDraft({ ...BRIEF, meetings: [], deadlines: [], messages: [], notes: [], waiting: 0 }, t, 'en')).toBe(
+    expect(briefDraft({ ...BRIEF, meetings: [], deadlines: [], messages: [], notes: [], waiting: 0 }, t)).toBe(
       "Help me plan today. Suggest an order for my day and what to prepare. Don't send, book or change anything without asking me.",
     );
   });

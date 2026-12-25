@@ -57,7 +57,6 @@ export interface ChallengeDef {
 /** The free track's challenges. Each is checked only against what happened in this season. */
 export const CHALLENGES: readonly ChallengeDef[] = [
   { id: 'job_done', points: 10, read: (e, w) => count(e.jobsDone(w), 1) },
-  { id: 'job_arabic', points: 20, read: (e, w) => count(e.jobsInArabic(w), 1) },
   { id: 'jobs_done_5', points: 30, read: (e, w) => count(e.jobsDone(w), 5) },
   { id: 'job_under_budget', points: 20, read: (e, w) => count(e.jobsUnderBudget(w), 1) },
   { id: 'job_steps_20', points: 20, read: (e, w) => count(e.jobStepsDone(w), 20) },
