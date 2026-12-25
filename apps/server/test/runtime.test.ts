@@ -93,6 +93,17 @@ describe('server runtime', () => {
     await runtime.idle();
   });
 
+  it('a chat that starts on the phone is not named after a key in its first message, nor after half of one', async () => {
+    const runtime = await open();
+    runtime.pushRoutine({ bot: { name: 'Phone', engine: 'ollama', model: 'llama3.2' }, routine: { name: 'P', prompt: 'x', schedule: later } });
+    const { id } = runtime.db.prepare('SELECT id FROM bot').get() as { id: string };
+    const key = ['gh', 'p_'].join('') + 'a1B2'.repeat(9);
+    for (const text of [`Push it with ${key}`, `${'word '.repeat(9)}${key}`]) expect(runtime.startChat(id, text)).not.toBeNull();
+    const titles = (runtime.db.prepare('SELECT title FROM thread ORDER BY rowid').all() as { title: string }[]).map((t) => t.title);
+    expect(titles).toEqual(['Push it with [key]', `${'word '.repeat(9)}[key]`]);
+    await runtime.idle();
+  });
+
   it('rolls a paid run into the daily totals the routine cap reads', async () => {
     const runtime = await open();
     await runtime.putKey('openai', `sk-${'a1B2'.repeat(10)}`);

@@ -25,6 +25,7 @@ import {
   isProviderKey,
   openMigrated,
   providerPreset,
+  withoutPastedSecrets,
   type Paused,
   type SecretCipher,
 } from '@majarra/core';
@@ -240,7 +241,7 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
     startChat: (botId, text) => {
       const bot = bots.get(botId);
       if (bot === null) return null;
-      return threads.createFor({ title: text.trim().slice(0, 60), botId: bot.id }, (chatId) => ({ chatId, runId: orchestrator.send({ threadId: chatId, text }).runId }));
+      return threads.createFor({ title: withoutPastedSecrets(text).trim().slice(0, 60), botId: bot.id }, (chatId) => ({ chatId, runId: orchestrator.send({ threadId: chatId, text }).runId }));
     },
     sendChat: (chatId, text) => {
       const thread = threads.get(chatId, { limit: 1 });
