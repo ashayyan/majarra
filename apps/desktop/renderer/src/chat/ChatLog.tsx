@@ -49,6 +49,7 @@ export type LogRow =
 
 interface ReplyCardsProps {
   tools: readonly ToolEntry[] | undefined;
+  runId: string | null;
   approvals: readonly ApprovalEntry[];
   details: ToolDetails | undefined;
   /** P8-F2: where this reply's clarify cards stand, and how an answer goes out. */
@@ -80,10 +81,10 @@ function plainSteps(all: readonly ToolEntry[]): readonly ToolEntry[] {
  * P8-F2: TodoWrite-style calls become one checklist card that changes in place, and questions with
  * choices (AskUserQuestion) a clarify card; what cannot be read stays a plain step.
  */
-function ReplyCards({ tools, approvals, details, clarify, onAnswer }: ReplyCardsProps) {
+function ReplyCards({ tools, runId, approvals, details, clarify, onAnswer }: ReplyCardsProps) {
   const all = tools ?? [];
   const todo = latestTodo(all);
-  const list = (items: readonly ToolEntry[]) => <Steps tools={items} approvals={approvals} details={details} />;
+  const list = (items: readonly ToolEntry[]) => <Steps tools={items} runId={runId} approvals={approvals} details={details} />;
   return (
     <>
       {todo && <LoadedTodo tool={todo} details={details} fallback={() => list(all.filter((t) => isTodoTool(t.name)))} />}
@@ -100,17 +101,18 @@ const waitsForPerson = (a: ApprovalEntry) => a.status === 'pending' || a.status 
 
 /**
  * Whether the reply shows the step a question was about: the step then says how it was answered, and
- * has its command in its details. A stored step has main's own id, so it goes by the name.
+ * has its command in its details. A step shown as it came goes by its id, which only its own run
+ * knows it by; a stored step has main's own id, so it goes by the name.
  */
 function stepShown(state: ChatState, a: ApprovalEntry): boolean {
-  const has = (tools: readonly ToolEntry[] | undefined) =>
-    tools?.some((x) => x.toolCallId === a.toolCallId || (x.storedId !== undefined && x.name === a.tool)) ?? false;
+  const stored = (tools: readonly ToolEntry[] | undefined) => tools?.some((x) => x.storedId !== undefined && x.name === a.tool) ?? false;
+  const has = (tools: readonly ToolEntry[] | undefined) => stored(tools) || (tools?.some((x) => x.toolCallId === a.toolCallId) ?? false);
   if (state.run?.runId === a.runId) return has(state.run.tools);
   const reply = state.messages.find((m) => m.role === 'assistant' && m.id === a.runId);
   if (reply) return has(reply.tools);
   const from = state.messages.findIndex((m) => m.id === a.promptId) + 1;
   const next = state.messages.findIndex((m, i) => i >= from && m.role === 'user' && !m.steering);
-  return from > 0 && state.messages.slice(from, next < 0 ? undefined : next).some((m) => has(m.tools));
+  return from > 0 && state.messages.slice(from, next < 0 ? undefined : next).some((m) => stored(m.tools));
 }
 
 /**
@@ -282,11 +284,11 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
         <>
           {room && m.role === 'assistant' && <SpeakerTag speaker={speakerOf(m.botId)} />}
           {m.steering && <p className="muted small chat-steer-label">{t('chatSteerNote')}</p>}
-          {steps.length > 0 && <Steps tools={steps} approvals={state.approvals} details={details} ms={meta?.ms} />}
+          {steps.length > 0 && <Steps tools={steps} runId={m.id} approvals={state.approvals} details={details} ms={meta?.ms} />}
           {(m.text || m.role === 'user') && <Message role={m.role} text={words} />}
           {sent && <SentAlong from={sent.from} text={sent.text} />}
           {m.role === 'assistant' && (
-            <ReplyCards tools={m.tools} approvals={state.approvals} details={details} clarify={clarifyStateOf(m.id)} onAnswer={onAnswer} />
+            <ReplyCards tools={m.tools} runId={m.id} approvals={state.approvals} details={details} clarify={clarifyStateOf(m.id)} onAnswer={onAnswer} />
           )}
           {m.role === 'assistant' && tools.below?.(m)}
           {meta && <FallbackNote meta={meta} />}
@@ -307,9 +309,9 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
       body = run && (
         <>
           {room && <SpeakerTag speaker={speakerOf(run.botId)} live />}
-          {steps.length > 0 && <Steps tools={steps} approvals={state.approvals} details={details} />}
+          {steps.length > 0 && <Steps tools={steps} runId={run.runId} approvals={state.approvals} details={details} />}
           {said && <Message role="assistant" text={said} streaming />}
-          <ReplyCards tools={run.tools} approvals={state.approvals} details={details} clarify="waiting" onAnswer={onAnswer} />
+          <ReplyCards tools={run.tools} runId={run.runId} approvals={state.approvals} details={details} clarify="waiting" onAnswer={onAnswer} />
           {full && run.text && <LiveSpeed text={run.text} firstTextAt={run.firstTextAt} />}
         </>
       );

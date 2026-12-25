@@ -226,7 +226,7 @@ export interface ActivityView {
 
 const OPEN_GATE: ReadonlySet<ApprovalStatus> = new Set(['pending', 'sending']);
 
-function stepStatus(step: ActivityStep, approvals: readonly ApprovalEntry[]): StepStatus {
+function stepStatus(step: ActivityStep, runId: string | null, approvals: readonly ApprovalEntry[]): StepStatus {
   if (step.kind === 'approval') {
     const gate = approvals.find((a) => a.approvalId === step.approval?.approvalId);
     if (!gate || OPEN_GATE.has(gate.status)) return step.open ? 'waiting' : step.cut ? 'stopped' : 'expired';
@@ -234,7 +234,7 @@ function stepStatus(step: ActivityStep, approvals: readonly ApprovalEntry[]): St
   }
   if (step.kind === 'tool') {
     if (step.refused) return step.refused;
-    const gate = approvals.find((a) => a.toolCallId === step.tool?.toolCallId);
+    const gate = approvals.find((a) => a.runId === runId && a.toolCallId === step.tool?.toolCallId);
     if (gate?.status === 'denied' || gate?.status === 'expired') return gate.status;
     if (step.open) return gate && OPEN_GATE.has(gate.status) ? 'waiting' : 'running';
     return step.cut ? 'stopped' : 'done';
@@ -247,7 +247,7 @@ const span = (from: number | null, to: number | null) => (from !== null && to !=
 
 function build(activity: RunActivity, approvals: readonly ApprovalEntry[]): ActivityView {
   const steps: StepView[] = activity.steps.map((step) => {
-    const view: StepView = { id: step.id, kind: step.kind, status: stepStatus(step, approvals), ms: span(step.startedAt, step.endedAt) };
+    const view: StepView = { id: step.id, kind: step.kind, status: stepStatus(step, activity.runId, approvals), ms: span(step.startedAt, step.endedAt) };
     if (step.tool) view.tool = { name: step.tool.name, target: toolTarget(step.tool.input), kind: toolKind(step.tool.name) };
     if (step.approval) view.summary = step.approval.summary;
     return view;

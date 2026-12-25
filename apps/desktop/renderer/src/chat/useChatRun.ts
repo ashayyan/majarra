@@ -8,7 +8,7 @@ import type { TeamEffort } from '../teams/model';
 import { listWaiting } from './queue';
 import { onStepOutput } from './essentialsApi';
 import { CHAT_READY } from './ready';
-import { createToolDetails, type ToolDetails } from './toolDetails';
+import { createToolDetails, stepKey, type ToolDetails } from './toolDetails';
 
 /**
  * How long a room waits for the next member's run to start before it stops showing that member as
@@ -252,7 +252,7 @@ export function useChatRun(bridge: MajarraBridge | null, threadId: string | null
   useEffect(() => {
     if (!bridge || !details || printsIn === null) return undefined;
     return onStepOutput(bridge, (output) => {
-      if (output.threadId === printsIn) details.hear(output.toolCallId, output.chunk);
+      if (output.threadId === printsIn) details.hear(stepKey(output.runId, output.toolCallId), output.chunk);
     });
   }, [bridge, details, printsIn]);
 

@@ -7,13 +7,16 @@ import { useLocalStore } from '../shell/localStore';
 import type { ApprovalEntry, ToolEntry } from './chatState';
 import { formatLatency } from './replyMeta';
 import { stepsShown } from './stepsShown';
-import type { ToolDetails } from './toolDetails';
+import { stepKey, type ToolDetails } from './toolDetails';
 import { ToolLine, ToolRow, type ToolStatus } from './ToolRow';
 
-/** A step in words: the answer to its question, when it asked one, says more than the run does. */
-export function toolStatus(tool: ToolEntry, approvals: readonly ApprovalEntry[]): ToolStatus {
+/**
+ * A step in words: the answer to its question, when it asked one, says more than the run does.
+ * The question is one of the same run: another run's steps may have the same ids.
+ */
+export function toolStatus(tool: ToolEntry, runId: string | null | undefined, approvals: readonly ApprovalEntry[]): ToolStatus {
   if (tool.denied) return tool.never ? 'never' : 'denied';
-  const gate = approvals.find((a) => a.toolCallId === tool.toolCallId);
+  const gate = approvals.find((a) => a.runId === runId && a.toolCallId === tool.toolCallId);
   if (gate?.status === 'denied' || gate?.status === 'expired') return gate.status;
   if (tool.state === 'running' && (gate?.status === 'pending' || gate?.status === 'sending')) return 'waiting';
   return tool.state === 'done' && gate?.status === 'approved' ? 'allowed' : tool.state;
@@ -21,6 +24,8 @@ export function toolStatus(tool: ToolEntry, approvals: readonly ApprovalEntry[])
 
 interface StepsProps {
   tools: readonly ToolEntry[];
+  /** The run they are steps of. */
+  runId?: string | null | undefined;
   approvals: readonly ApprovalEntry[];
   details: ToolDetails | undefined;
   /** How long the reply took, once it is over and was measured. */
@@ -32,12 +37,12 @@ interface StepsProps {
  * how many and how long, or, while the bot works, the step it is on. The line is a button, so Enter
  * and Space open the list.
  */
-export function Steps({ tools, approvals, details, ms }: StepsProps) {
+export function Steps({ tools, runId, approvals, details, ms }: StepsProps) {
   const t = useT();
   const id = useId();
   const still = useReducedMotion();
   // Kept with the view's opened rows: the log takes far rows off the page and puts them back.
-  const key = `steps-${tools[0]?.toolCallId ?? ''}`;
+  const key = `steps-${stepKey(runId, tools[0]?.toolCallId ?? '')}`;
   const full = useLocalStore(stepsShown) === 'full';
   const [chosen, setChosen] = useState(() => details?.isOpen(key));
   const open = chosen ?? full;
@@ -49,12 +54,12 @@ export function Steps({ tools, approvals, details, ms }: StepsProps) {
           <ToolRow
             name={tool.name}
             input={tool.input}
-            status={toolStatus(tool, approvals)}
+            status={toolStatus(tool, runId, approvals)}
             target={tool.target}
             never={tool.never}
             storedId={tool.storedId}
             details={details}
-            detailKey={tool.toolCallId}
+            detailKey={stepKey(runId, tool.toolCallId)}
           />
         </li>
       ))}
@@ -63,9 +68,9 @@ export function Steps({ tools, approvals, details, ms }: StepsProps) {
   if (tools.length < 2) return rows;
 
   const now = tools.at(-1) as ToolEntry;
-  const status = toolStatus(now, approvals);
+  const status = toolStatus(now, runId, approvals);
   const under = status === 'running' || status === 'waiting';
-  const unrun = tools.filter((x) => ['denied', 'never', 'expired'].includes(toolStatus(x, approvals))).length;
+  const unrun = tools.filter((x) => ['denied', 'never', 'expired'].includes(toolStatus(x, runId, approvals))).length;
   const count = String(tools.length);
   const said = ms !== undefined ? fillTemplate(t('stepsWorked'), { time: formatLatency(ms), n: count }) : fillTemplate(t('stepsCount'), { n: count });
   const toggle = () => {

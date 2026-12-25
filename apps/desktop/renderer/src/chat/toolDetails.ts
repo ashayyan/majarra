@@ -13,11 +13,14 @@ export interface ToolDetails {
   read(id: string): string | undefined;
   /** Fetch the input unless it is here or on its way. Null when it could not be had; the next open tries again. */
   load(id: string): Promise<string | null>;
-  /** What a step prints while it works, by its call, and the last PRINTED_MAX characters of it. */
-  hear(toolCallId: string, chunk: string): void;
-  printed(toolCallId: string): Printed | undefined;
+  /** What a step prints while it works, by its stepKey, and the last PRINTED_MAX characters of it. */
+  hear(id: string, chunk: string): void;
+  printed(id: string): Printed | undefined;
   subscribe(onPrint: () => void): () => void;
 }
+
+/** One step of one run: two runs may name their steps alike. */
+export const stepKey = (runId: string | null | undefined, toolCallId: string): string => (runId ? `${runId}/${toolCallId}` : toolCallId);
 
 export const PRINTED_MAX = 4_000;
 export interface Printed {
