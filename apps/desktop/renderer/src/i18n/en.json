@@ -3487,6 +3487,7 @@
   "godBarOn": "God mode is on: the bot acts without asking",
   "godBarLeft": "{time} left",
   "godBarSpent": "{spent} of {cap} spent",
+  "godBarControl": "with control of this PC",
   "godBarStop": "Stop God mode",
   "godMayThere1": "Run commands on that computer, and install and update its programs",
   "godMayThere2": "Restart its services, change its settings and open ports, after writing down how they were",

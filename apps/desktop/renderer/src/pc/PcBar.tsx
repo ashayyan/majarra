@@ -1,50 +1,43 @@
 /**
- * The bar that shows while any bot controls the PC (P11-B10), with Stop. It asks main every two
- * seconds, so a stop from the kill switch hotkey shows here too. Nothing is drawn while no bot
- * holds control.
+ * The bar that shows while any bot controls the PC (P11-B10), with Stop. A stop from the kill switch
+ * hotkey shows here too. Nothing is drawn while no bot holds control, and while God mode is on its
+ * own bar says it and stops it.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { MajarraBridge } from '../bridge';
+import { useFocusAfterStop } from '../godmode/useFocusAfterStop';
+import { showPcView, useGodView, usePcView } from '../godmode/watch';
 import { useT } from '../i18n';
-import { getPc, stopPc } from './api';
-
-export const PC_BAR_POLL_MS = 2_000;
+import { stopPc } from './api';
 
 export function PcBar({ bridge }: { bridge: MajarraBridge | null }) {
   const t = useT();
-  const [active, setActive] = useState<string[]>([]);
+  const god = useGodView(bridge);
+  const active = usePcView(bridge)?.active ?? [];
+  const [failed, setFailed] = useState(false);
+  const moveOn = useFocusAfterStop();
 
-  useEffect(() => {
-    if (!bridge) return;
-    let live = true;
-    const check = () =>
-      void getPc(bridge).then((r) => {
-        if (live && r.ok) setActive(r.value.active);
-      });
-    check();
-    const timer = setInterval(check, PC_BAR_POLL_MS);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [bridge]);
-
-  if (!bridge || active.length === 0) return null;
+  if (!bridge || active.length === 0 || god?.sessions.some((s) => s.status === 'on')) return null;
+  const stop = async () => {
+    moveOn();
+    const r = await stopPc(bridge);
+    setFailed(!r.ok);
+    if (r.ok) showPcView(bridge, r.value);
+  };
   return (
-    <div className="pc-bar" role="status">
-      <span className="pc-bar-dot" aria-hidden="true" />
-      <span>{active.length === 1 ? t('pcBarOne') : t('pcBarMany')}</span>
-      <button
-        type="button"
-        className="btn btn-bad-fill btn-small"
-        onClick={() =>
-          void stopPc(bridge).then((r) => {
-            if (r.ok) setActive(r.value.active);
-          })
-        }
-      >
-        {t('pcBarStop')}
-      </button>
-    </div>
+    <>
+      <div className="pc-bar" role="status">
+        <span className="pc-bar-dot" aria-hidden="true" />
+        <span>{active.length === 1 ? t('pcBarOne') : t('pcBarMany')}</span>
+        <button type="button" className="btn btn-bad-fill btn-small" onClick={() => void stop()}>
+          {t('pcBarStop')}
+        </button>
+      </div>
+      {failed && (
+        <p className="god-bar-failed" role="alert">
+          {t('godBarFailed')}
+        </p>
+      )}
+    </>
   );
 }

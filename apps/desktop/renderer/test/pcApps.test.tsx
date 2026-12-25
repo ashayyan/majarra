@@ -5,7 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { createMockBridge, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { PcAppsSection } from '../src/pc/PcAppsSection';
-import { PC_BAR_POLL_MS, PcBar } from '../src/pc/PcBar';
+import { GOD_POLL_MS } from '../src/godmode/watch';
+import { PcBar } from '../src/pc/PcBar';
 import { pcAppName, readBotPcApps, readPcView } from '../src/pc/api';
 import en from '../src/i18n/en.json';
 
@@ -103,7 +104,7 @@ describe('PcBar', () => {
     expect(await screen.findByRole('status')).toBeInTheDocument();
     await bridge.invoke('run.stopAll', {});
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(PC_BAR_POLL_MS);
+      await vi.advanceTimersByTimeAsync(GOD_POLL_MS);
     });
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   });
