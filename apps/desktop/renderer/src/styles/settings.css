@@ -173,6 +173,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A name and its button share a line, also in a narrow window. */
+.allow-rule-scope:has(+ .btn) {
+  flex-basis: 8rem;
+}
+
 .allow-rule-bot {
   color: var(--mute);
   font-size: var(--t-small);

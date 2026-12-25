@@ -74,7 +74,7 @@ for (const size of [[1280, 800], [360, 800]] as const) {
     const live = { ...SAMPLE_TEAM_LIVE, style: 'compare' as const, roles, helpers: [], sentBack: 0 };
     const answers = Object.fromEntries(roles.map((r) => [r.threadId, [{ role: 'assistant' as const, text: `I say ${r.label}.` }]]));
     const messages = { ...answers, [CHAT.id]: [{ role: 'user' as const, text: 'Name it.' }, { role: 'assistant' as const, text: 'Both of them.', why: { code: 'team', detail: SAMPLE_TEAM.name } }] };
-    const app: Awaited<ReturnType<typeof teamsApp>> = await teamsApp(page, { threads: threads(SAMPLE_TEAM.id), messages }, { 'team.live': () => ok({ live }), 'team.keep': () => app.mock.invoke('thread.setTeam', { threadId: CHAT.id, teamId: null }) });
+    const app: Awaited<ReturnType<typeof teamsApp>> = await teamsApp(page, { threads: threads(SAMPLE_TEAM.id), messages }, { 'team.live': () => ok({ live }), 'plan.get': () => ok({ on: false, plan: null }), 'team.keep': () => app.mock.invoke('thread.setTeam', { threadId: CHAT.id, teamId: null }) });
     await openChat(page, size);
     const compare = page.getByRole('region', { name: en.teamCompareTitle });
     const [first, second] = await Promise.all([0, 1].map((i) => compare.locator('> ul > li').nth(i).boundingBox()));

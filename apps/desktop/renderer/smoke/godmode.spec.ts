@@ -125,7 +125,7 @@ test('a secret is pasted into the vault with Ctrl+V, and never shown', async ({ 
   await expect(page.locator('body')).not.toContainText('a secret of the host');
 });
 
-test('Never on the card denies the step and keeps the rule for every bot', async ({ page }) => {
+test('Never on the card denies the step, keeps the rule for every bot, and Undo takes it back', async ({ page }) => {
   const { sent } = await godApp(page, { reply: 'approval', alwaysOffer: { kind: 'command', tool: 'Bash', value: 'npm publish' } });
   await openChat(page);
   const box = page.getByRole('textbox', { name: en.chatPromptLabel });
@@ -137,17 +137,31 @@ test('Never on the card denies the step and keeps the rule for every bot', async
     expect(sent('settings.addNeverRule')).toMatchObject([{ botId: '*' }]);
   }).toPass({ timeout: 5000 });
   await expect.poll(() => sent('approval.decide')).toMatchObject([{ decision: 'deny' }]);
+  await expect(page.getByText(say('godNeverMadeCommand', { value: 'npm publish' }))).toBeVisible();
+  await fits(page);
+  await expectNoAxeViolations(page, 'the note after Never');
+  await page.getByRole('button', { name: en.godUndo, exact: true }).press('Enter');
+  await expect(page.getByText(en.godNeverUndone)).toBeVisible();
+  expect(sent('settings.removeAllowRule')).toHaveLength(1);
+  await expect(box).toBeFocused();
 });
 
 for (const width of [360, 1280]) {
   test(`the rules and the past sessions stand in Settings at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await godApp(page, { allowRules: [{ id: 'a0000000-0000-4000-8000-000000000001', botId: '*', scope: { kind: 'command', tool: 'Bash', value: 'npm publish' }, effect: 'never', createdAt: '2026-12-12T00:00:00.000Z' }] });
+    const { mock } = await godApp(page, { allowRules: [{ id: 'a0000000-0000-4000-8000-000000000001', botId: '*', scope: { kind: 'command', tool: 'Bash', value: 'npm publish' }, effect: 'never', createdAt: '2026-12-12T00:00:00.000Z' }] });
+    await mock.invoke('secret.put', { label: 'github-token', value: KEY });
     await openSafety(page);
     const never = page.getByRole('region', { name: en.godNeverTitle, exact: true });
     await never.getByRole('listitem').getByRole('button').press('Enter');
     await never.getByRole('button', { name: en.godUndo }).press('Enter');
     await expect(never.getByRole('listitem')).toContainText('npm publish');
+    const keys = page.getByRole('region', { name: en.savedKeysTitle });
+    await keys.getByRole('button', { name: say('savedKeysDeleteOne', { name: 'github-token' }) }).press('Enter');
+    await expect(keys.getByRole('button', { name: en.savedKeysKeep })).toBeFocused();
+    await expectNoAxeViolations(page, `deleting a saved key at ${width}px`);
+    await keys.getByRole('button', { name: en.savedKeysDelete, exact: true }).press('Enter');
+    await expect(keys.getByText(en.savedKeysEmpty)).toBeVisible();
     const past = page.getByRole('region', { name: en.godPastTitle });
     await past.getByRole('button', { name: /Sort the invoices/ }).press('Enter');
     await expect(past.getByRole('region', { name: en.godPartLeft })).toContainText('Send the summary to the accountant');
