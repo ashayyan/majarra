@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { isE2eBuild, launchApp, removeProfileDir, type LaunchedApp } from '../la
 import { openPlace, say, shellReady, STARTER, useWideLayout } from '../team.js';
 import { cellsOf, partsOf } from '../xlsx.js';
 
-// Spreadsheets and the library end to end: the real worker, the real files and the real tools of the
+// Spreadsheets, documents and the library end to end: the real worker, the real files and the real tools of the
 // bots. Only the engine is scripted (apps/desktop/main/src/fake-script.ts). What was saved is read
 // back with a reader that shares no code with Majarra, and with LibreOffice where it is installed.
 
@@ -123,4 +123,21 @@ test('a bot changes a sheet of the chat folder while the person has it open; the
   await expect(status(page)).toContainText(say('sheetSaved'));
   expect(cellsOf(file)).toMatchObject({ A2: 'Rent', B2: 650, A3: 'Ads', B3: 40, B4: 690 });
   if (hasOffice) expect(officeRows(file).slice(0, 4)).toEqual(['Item,Cost', 'Rent,650', 'Ads,40', 'All,690']);
+});
+
+test("a bot's PDF holds the picture from the chat folder, and the library lists it", async () => {
+  mkdirSync(workspace(), { recursive: true });
+  const picture = fileURLToPath(new URL('../../apps/desktop/main/build/icon.png', import.meta.url));
+  copyFileSync(picture, path.join(workspace(), 'mark.png'));
+  const page = await open();
+  const { id: threadId } = await call<{ id: string }>(page, 'thread.create', { title: 'The report' });
+  const words = { path: 'report.pdf', title: 'Report', blocks: [{ kind: 'paragraph', text: 'Our mark:' }, { kind: 'image', path: 'mark.png', alt: 'The mark' }] };
+  await call(page, 'thread.send', { threadId, text: `Use your tools:\ndocuments__write ${JSON.stringify(words)}` });
+  const file = path.join(workspace(), 'report.pdf');
+  await expect.poll(() => existsSync(file)).toBe(true);
+  // As wide as the picture itself, so it is not the mark a browser draws for one it did not load.
+  const widths = [...readFileSync(file, 'latin1').matchAll(/<<(?:(?!>>)[\s\S])*\/Subtype\s*\/Image(?:(?!>>)[\s\S])*>>/g)].map((m) => Number(/\/Width (\d+)/.exec(m[0])?.[1]));
+  expect(widths).toContain(readFileSync(picture).readUInt32BE(16));
+  await openPlace(page, say('libraryTitle'));
+  await expect(page.getByRole('button', { name: /^(?:Report|report\.pdf)/ })).toBeVisible();
 });
