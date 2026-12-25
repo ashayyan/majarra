@@ -1,4 +1,5 @@
 import { DOCUMENT_BYTES_MAX, documentFormatOf, type DocumentFormat, type Evidence } from '@majarra/shared';
+import { sizeWords } from '../attachments/attachment-store.js';
 import { documentHolds, inspectDocument } from '../documents/inspect.js';
 import { placeHere, type EvidencePlace } from './evidence-place.js';
 import { fetchPublicPage, foldText, pageText, SiteCheckError, type SitePage } from './site-check.js';
@@ -164,7 +165,7 @@ export class EvidenceChecker {
     const found = await place.size(file, signal);
     if ('detail' in found) return { ok: false, detail: found.detail };
     if (found.bytes === 0) return { ok: false, detail: `${file} is empty` };
-    return { ok: true, detail: `${file} exists (${found.bytes} bytes)` };
+    return { ok: true, detail: `${file} exists (${found.bytes === 1 ? '1 byte' : found.bytes < 1024 ? `${found.bytes} bytes` : sizeWords(found.bytes)})` };
   }
 
   async #mail(

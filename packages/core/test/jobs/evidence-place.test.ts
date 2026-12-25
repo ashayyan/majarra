@@ -69,6 +69,10 @@ describe('a chat that works on another computer', () => {
     writeFileSync(path.join(server, 'empty.md'), '');
     mkdirSync(path.join(server, 'folder'));
     expect(await check('server', file("it's done.md"))).toEqual({ ok: true, detail: "it's done.md exists (4 bytes)" });
+    writeFileSync(path.join(server, 'one.md'), 'x');
+    writeFileSync(path.join(server, 'big.md'), 'x'.repeat(18 * 1024));
+    expect(await check('server', file('one.md'))).toEqual({ ok: true, detail: 'one.md exists (1 byte)' });
+    expect(await check('server', file('big.md'))).toEqual({ ok: true, detail: 'big.md exists (18 KB)' });
     expect(await check('server', file(`${asThere(server)}/it's done.md`))).toMatchObject({ ok: true });
     expect(await check('server', file('empty.md'))).toEqual({ ok: false, detail: 'empty.md is empty' });
     expect(await check('server', file('folder'))).toEqual({ ok: false, detail: 'folder is not a file' });

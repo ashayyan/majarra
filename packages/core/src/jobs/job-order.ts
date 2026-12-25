@@ -65,7 +65,7 @@ export function parkedBlock(items: readonly JobItem[]): JobBlock {
   ];
   return {
     kind: 'parked',
-    question: `${done} of ${steps(items.length)} ${done === 1 ? 'is' : 'are'} done${skipped > 0 ? ` and ${steps(skipped)} left out` : ''}. ${steps(yours.length)} ${yours.length === 1 ? 'waits' : 'wait'} for you${waiting.length > 0 ? `, and ${steps(waiting.length)} for ${yours.length === 1 ? 'it' : 'them'}` : ''}.`.slice(0, BLOCK_QUESTION_MAX),
+    question: `${done} of ${steps(items.length)} ${done === 1 ? 'is' : 'are'} done${skipped > 0 ? ` and ${steps(skipped)} left out` : ''}. ${steps(yours.length)} ${yours.length === 1 ? 'waits' : 'wait'} for you${waiting.length > 0 ? `, and ${waiting.length} more can only go on after ${yours.length === 1 ? 'that' : 'those'}` : ''}.`.slice(0, BLOCK_QUESTION_MAX),
     prepared: lines.join('\n').slice(0, BLOCK_PREPARED_MAX),
   };
 }

@@ -137,7 +137,7 @@ describe('the work goes round what is parked', () => {
     const { id } = await kit.carry('x');
     expect(kit.turns(1)).toHaveLength(0);
     expect(kit.step(id, 2).status).toBe('done');
-    expect(kit.job(id).block).toEqual({ kind: 'parked', question: '1 of 3 steps is done. 1 step waits for you, and 1 step for it.', prepared: 'Step 1 ("a"): Sign in\nStep 2 ("b") waits for step 1' });
+    expect(kit.job(id).block).toEqual({ kind: 'parked', question: '1 of 3 steps is done. 1 step waits for you, and 1 more can only go on after that.', prepared: 'Step 1 ("a"): Sign in\nStep 2 ("b") waits for step 1' });
     open = true;
     kit.runner.answer(id, 'ok', { position: 0 });
     await kit.runner.idle();
