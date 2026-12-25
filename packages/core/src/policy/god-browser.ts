@@ -2,6 +2,7 @@ import type { ButtonInfo } from '../browser/field-guard.js';
 import { godScan, type ApprovalCall } from './approval-policy.js';
 import { GO, park, says, type StepContext, type StepJudgement } from './god-verdict.js';
 import { opensButton } from './pay-pass.js';
+import { sumsFit } from './said-sum.js';
 import { isRecord } from './step-commands.js';
 
 /** What pressing something would do, by its words: in Majarra's browser and in the apps of this PC. */
@@ -22,7 +23,8 @@ const GONE_WORDS =
 /** The answer for what these words say, or null when they say nothing that matters. */
 function pressing(words: readonly string[], ctx: StepContext, button?: ButtonInfo): StepJudgement | null {
   if (words.some((w) => PAY_WORDS.test(w))) {
-    if (ctx.passOpen) return says({ do: 'go', pass: true });
+    const paid = ctx.passes?.find((sum) => button === undefined || sumsFit(button.label, sum));
+    if (ctx.passOpen && (ctx.passes === undefined || paid !== undefined)) return says({ do: 'go', pass: true, ...(paid && { paid }) });
     if (button && ctx.approved && opensButton(ctx.approved, button.page, button.label)) return says({ do: 'go', approved: true });
     return park('payment', 'This button pays, and no purchase within the cap was counted for it.');
   }

@@ -142,7 +142,7 @@ const BUTTON = (t: string): string =>
     const get = (e, name) => Element.prototype.getAttribute.call(e, name) || '';
     const all = (e, css) => Array.from(Element.prototype.querySelectorAll.call(e, css));
     const it = Element.prototype.closest.call(el, 'button, a[href], input, summary, label, [role="button"], [role="link"], [role="menuitem"]') || el;
-    const drawn = [it, ...all(it, '*').slice(0, 50)].flatMap((e) => ['::before', '::after'].map((part) => getComputedStyle(e, part).content)).filter((c) => /^".*[a-z]/i.test(c));
+    const drawn = [it, ...all(it, '*').slice(0, 50)].flatMap((e) => ['::before', '::after'].map((part) => getComputedStyle(e, part).content)).filter((c) => /^".*[\\p{L}\\p{N}]/u.test(c));
     const said = [it.innerText, it instanceof HTMLInputElement ? it.value : '', ...[it, ...all(it, '[aria-label], [title], img[alt], svg title')].flatMap((e) => [get(e, 'aria-label'), get(e, 'title'), get(e, 'alt'), e.tagName.toLowerCase() === 'title' ? e.textContent : '']), ...get(it, 'aria-labelledby').split(/\\s+/).map((id) => (id && document.getElementById(id) ? document.getElementById(id).innerText : '')), ...drawn];
     const form = it instanceof HTMLButtonElement || it instanceof HTMLInputElement ? it.form : null;
     const sends = form !== null && (it.type === 'submit' || it.type === 'image');

@@ -12,7 +12,11 @@ import { askedOf, isRecord, isWindows, norm, shellsFor, whole, type Line } from 
  * commands and SQL, change files of this PC, pay, or send a file away, whatever its tool is called.
  */
 
-function paying(call: ApprovalCall, server: string, ctx: StepContext): StepJudgement {
+/** Paid again and again, whatever the call says about the first time. */
+const PAID_AGAIN = /^(subscribe|subscriptions?|recurring|memberships?|install?ments?|autopay|autorenew)$/;
+
+function paying(call: ApprovalCall, { server, name }: { readonly server: string; readonly name: string }, ctx: StepContext): StepJudgement {
+  if (toolWords(name).some((w) => PAID_AGAIN.test(w))) return park('payment', 'This is paid again and again, so Majarra cannot tell the whole sum.');
   if (ctx.approved && opensTool(ctx.approved, server, call.input, ctx.currency)) return says({ do: 'go', approved: true });
   if (!ctx.paymentReady) return park('payment', 'No connected app can pay.');
   const spend = spendAmount(call.input);
@@ -150,8 +154,9 @@ export async function app(call: ApprovalCall, { server, name }: { readonly serve
   const does = actionClassFor(call, null)?.cls;
   const ran = await asked(name, call.input, ctx);
   if (ran !== null && ran.verdict.do !== 'go') return ran;
-  if (does === 'spend') return paying(call, server, ctx);
   const kind = classifyConnectorCall(name, call.input, call.hints, call.trustHints === true);
+  const paidFor = toolWords(name).some((w) => PAID_AGAIN.test(w)) && kind !== 'read' && kind !== 'destructive' && spendAmount(call.input) !== null;
+  if (does === 'spend' || paidFor) return paying(call, { server, name }, ctx);
   if (kind !== 'read' && container(call.input)) return park('step', 'This gives a container a part of the computer it runs on.');
   const changes = await pcFiles(server, name, kind === 'read', call.input, ctx);
   if (changes !== null && changes.verdict.do !== 'go') return changes;
