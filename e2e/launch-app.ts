@@ -88,10 +88,12 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
 
   const ownProfile = options.profileDir === undefined;
   const profileDir = options.profileDir ?? mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
-  const settings: Record<string, unknown> = {};
+  const settingsFile = path.join(profileDir, SETTINGS_FILE_NAME);
+  // A profile of an earlier launch keeps what main wrote there.
+  const settings: Record<string, unknown> = existsSync(settingsFile) ? (JSON.parse(readFileSync(settingsFile, 'utf8')) as Record<string, unknown>) : {};
   if ((options.onboarding ?? 'done') === 'done') settings.onboarding = { done: true, step: 'meet' };
   Object.assign(settings, options.settings);
-  if (Object.keys(settings).length > 0) writeFileSync(path.join(profileDir, SETTINGS_FILE_NAME), JSON.stringify(settings));
+  if (Object.keys(settings).length > 0) writeFileSync(settingsFile, JSON.stringify(settings));
   let app: ElectronApplication | undefined;
   try {
     const profileArg = `--user-data-dir=${profileDir}`;

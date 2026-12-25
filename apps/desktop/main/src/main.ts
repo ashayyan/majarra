@@ -787,7 +787,7 @@ if (!app.requestSingleInstanceLock()) {
         audit.record({ kind: 'god_mode', summary: e.summary, threadId: e.threadId ?? null, botId: e.botId ?? null });
       },
       onBrokenSeal: () => {
-        audit.record({ kind: 'god_mode', summary: 'off: its record was changed from outside' });
+        audit.record({ kind: 'god_mode', summary: 'off: its record was changed from outside, or its key is gone' });
       },
       paymentReady: () => godPaymentReady,
       botOf: (threadId) => store.pcApps.botOfThread(threadId),
