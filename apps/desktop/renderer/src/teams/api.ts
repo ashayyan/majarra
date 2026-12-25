@@ -4,6 +4,7 @@
  */
 import type { MajarraBridge, PendingApproval } from '../bridge';
 import { createThread } from '../chat/api';
+import { deleteChat } from '../chat/essentialsApi';
 import type { TeamDraft as TeamPayload } from '../featureRequests';
 import { startJob } from '../jobs/api';
 import { readLive, type TeamLiveView } from './live';
@@ -87,7 +88,10 @@ export async function openTeamChat(bridge: MajarraBridge, { id, name, botId }: P
   const made = await createThread(bridge, title, botId, undefined, secretOk);
   if (!made.ok) return made;
   const set = await setChatTeam(bridge, made.threadId, id);
-  return set.ok ? { ok: true, value: made.threadId } : set;
+  if (set.ok) return { ok: true, value: made.threadId };
+  // Nothing went into it, so no empty chat stays in the list.
+  void deleteChat(bridge, made.threadId, false);
+  return set;
 }
 
 /** The team works on a goal until it is reached, in a chat of its own; answers with that chat. */
@@ -95,7 +99,9 @@ export async function startTeamGoal(bridge: MajarraBridge, team: ModelTeamView, 
   const chat = await openTeamChat(bridge, team, goal, secretOk);
   if (!chat.ok) return chat;
   const started = await startJob(bridge, { threadId: chat.value, goal: goal.trim(), persist: true, ...(secretOk && { secretOk }) });
-  return started.ok ? chat : started;
+  if (started.ok) return chat;
+  void deleteChat(bridge, chat.value, false);
+  return started;
 }
 
 export const teamRuns = (bridge: MajarraBridge, teamId: string): Promise<TeamResult<TeamRunView[]>> =>

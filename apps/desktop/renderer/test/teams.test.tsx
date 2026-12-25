@@ -448,6 +448,21 @@ describe('trying and using a team', () => {
     expect(calls(invoke, 'team.save')).toHaveLength(1);
   });
 
+  it.each([
+    ['job.start', en.teamRunGoal, 'BUDGET_REACHED'],
+    ['thread.setTeam', en.teamRunGoal, 'NOT_FOUND'],
+    ['thread.setTeam', en.teamUseChat, 'NOT_FOUND'],
+  ])('leaves no empty chat behind when it cannot start: %s, by "%s"', async (refused, button, code) => {
+    const { invoke, onStarted, user } = setup({ bend: { [refused]: () => ({ ok: false, error: { code, message: '' } }) } });
+    await openReady(user, en.teamPresetBuild);
+    await user.type(screen.getByRole('textbox', { name: en.teamGoal }), 'Ship the page');
+    await press(user, button);
+    await waitFor(() => expect(calls(invoke, refused)).toHaveLength(1));
+    const { threadId } = calls(invoke, refused)[0] as { threadId: string };
+    await waitFor(() => expect(calls(invoke, 'thread.delete')).toMatchObject([{ threadId }]));
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+
   it('a saved team is one press from a chat in the list', async () => {
     const { invoke, onStarted, user } = setup();
     await user.click(await screen.findByRole('button', { name: fill('teamUseNamed', { name: 'Build and check' }) }));
