@@ -215,7 +215,7 @@ export function systemSignInDeps(resolveDeps: Pick<ResolveClaudeDeps, 'platform'
   };
 }
 
-export interface LoginTerminalDeps {
+export interface TerminalDeps {
   readonly platform: NodeJS.Platform;
   readonly spawn: (command: string, args: readonly string[], options: SpawnOptions) => { unref(): void; on(event: 'error', fn: () => void): unknown };
   /** Whether a program is on PATH (Linux terminals). */
@@ -226,51 +226,55 @@ const shQuote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
 const appleQuote = (s: string): string => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 /**
- * Open a terminal window running the CLI's own login, pointed at the profile folder when there
- * is one. The person signs in there; nothing of it reaches Majarra. Returns a problem or null.
+ * Opens a terminal window that runs one line and stays open, with these variables on top of this
+ * program's own. Returns a problem or null.
  */
-export function openLoginTerminal(engine: string, dir: string | null, deps: LoginTerminalDeps): AccountSignInProblem | null {
-  const login = LOGIN_COMMANDS[engine];
-  if (login === undefined) return 'not_a_profile';
-  const env = dir === null ? null : profileEnv(engine, dir);
-  if (dir !== null && env === null) return 'not_a_profile';
-  const childEnv = { ...process.env, ...(env ?? {}) };
-  const detached: SpawnOptions = { env: childEnv, detached: true, stdio: 'ignore' };
-  try {
-    if (deps.platform === 'win32') {
-      // `start` opens a new console window; the profile folder rides in the environment only.
-      const child = deps.spawn('cmd.exe', ['/d', '/c', 'start', '""', 'cmd.exe', '/k', login], { ...detached, windowsVerbatimArguments: true });
-      child.on('error', () => undefined);
-      child.unref();
-      return null;
-    }
-    const line = env === null ? login : `${Object.entries(env).map(([k, v]) => `${k}=${shQuote(v)}`).join(' ')} ${login}`;
-    if (deps.platform === 'darwin') {
-      // Terminal.app starts a fresh login shell, so the variable goes in the command it runs.
-      const child = deps.spawn('osascript', ['-e', `tell application "Terminal" to do script ${appleQuote(line)}`, '-e', 'tell application "Terminal" to activate'], detached);
-      child.on('error', () => undefined);
-      child.unref();
-      return null;
-    }
-    const terminals: readonly [string, readonly string[]][] = [
-      ['x-terminal-emulator', ['-e', 'sh', '-c', `${login}; exec sh`]],
-      ['gnome-terminal', ['--', 'sh', '-c', `${login}; exec sh`]],
-      ['konsole', ['-e', 'sh', '-c', `${login}; exec sh`]],
-      ['xterm', ['-e', 'sh', '-c', `${login}; exec sh`]],
-    ];
-    const found = terminals.find(([program]) => deps.has(program));
-    if (found === undefined) return 'no_terminal';
-    const child = deps.spawn(found[0], found[1], detached);
+export function openTerminalWith(line: string, env: Readonly<Record<string, string>> | null, deps: TerminalDeps, shell: 'cmd' | 'powershell' = 'cmd'): 'no_terminal' | 'failed' | null {
+  const detached: SpawnOptions = { env: { ...process.env, ...env }, detached: true, stdio: 'ignore' };
+  const open = (command: string, args: readonly string[], options = detached): null => {
+    const child = deps.spawn(command, args, options);
     child.on('error', () => undefined);
     child.unref();
     return null;
+  };
+  try {
+    if (deps.platform === 'win32') {
+      // `start` opens a new console window; the variables ride in the environment only.
+      const inside = shell === 'cmd' ? ['cmd.exe', '/k', line] : ['powershell.exe', '-NoExit', '-Command', `"${line}"`];
+      return open('cmd.exe', ['/d', '/c', 'start', '""', ...inside], { ...detached, windowsVerbatimArguments: true });
+    }
+    if (deps.platform === 'darwin') {
+      // Terminal.app starts a fresh login shell, so the variables go in the command it runs.
+      const own = [...Object.entries(env ?? {}).map(([k, v]) => `${k}=${shQuote(v)}`), line].join(' ');
+      return open('osascript', ['-e', `tell application "Terminal" to do script ${appleQuote(own)}`, '-e', 'tell application "Terminal" to activate']);
+    }
+    const terminals: readonly [string, readonly string[]][] = [
+      ['x-terminal-emulator', ['-e', 'sh', '-c', `${line}; exec sh`]],
+      ['gnome-terminal', ['--', 'sh', '-c', `${line}; exec sh`]],
+      ['konsole', ['-e', 'sh', '-c', `${line}; exec sh`]],
+      ['xterm', ['-e', 'sh', '-c', `${line}; exec sh`]],
+    ];
+    const found = terminals.find(([program]) => deps.has(program));
+    return found === undefined ? 'no_terminal' : open(...found);
   } catch {
     return 'failed';
   }
 }
 
+/**
+ * Open a terminal window running the CLI's own login, pointed at the profile folder when there
+ * is one. The person signs in there; nothing of it reaches Majarra. Returns a problem or null.
+ */
+export function openLoginTerminal(engine: string, dir: string | null, deps: TerminalDeps): AccountSignInProblem | null {
+  const login = LOGIN_COMMANDS[engine];
+  if (login === undefined) return 'not_a_profile';
+  const env = dir === null ? null : profileEnv(engine, dir);
+  if (dir !== null && env === null) return 'not_a_profile';
+  return openTerminalWith(login, env, deps);
+}
+
 /** The real terminal deps. */
-export function systemLoginDeps(): LoginTerminalDeps {
+export function systemTerminalDeps(): TerminalDeps {
   return {
     platform: process.platform,
     spawn: (command, args, options) => spawn(command, [...args], options),

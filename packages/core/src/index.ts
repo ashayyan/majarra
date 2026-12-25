@@ -96,12 +96,13 @@ export { detectClaudeCli, detectInstalledClaude, type DetectInstalledOptions } f
 export {
   resolveClaudeCommand,
   resolveCliCommand,
+  searchDirs,
   systemResolveDeps,
   type ClaudeCommand,
   type ResolveClaudeDeps,
 } from './engines/claude/resolve-claude.js';
 export { engineEnv } from './engines/engine-env.js';
-export { pictureSupport, type PictureSupport } from './engines/pictures.js';
+export { PICTURE_BYTES_MAX, pictureSupport, type PictureSupport } from './engines/pictures.js';
 export { INSTALL_COMMANDS, installLines, installShell, sameInstallLine, type InstallCommand } from './engines/install-commands.js';
 export {
   ClaudeStreamMapper,

@@ -75,6 +75,7 @@ import {
   type MeetingStore,
   TrophyError,
   type TrophyStore,
+  type EnginePicture,
   type UntrustedContext,
   draftSkillFromRecording,
   VoiceError,
@@ -183,14 +184,18 @@ import {
 } from './ipc-router.js';
 import { machineHandlers, type MachinesForIpc } from './machines.js';
 import { boardHandlers } from './board-handlers.js';
+import type { BoardsForIpc } from './boards.js';
 import { chatHandlers } from './chat-handlers.js';
 import { godModeHandlers, type GodModeForIpc } from './god-handlers.js';
-import { modelHandlers } from './model-handlers.js';
+import { modelHandlers, type ModelToolsForIpc } from './model-handlers.js';
 import type { ChatEssentials } from './chat-essentials.js';
 import { createStopAll, stopParts, type StopAll } from './kill-switch.js';
 import { orchestraHandlers } from './orchestra-handlers.js';
 import type { OrchestraForIpc } from './orchestra.js';
 import { sheetHandlers } from './sheet-handlers.js';
+import type { SheetService } from './sheets.js';
+import type { LibraryService } from './library.js';
+import type { PersonWords } from './research.js';
 import { auditCopyJson, auditCopyName, type AuditSaver } from './audit-export.js';
 import type { OnboardingSettings } from './onboarding.js';
 import type { AutoReviewSettings, YesRulesSettings } from './yes-rules.js';
@@ -399,9 +404,23 @@ export interface HandlerContext {
     url?: (url: string) => Promise<AttachPickResponse>;
     /** Composer audit: what the person dropped or pasted on the box, as bytes. Without it attach.drop is NOT_IMPLEMENTED. */
     drop?: (entries: readonly AttachDropEntry[]) => Promise<AttachPickResponse>;
-    read: (ids: readonly string[]) => UntrustedContext;
+    /** `withPictures`: `pictures` goes along with the message, so its images are not said to be out of sight. */
+    read: (ids: readonly string[], withPictures?: boolean) => UntrustedContext;
+    /** The attached images, for a model that sees them. They are nowhere once `forget` is called. */
+    pictures: (ids: readonly string[]) => readonly EnginePicture[];
     forget: (ids: readonly string[]) => void;
   };
+  /** Boards (2026-12-24). Without them, board.* and viz.save answer NOT_IMPLEMENTED. */
+  boards?: BoardsForIpc;
+  /** Spreadsheets, and the library with its folders (2026-12-24). Without them their channels answer NOT_IMPLEMENTED. */
+  sheets?: SheetService;
+  library?: LibraryService;
+  /** What models can do beyond words (2026-12-24). Without it their channels answer NOT_IMPLEMENTED. */
+  modelTools?: ModelToolsForIpc;
+  /** Added to a message sent with research on. Without it such a message is refused. */
+  researchNote?: string;
+  /** What the person typed in each chat, for the links web research may open. */
+  personWords?: Pick<PersonWords, 'note'>;
   /**
    * P12-G1: what is coming that Majarra offers to take (core Foresight). Without it the offers
    * list is empty: offers need a connected calendar or mail, and they never act.
@@ -1293,7 +1312,7 @@ function oneRoutine(r: Routine): Routine {
 }
 
 /** Store and scheduler refusals become IPC codes; ROUTINE_INVALID cannot pass the IPC schema, so it stays INTERNAL. */
-function routineCall<T>(fn: () => T): T {
+export function routineCall<T>(fn: () => T): T {
   try {
     return fn();
   } catch (error) {
@@ -1325,7 +1344,7 @@ function orchestraError(error: unknown): unknown {
  * What thread.send's refusals become over IPC, shared with routine.runNow: busy, a bot at its
  * budget, a room or routine at its cap (only schema-checked figures cross), an empty room.
  */
-function sendError(error: unknown): unknown {
+export function sendError(error: unknown): unknown {
   if (error instanceof ThreadNotFoundError) return new NotFoundError();
   if (error instanceof ThreadBusyError) return new BusyError();
   if (error instanceof BotBudgetReachedError) {
@@ -2242,7 +2261,7 @@ function forgettingBrowser(del: IpcHandlers['bot.delete'], browser: BrowserForIp
 /** The composer's main side: a chat's apps, the file viewer, a bot's sandboxed HTML visual. */
 export interface ComposerForIpc {
   chatTools: ChatToolsForIpc;
-  fileView: Pick<FileViewService, 'openAttachment' | 'openNamed' | 'pick' | 'save'>;
+  fileView: Pick<FileViewService, 'openAttachment' | 'openNamed' | 'openKept' | 'pick' | 'save'>;
   /** Keep a bot's HTML visual; answers its frame address. */
   frame: (html: string) => string;
 }
@@ -2268,7 +2287,7 @@ function composerHandlers(
     'fileView.open': async (request) => {
       if ('attachmentId' in request) return composer.fileView.openAttachment(request.attachmentId);
       if ('pick' in request) return composer.fileView.pick();
-      if ('libraryId' in request || 'root' in request) throw new NotImplementedError('fileView.open');
+      if ('libraryId' in request || 'root' in request) return composer.fileView.openKept(request);
       return composer.fileView.openNamed(request.threadId, request.path);
     },
     'fileView.save': async ({ token, text }) => composer.fileView.save(token, text),
@@ -3045,10 +3064,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'botSessions.signOutAll': signOutAllBotSessions,
       ...teamHandlers(ctx.teams, notYet),
       ...orchestra,
-      ...boardHandlers(notYet),
-      ...sheetHandlers(notYet),
+      ...boardHandlers(notYet, ctx.boards),
+      ...sheetHandlers(notYet, ctx),
       ...chatHandlers(notYet, { chat: ctx.chat, sendError }),
-      ...modelHandlers(notYet),
+      ...modelHandlers(notYet, ctx.modelTools),
       'documents.list': listDocuments,
       'documents.get': getDocument,
       'documents.keep': keepDocument,
@@ -3102,6 +3121,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'thread.queue.add': async ({ threadId, text }) => {
           try {
             const { queued, runId } = queueOf.queueMessage(threadId, text);
+            ctx.personWords?.note(threadId, text);
             return { queued, runId, problem: null };
           } catch (error) {
             if (error instanceof QueueError && error.code === 'QUEUE_FULL') return { queued: queueOf.queuedMessages(threadId), runId: null, problem: 'full' as const };
@@ -3126,6 +3146,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         // P7-B1 steering: a note the live run reads at its next step; never an approval's answer.
         'thread.queue.steer': async ({ threadId, text }) => {
           try {
+            ctx.personWords?.note(threadId, text);
             return await queueOf.steer(threadId, text);
           } catch (error) {
             if (error instanceof QueueError && error.code === 'THREAD_NOT_FOUND') throw new NotFoundError();
@@ -3265,10 +3286,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'botSessions.signOutAll': signOutAllBotSessions,
     ...teamHandlers(ctx.teams, notYet),
     ...orchestra,
-    ...boardHandlers(notYet),
-    ...sheetHandlers(notYet),
+    ...boardHandlers(notYet, ctx.boards),
+    ...sheetHandlers(notYet, ctx),
     ...chatHandlers(notYet, { chat: ctx.chat, sendError }),
-    ...modelHandlers(notYet),
+    ...modelHandlers(notYet, ctx.modelTools),
     'documents.list': listDocuments,
     'documents.get': getDocument,
     'documents.keep': keepDocument,
@@ -3320,13 +3341,15 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       return summary;
     },
     'thread.send': async ({ threadId, text, attachments, research }) => {
-      if (research) throw new NotImplementedError('thread.send');
+      if (research && (!orchestrator || ctx.researchNote === undefined)) throw new NotImplementedError('thread.send');
       // P12-O3: attached files go as outside text, so the chat is untrusted from this message on.
       let context: UntrustedContext | undefined;
+      let pictures: readonly EnginePicture[] = [];
       if (attachments) {
         if (!ctx.attachments || !orchestrator) throw new NotImplementedError('thread.send');
         try {
-          context = ctx.attachments.read(attachments);
+          context = ctx.attachments.read(attachments, true);
+          pictures = ctx.attachments.pictures(attachments);
         } catch (error) {
           if (error instanceof AttachmentNotFoundError) throw new NotFoundError();
           throw error;
@@ -3337,7 +3360,14 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       try {
         // The reply streams on run.event; the response stays the stored user message.
         if (!orchestrator) return threads.send({ threadId, text });
-        const { message } = orchestrator.send({ threadId, text, ...(context && { context }) });
+        ctx.personWords?.note(threadId, text);
+        const { message } = orchestrator.send({
+          threadId,
+          text,
+          ...(context && { context }),
+          ...(pictures.length > 0 && { pictures }),
+          ...(research && { note: ctx.researchNote }),
+        });
         // Sent: the files are forgotten. A refused message keeps them for the next try.
         if (attachments) ctx.attachments?.forget(attachments);
         return message;
@@ -3353,6 +3383,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       if (!orchestrator) throw new NotImplementedError('thread.fork');
       try {
         const { thread, message } = text === undefined ? orchestrator.fork({ threadId, messageId }) : orchestrator.fork({ threadId, messageId, text });
+        if (text !== undefined) ctx.personWords?.note(thread.id, text);
         return { thread, message };
       } catch (error) {
         if (error instanceof ThreadForkError) throw new NotFoundError();

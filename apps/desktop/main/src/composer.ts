@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  CHAT_TOOLS_MAX,
   documentFormatOf,
   FILE_VIEW_BYTES_MAX,
   FILE_VIEW_FRAME_PREFIX,
@@ -9,9 +10,13 @@ import {
   type ChatToolsResponse,
   type FileViewFormat,
   type FileViewOpenResponse,
+  type FileViewProblem,
   type FileViewSaveResponse,
 } from '@majarra/shared';
-import { inspectDocument, type ChatToolChoices } from '@majarra/core';
+import { imageFormatOf, inspectDocument, type ChatToolChoices } from '@majarra/core';
+import type { ToOpen } from './library.js';
+import type { OpenedSheet, SheetService } from './sheets.js';
+import { WORKSPACE_TOOL_ID } from './workspace-tools.js';
 
 /**
  * The composer (2026-12-19), main's side. Main keeps every path: the renderer opens a file by an
@@ -19,7 +24,8 @@ import { inspectDocument, type ChatToolChoices } from '@majarra/core';
  * dialog, and gets back a token and the text. A save checks the file again before writing.
  *
  * A bot's HTML visual and a PDF are served at app://majarra/frames/<token> with their own strict
- * policy: the HTML may run inline script in an opaque, sandboxed origin with no network at all.
+ * policy: the HTML may run inline script in an opaque, sandboxed origin with no network at all. A
+ * picture is served the same way and may do nothing. A spreadsheet opens as a book (sheets.ts).
  */
 
 /** Frames kept at once; the oldest goes first. */
@@ -42,9 +48,19 @@ export const VIZ_FRAME_POLICY = [
   'sandbox allow-scripts',
 ].join('; ');
 
-type Frame = { kind: 'html'; html: string } | { kind: 'pdf'; bytes: Uint8Array };
+/** The pictures the viewer shows. An SVG is a page that can hold script, so it is not one of them. */
+const PICTURES = {
+  PNG: { end: '.png', type: 'image/png' },
+  JPEG: { end: '.jpg', type: 'image/jpeg' },
+  WebP: { end: '.webp', type: 'image/webp' },
+} as const;
+const PICTURE_POLICY = "default-src 'none'; sandbox";
 
-/** HTML visuals and PDFs the viewer shows, by token. */
+type Frame = { kind: 'html'; html: string } | { kind: 'pdf'; bytes: Uint8Array } | { kind: 'image'; format: keyof typeof PICTURES; bytes: Uint8Array };
+
+const endOf = (frame: Frame): string => (frame.kind === 'html' ? '' : frame.kind === 'pdf' ? '.pdf' : PICTURES[frame.format].end);
+
+/** HTML visuals, PDFs and pictures the viewer shows, by token. */
 export class FrameStore {
   readonly #frames = new Map<string, Frame>();
   readonly #newId: () => string;
@@ -62,15 +78,15 @@ export class FrameStore {
     }
     const token = this.#newId();
     this.#frames.set(token, frame);
-    return `${FILE_VIEW_FRAME_PREFIX}${token}${frame.kind === 'pdf' ? '.pdf' : ''}`;
+    return `${FILE_VIEW_FRAME_PREFIX}${token}${endOf(frame)}`;
   }
 
   /** The response for an app:// request that is a frame address, or null when it is not one. */
   response(url: string): Response | null {
     if (!url.startsWith(FILE_VIEW_FRAME_PREFIX)) return null;
-    const match = /^([0-9a-f-]{36})(\.pdf)?$/.exec(url.slice(FILE_VIEW_FRAME_PREFIX.length).split(/[?#]/, 1)[0] ?? '');
+    const match = /^([0-9a-f-]{36})(\.[a-z]+)?$/.exec(url.slice(FILE_VIEW_FRAME_PREFIX.length).split(/[?#]/, 1)[0] ?? '');
     const frame = match ? this.#frames.get(match[1] ?? '') : undefined;
-    if (!match || !frame || (frame.kind === 'pdf') !== (match[2] !== undefined)) return new Response('Not found', { status: 404 });
+    if (!match || !frame || endOf(frame) !== (match[2] ?? '')) return new Response('Not found', { status: 404 });
     if (frame.kind === 'html') {
       return new Response(frame.html, {
         headers: {
@@ -81,14 +97,15 @@ export class FrameStore {
         },
       });
     }
+    const type = frame.kind === 'pdf' ? { 'content-type': 'application/pdf' } : { 'content-type': PICTURES[frame.format].type, 'content-security-policy': PICTURE_POLICY };
     return new Response(new Uint8Array(frame.bytes), {
-      headers: { 'content-type': 'application/pdf', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' },
+      headers: { ...type, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' },
     });
   }
 }
 
 /** True for a frame address a subframe of the window may load. */
-export const isFrameUrl = (url: string): boolean => /^app:\/\/majarra\/frames\/[0-9a-f-]{36}(?:\.pdf)?$/.test(url);
+export const isFrameUrl = (url: string): boolean => /^app:\/\/majarra\/frames\/[0-9a-f-]{36}(?:\.(?:pdf|png|jpg|webp))?$/.test(url);
 
 const TEXT_EXTENSIONS = new Set([
   'txt', 'log', 'xml', 'html', 'htm', 'yaml', 'yml', 'ini', 'toml', 'sql', 'srt', 'vtt', 'tex',
@@ -100,11 +117,16 @@ const TEXT_EXTENSIONS = new Set([
 export function fileViewFormatOf(name: string): FileViewFormat | null {
   const dot = name.lastIndexOf('.');
   const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-  if (ext === 'csv' || ext === 'tsv' || ext === 'pdf') return ext;
+  if (ext === 'pdf') return ext;
+  if (ext === 'xlsx' || ext === 'xlsm' || ext === 'csv' || ext === 'tsv') return 'sheet';
+  if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'webp') return 'image';
   if (ext === 'md' || ext === 'markdown') return 'markdown';
   if (ext === 'json' || ext === 'jsonl') return 'json';
   return TEXT_EXTENSIONS.has(ext) ? 'text' : null;
 }
+
+/** Whether a file of this name holds text, so that the viewer may write some in it. */
+const holdsText = (name: string): boolean => /\.[ct]sv$/i.test(name) || ['text', 'markdown', 'json'].includes(fileViewFormatOf(name) ?? '');
 
 /** Bytes as text, or null when they are not UTF-8 text. */
 function asText(bytes: Uint8Array): string | null {
@@ -142,6 +164,9 @@ export interface FileViewDeps {
   showOpenDialog: (options: { title: string; defaultPath: string; properties: ['openFile'] }) => Promise<{ canceled: boolean; filePaths: string[] }>;
   showSaveDialog: (options: { title: string; defaultPath: string }) => Promise<{ canceled: boolean; filePath?: string | undefined }>;
   defaultDir: () => string;
+  sheets: Pick<SheetService, 'openPath' | 'openBytes'>;
+  /** Where a file of the library or of a folder is (LibraryService.toOpen). */
+  toOpen: (of: ToOpen) => Promise<{ readonly ok: true; readonly path: string; readonly threadId: string | null } | { readonly ok: false; readonly problem: FileViewProblem }>;
   fs?: FileFs;
   newId?: () => string;
 }
@@ -185,7 +210,7 @@ export class FileViewService {
     const source = this.#sources.get(attachmentId);
     if (!source) return { ok: false, problem: 'gone' };
     if ('bytes' in source) return this.#show(source.name, source.bytes, null, null);
-    return this.#openPath(source.path);
+    return this.#openPath(source.path, null);
   }
 
   /** A path a reply named: relative to the chat's own folder, or absolute inside it. */
@@ -201,27 +226,33 @@ export class FileViewService {
       return { ok: false, problem: 'gone' };
     }
     if (!isInside(base, target)) return { ok: false, problem: 'outside' };
-    return this.#openPath(target);
+    return this.#openPath(target, threadId);
+  }
+
+  /** A file of the library, or one in a folder the person gave. */
+  async openKept(of: ToOpen): Promise<FileViewOpenResponse> {
+    const found = await this.#deps.toOpen(of);
+    return found.ok ? this.#openPath(found.path, found.threadId) : found;
   }
 
   async pick(): Promise<FileViewOpenResponse> {
     const answer = await this.#deps.showOpenDialog({ title: WORDS.open, defaultPath: this.#deps.defaultDir(), properties: ['openFile'] });
     const picked = answer.filePaths[0];
     if (answer.canceled || picked === undefined) return { ok: false, problem: 'canceled' };
-    return this.#openPath(picked);
+    return this.#openPath(picked, null);
   }
 
   async save(token: string, text: string): Promise<FileViewSaveResponse> {
     const open = this.#open.get(token);
     if (!open) return { ok: false, problem: 'gone' };
-    if (open.format === 'pdf') return { ok: false, problem: 'not_supported' };
+    if (open.format === 'pdf' || open.format === 'image') return { ok: false, problem: 'not_supported' };
     if (text.length > FILE_VIEW_TEXT_MAX) return { ok: false, problem: 'too_large' };
     let target = open.path;
     if (target === null) {
       const answer = await this.#deps.showSaveDialog({ title: WORDS.save, defaultPath: path.join(this.#deps.defaultDir(), open.name) });
       if (answer.canceled || !answer.filePath) return { ok: false, problem: 'canceled' };
       target = answer.filePath;
-      if (fileViewFormatOf(target) === null) return { ok: false, problem: 'not_supported' };
+      if (!holdsText(target)) return { ok: false, problem: 'not_supported' };
     } else {
       try {
         const now = await this.#fs.lstat(target);
@@ -242,7 +273,7 @@ export class FileViewService {
     }
   }
 
-  async #openPath(filePath: string): Promise<FileViewOpenResponse> {
+  async #openPath(filePath: string, threadId: string | null): Promise<FileViewOpenResponse> {
     let stat;
     try {
       stat = await this.#fs.lstat(filePath);
@@ -250,8 +281,10 @@ export class FileViewService {
       return { ok: false, problem: 'gone' };
     }
     if (!stat.isFile() || stat.isSymbolicLink()) return { ok: false, problem: 'unreadable' };
+    const format = fileViewFormatOf(path.basename(filePath));
+    if (format === null) return { ok: false, problem: 'not_supported' };
+    if (format === 'sheet') return openBook(await this.#deps.sheets.openPath(filePath, threadId));
     if (stat.size > FILE_VIEW_BYTES_MAX) return { ok: false, problem: 'too_large' };
-    if (fileViewFormatOf(path.basename(filePath)) === null) return { ok: false, problem: 'not_supported' };
     let bytes: Uint8Array;
     try {
       bytes = await this.#fs.readFile(filePath);
@@ -261,9 +294,10 @@ export class FileViewService {
     return this.#show(path.basename(filePath), bytes, filePath, { size: stat.size, mtimeMs: stat.mtimeMs });
   }
 
-  #show(name: string, bytes: Uint8Array, filePath: string | null, stamp: Open['stamp']): FileViewOpenResponse {
+  async #show(name: string, bytes: Uint8Array, filePath: string | null, stamp: Open['stamp']): Promise<FileViewOpenResponse> {
     const format = fileViewFormatOf(name);
     if (format === null) return { ok: false, problem: 'not_supported' };
+    if (format === 'sheet') return openBook(await this.#deps.sheets.openBytes(name, bytes, null));
     if (bytes.byteLength > FILE_VIEW_BYTES_MAX) return { ok: false, problem: 'too_large' };
     let text: string;
     let frameUrl: string | undefined;
@@ -271,6 +305,11 @@ export class FileViewService {
       const read = inspectDocument(bytes, 'pdf');
       text = read.ok ? read.text.slice(0, FILE_VIEW_TEXT_MAX) : '';
       frameUrl = this.#deps.frames.put({ kind: 'pdf', bytes });
+    } else if (format === 'image') {
+      const picture = imageFormatOf(bytes);
+      if (picture === null || picture === 'GIF') return { ok: false, problem: 'unreadable' };
+      text = '';
+      frameUrl = this.#deps.frames.put({ kind: 'image', format: picture, bytes });
     } else {
       const decoded = asText(bytes);
       if (decoded === null) return { ok: false, problem: 'unreadable' };
@@ -280,7 +319,7 @@ export class FileViewService {
     cap(this.#open);
     const token = this.#newId();
     this.#open.set(token, { name, format, path: filePath, stamp });
-    const pdf = format === 'pdf';
+    const fixed = format === 'pdf' || format === 'image';
     return {
       ok: true,
       file: {
@@ -290,11 +329,18 @@ export class FileViewService {
         bytes: bytes.byteLength,
         text,
         ...(frameUrl !== undefined && { frameUrl }),
-        canSave: !pdf,
-        savesAs: !pdf && filePath === null,
+        canSave: !fixed,
+        savesAs: !fixed && filePath === null,
       },
     };
   }
+}
+
+/** An open book as the viewer hears of it: it asks for the cells itself. */
+function openBook(opened: OpenedSheet): FileViewOpenResponse {
+  if (!opened.ok) return opened;
+  const { book, bytes } = opened;
+  return { ok: true, file: { token: book.token, name: book.name, format: 'sheet', bytes, text: '', canSave: !book.readOnly, savesAs: book.savesAs, book } };
 }
 
 function cap<V>(map: Map<string, V>): void {
@@ -305,13 +351,15 @@ function cap<V>(map: Map<string, V>): void {
   }
 }
 
+type ToolSource = { readonly id: string; readonly name: string; readonly local: boolean };
+
+/** Files and commands for a model that has none of its own: turned off for a chat like an app. */
+const WORKSPACE: ToolSource = { id: WORKSPACE_TOOL_ID, name: 'Files and commands', local: true };
+
 /** chatTools.get / chatTools.set: the connected apps and whether this chat may use each. */
-export function chatToolsView(
-  sources: readonly { id: string; name: string; local: boolean }[],
-  off: ReadonlySet<string>,
-): ChatToolsResponse {
+export function chatToolsView(sources: readonly ToolSource[], off: ReadonlySet<string>): ChatToolsResponse {
   return {
-    tools: sources.slice(0, 100).map((s) => ({ id: s.id.slice(0, 200), name: (s.name || s.id).slice(0, 200), local: s.local, on: !off.has(s.id) })),
+    tools: sources.slice(0, CHAT_TOOLS_MAX).map((s) => ({ id: s.id.slice(0, 200), name: (s.name || s.id).slice(0, 200), local: s.local, on: !off.has(s.id) })),
   };
 }
 
@@ -320,20 +368,28 @@ export interface ChatToolsForIpc {
   set(threadId: string, off: readonly string[]): ChatToolsResponse;
 }
 
-export function createChatTools(sources: () => readonly { id: string; name: string; local: boolean }[], choices: ChatToolChoices): ChatToolsForIpc {
-  const list = () => {
+export interface ChatToolsDeps {
+  readonly sources: () => readonly ToolSource[];
+  readonly choices: ChatToolChoices;
+  /** Whether a model of the chat takes files and commands from Majarra. */
+  readonly workspaceIn: (threadId: string) => boolean;
+}
+
+export function createChatTools({ sources, choices, workspaceIn }: ChatToolsDeps): ChatToolsForIpc {
+  const list = (threadId: string | null): readonly ToolSource[] => {
+    const own = threadId !== null && workspaceIn(threadId) ? [WORKSPACE] : [];
     try {
-      return sources();
+      return [...own, ...sources()];
     } catch {
-      return [];
+      return own;
     }
   };
   return {
-    get: (threadId) => chatToolsView(list(), threadId === null ? new Set() : choices.off(threadId)),
+    get: (threadId) => chatToolsView(list(threadId), threadId === null ? new Set() : choices.off(threadId)),
     set: (threadId, off) => {
-      const known = new Set(list().map((s) => s.id));
+      const known = new Set(list(threadId).map((s) => s.id));
       choices.set(threadId, [...new Set(off)].filter((id) => known.has(id)));
-      return chatToolsView(list(), choices.off(threadId));
+      return chatToolsView(list(threadId), choices.off(threadId));
     },
   };
 }

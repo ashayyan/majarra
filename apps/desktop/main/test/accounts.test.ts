@@ -14,7 +14,7 @@ import {
   probeSignIn,
   profileDirFor,
   writeHandoverFile,
-  type LoginTerminalDeps,
+  type TerminalDeps,
   type SignInProbeDeps,
 } from '../src/accounts.js';
 import { createDefaultHandlers, NotFoundError, NotImplementedError } from '../src/handlers.js';
@@ -173,7 +173,7 @@ describe('accounts.* handlers', () => {
 describe('openLoginTerminal', () => {
   const deps = (platform: NodeJS.Platform, has: readonly string[] = []) => {
     const calls: { command: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
-    const d: LoginTerminalDeps = {
+    const d: TerminalDeps = {
       platform,
       has: (p) => has.includes(p),
       spawn: (command, args, options) => {

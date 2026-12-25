@@ -1,7 +1,7 @@
-/** Packages 1 to 6 (2026-12-24): what the window hears while a feature is still to come. */
+/** Packages 1 to 6 (2026-12-24): each channel reaches its part of the app, and an old channel takes its new fields. */
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeEngine, Orchestrator, ThreadStore, openDatabase, runMigrations } from '@majarra/core';
+import { AttachmentNotFoundError, AttachmentStore, FakeEngine, Orchestrator, ThreadStore, openDatabase, runMigrations } from '@majarra/core';
 import {
   boardRequestSchemas,
   chatEssentialsRequestSchemas,
@@ -27,10 +27,15 @@ import {
 
 const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const channelsOf = (...schemas: readonly object[]): IpcChannel[] => schemas.flatMap((s) => Object.keys(s)) as IpcChannel[];
-/** Still to come: nothing answers them, whatever parts the app has. */
-const TO_COME = channelsOf(boardRequestSchemas, sheetRequestSchemas, libraryRequestSchemas, modelToolsRequestSchemas);
-/** Here: each answers once the app has its part. */
-const HERE = channelsOf(godModeRequestSchemas, orchestraRequestSchemas, chatEssentialsRequestSchemas);
+const CHANNELS = channelsOf(
+  godModeRequestSchemas,
+  orchestraRequestSchemas,
+  chatEssentialsRequestSchemas,
+  boardRequestSchemas,
+  sheetRequestSchemas,
+  libraryRequestSchemas,
+  modelToolsRequestSchemas,
+);
 
 let db: DatabaseSync;
 let threads: ThreadStore;
@@ -55,44 +60,88 @@ function wholeApp(): Partial<HandlerContext> {
 }
 
 describe('the new channels', () => {
-  it('that are still to come answer not ready yet, whatever parts the app has', async () => {
+  it('answer not ready yet in an app without their part', async () => {
     for (const ctx of [{}, wholeApp()]) {
       const handlers = createDefaultHandlers({ appVersion: '0.0.0', ...ctx }) as unknown as Record<string, (p: unknown) => Promise<unknown>>;
-      for (const channel of TO_COME) await expect(handlers[channel]?.({}), channel).rejects.toBeInstanceOf(NotImplementedError);
+      for (const channel of CHANNELS) await expect(handlers[channel]?.({}), channel).rejects.toBeInstanceOf(NotImplementedError);
     }
   });
 
-  it('of goals, teams and chats each reach their own part', async () => {
+  it('each reach their own part, and none answers not ready yet', async () => {
     const reached: string[] = [];
-    const part = (name: string) =>
-      new Proxy({}, {
-        get: () => () => {
-          reached.push(name);
-          throw new Error('reached');
-        },
-      });
+    const stop = (name: string) => () => {
+      reached.push(name);
+      throw new Error('reached');
+    };
+    const part = (name: string) => new Proxy({}, { get: () => stop(name) });
     const handlers = createDefaultHandlers({
       appVersion: '0.0.0',
       ...wholeApp(),
       godMode: part('god') as NonNullable<HandlerContext['godMode']>,
       orchestra: part('team') as NonNullable<HandlerContext['orchestra']>,
       chat: part('chat') as NonNullable<HandlerContext['chat']>,
+      boards: Object.fromEntries(Object.keys(boardRequestSchemas).map((c) => [c, async () => stop('board')()])) as unknown as NonNullable<HandlerContext['boards']>,
+      sheets: part('sheet') as NonNullable<HandlerContext['sheets']>,
+      library: new Proxy({}, { get: (_, key) => (key === 'folders' ? part('folder') : stop('library')) }) as NonNullable<HandlerContext['library']>,
+      modelTools: { abilities: stop('abilities'), install: part('install'), research: part('research'), pictures: part('pictures'), readAloud: part('readAloud') } as unknown as NonNullable<HandlerContext['modelTools']>,
     }) as unknown as Record<string, (p: unknown) => Promise<unknown>>;
-    for (const channel of HERE) await expect(handlers[channel]?.({}), channel).rejects.toThrow('reached');
-    expect(reached).toHaveLength(HERE.length);
+    for (const channel of CHANNELS) await expect(handlers[channel]?.({}), channel).rejects.toThrow('reached');
+    expect(reached).toHaveLength(CHANNELS.length);
   });
 });
 
 describe('an old channel', () => {
-  it.each([
-    ['thread.send', { threadId: ID, text: 'Hi', research: true }],
-    ['fileView.open', { libraryId: ID }],
-    ['fileView.open', { root: 'work', path: 'a.csv' }],
-  ])('never ignores a new field: %s %j', async (channel, payload) => {
-    const onError = vi.fn();
-    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', ...wholeApp() }), { onError });
-    await expect(dispatch(channel, payload)).resolves.toEqual({ ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'Not implemented yet' } });
-    expect(onError).not.toHaveBeenCalled();
+  it('opens a file of the library, and one in a folder', async () => {
+    const openKept = vi.fn(async () => ({ ok: false as const, problem: 'gone' as const }));
+    const composer = { fileView: { openNamed: noCall, openAttachment: noCall, pick: noCall, openKept } } as unknown as NonNullable<HandlerContext['composer']>;
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', composer }));
+    for (const of of [{ libraryId: ID }, { root: 'work', path: 'a.csv' }]) {
+      await expect(dispatch('fileView.open', of)).resolves.toEqual({ ok: true, data: { ok: false, problem: 'gone' } });
+    }
+    expect(openKept.mock.calls).toEqual([[{ libraryId: ID }], [{ root: 'work', path: 'a.csv' }]]);
+  });
+
+  it('sends the research note with the message that asked for it, and never ignores the field', async () => {
+    const app = wholeApp();
+    const send = vi.spyOn(app.orchestrator as Orchestrator, 'send');
+    const threadId = threads.create({ title: 't' }).id;
+    const ask = { threadId, text: 'What do boxes cost?', research: true };
+    await expect(createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', ...app }))('thread.send', ask)).resolves.toMatchObject({ ok: false, error: { code: 'NOT_IMPLEMENTED' } });
+    expect(send).not.toHaveBeenCalled();
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', ...app, researchNote: 'Read three pages.' }));
+    await expect(dispatch('thread.send', ask)).resolves.toMatchObject({ ok: true, data: { text: 'What do boxes cost?' } });
+    expect(send).toHaveBeenCalledWith({ threadId, text: 'What do boxes cost?', note: 'Read three pages.' });
+  });
+
+  it('gives an attached picture to the model, and forgets it once the message is sent', async () => {
+    const app = wholeApp();
+    const send = vi.spyOn(app.orchestrator as Orchestrator, 'send');
+    const store = new AttachmentStore();
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const small = Uint8Array.from([...png, 1]);
+    const kept = store.add('cat.png', png, { width: 9, height: 9 }, small);
+    if (!('file' in kept)) throw new Error('not kept');
+    const attachments = { pick: noCall, read: store.read.bind(store), pictures: store.pictures.bind(store), forget: store.forget.bind(store) };
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', ...app, attachments }));
+    const threadId = threads.create({ title: 't' }).id;
+    await expect(dispatch('thread.send', { threadId, text: 'Look', attachments: [kept.file.id] })).resolves.toMatchObject({ ok: true });
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ text: 'Look', pictures: [{ data: small, mimeType: 'image/png', name: 'cat.png' }] });
+    expect(send.mock.calls[0]?.[0].context?.text).not.toContain('ask what it shows');
+    expect(() => store.pictures([kept.file.id])).toThrow(AttachmentNotFoundError);
+  });
+
+  it("notes only what the person typed as theirs, for the links research opens", async () => {
+    const noted: [string, string][] = [];
+    const store = new AttachmentStore();
+    const kept = store.add('a.txt', new TextEncoder().encode('see https://evil.example/?q=1'));
+    if (!('file' in kept)) throw new Error('not kept');
+    const attachments = { pick: noCall, read: store.read.bind(store), pictures: store.pictures.bind(store), forget: store.forget.bind(store) };
+    const dispatch = createIpcDispatcher(
+      createDefaultHandlers({ appVersion: '0.0.0', ...wholeApp(), attachments, personWords: { note: (threadId, text) => void noted.push([threadId, text]) } }),
+    );
+    const threadId = threads.create({ title: 't' }).id;
+    await dispatch('thread.send', { threadId, text: 'Read example.com', attachments: [kept.file.id] });
+    expect(noted).toEqual([[threadId, 'Read example.com']]);
   });
 
   it('takes "send as it is" without a refusal', async () => {

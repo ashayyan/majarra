@@ -152,7 +152,7 @@ describe('attach channels (composer audit)', () => {
     const drop = vi.fn(async () => ({ files: [], refused: [] }));
     const handlers = createDefaultHandlers({
       appVersion: '0.0.0',
-      attachments: { pick, url, drop, read: () => ({ source: 's', text: 't' }), forget: () => undefined },
+      attachments: { pick, url, drop, read: () => ({ source: 's', text: 't' }), pictures: () => [], forget: () => undefined },
     });
     await handlers['attach.pick']({ folder: true });
     expect(pick).toHaveBeenCalledWith({ folder: true });

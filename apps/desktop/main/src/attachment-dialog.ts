@@ -59,8 +59,8 @@ export interface AttachDialogAnswer {
   filePaths: string[];
 }
 
-/** An image's thumbnail as a data address and its pixel size, or null when it is not one main can read. */
-export type MakeThumbnail = (bytes: Uint8Array) => { dataUrl: string; width: number; height: number } | null;
+/** An image's thumbnail as a data address, its pixel size and the copy a model gets, or null when it is not one main can read. */
+export type MakeThumbnail = (bytes: Uint8Array) => { dataUrl: string; width: number; height: number; sent?: Uint8Array } | null;
 
 export interface WalkedEntry {
   /** From the picked folder, with forward slashes. */
@@ -139,7 +139,7 @@ function keepOne(
       made = null;
     }
   }
-  const kept = store.add(name, bytes, made ? { width: made.width, height: made.height } : undefined);
+  const kept = store.add(name, bytes, made ? { width: made.width, height: made.height } : undefined, made?.sent);
   if (!('file' in kept) || kept.file.kind !== 'image' || !made) return kept;
   if (made.dataUrl.length > ATTACH_THUMB_MAX || !ATTACH_THUMB_PATTERN.test(made.dataUrl)) return kept;
   return { file: { ...kept.file, thumb: made.dataUrl } };

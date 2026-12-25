@@ -1,4 +1,4 @@
-import { API_ENGINES, DEEP_LINK_SCHEME, GITHUB_MCP_URL, JOB_GOAL_MAX, type ApiEngineId, type NotifyKind } from '@majarra/shared';
+import { API_ENGINES, DEEP_LINK_SCHEME, GITHUB_MCP_URL, isApiEngine, JOB_GOAL_MAX, type ApiEngineId, type NotifyKind } from '@majarra/shared';
 import {
   app,
   BrowserWindow,
@@ -122,6 +122,16 @@ import {
   withDocumentTools,
   withMeetingTools,
   AttachmentStore,
+  BoardReach,
+  BoardTools,
+  withBoardTools,
+  SheetTools,
+  withSheetTools,
+  PictureApi,
+  PictureSpend,
+  PictureTools,
+  withPictureTools,
+  withResearchTools,
   readAttachUrl,
   PcControl,
   createGodMode,
@@ -162,7 +172,6 @@ import {
   isBotIdForPartition,
   createApiBotEngine,
   DevinEngine,
-  type ApiEngine,
   AccountStore,
   AccountSwitcher,
   profileEnv,
@@ -176,7 +185,17 @@ import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createE2ePointer, createE2eShortcuts } from './e2e-hooks.js';
-import { createDefaultHandlers, toJobView } from './handlers.js';
+import { createAbilities, workspaceNeeded, type ChatEnginesDeps } from './abilities.js';
+import { createBoards, createVisualSaver, openBoards } from './boards.js';
+import { createDefaultHandlers, routineCall, sendError, toJobView } from './handlers.js';
+import { createLibrary } from './library.js';
+import { createThumbnail } from './picture-sizes.js';
+import { openPictureSettings } from './pictures.js';
+import { openReadAloud } from './read-aloud.js';
+import { createResearch, PersonWords } from './research.js';
+import { createSheets } from './sheets.js';
+import { createToolInstall } from './tool-install.js';
+import { createChatWorkspace, forItsChat, WORKSPACE_TOOL_ID } from './workspace-tools.js';
 import { createChatDelete } from './chat-delete.js';
 import { createChatEssentials } from './chat-essentials.js';
 import { createChatSaver } from './chat-export.js';
@@ -199,7 +218,7 @@ import { AskBar, askBarBounds, askBarTitle, openAskBarSettings, sendAskBarDraft,
 import { DeepLinkInbox, findDeepLink } from './deep-links.js';
 import { createAuditSaver } from './audit-export.js';
 import { createMemoryExportPicker } from './memory-import-dialog.js';
-import { createAttachmentPicker, createDropAttacher, createFileFinder, createUrlAttacher, type MakeThumbnail } from './attachment-dialog.js';
+import { createAttachmentPicker, createDropAttacher, createFileFinder, createUrlAttacher } from './attachment-dialog.js';
 import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { inQuietHours, openNotificationSettings } from './notification-settings.js';
 import { createFairUseNotice } from './routine-fair-use.js';
@@ -226,6 +245,8 @@ import { applyNetworkSettings, loadNetworkSettings, type NetworkSettings } from 
 import { connectedMailWatch, mailConnected, openWaitQueues } from './wait-sources.js';
 import {
   createAuditAppendedSender,
+  createBoardChangedSender,
+  createFilesChangedSender,
   createJobUpdatedSender,
   createUpdatesChangedSender,
   createRoutineFiredSender,
@@ -255,7 +276,7 @@ import {
   agentSignIn,
   systemSignInDeps,
   profileDirFor,
-  systemLoginDeps,
+  systemTerminalDeps,
   writeHandoverFile,
 } from './accounts.js';
 import { TRAY_WORDS } from './tray-strings.js';
@@ -697,12 +718,13 @@ if (!app.requestSingleInstanceLock()) {
     slackClientRef = slackClient;
     // P11-B3: the connector catalogue, kept on the device and refreshed from the official MCP registry.
     const catalogue = createCatalogueService({ db: store.db });
+    const windows = () => BrowserWindow.getAllWindows().map((w) => w.webContents);
     // P4-B3: append-only audit log of tool calls, decisions, stops, secret and team changes.
     // P4-F1: each entry, once stored, is pushed on audit.appended for the logbook's live feed.
     const audit = new AuditLog({
       db: store.db,
       redactor,
-      onRecord: createAuditAppendedSender(() => BrowserWindow.getAllWindows().map((w) => w.webContents), {
+      onRecord: createAuditAppendedSender(windows, {
         onDrop: (issues) => log({ event: 'audit-appended-dropped', issues }),
       }),
     });
@@ -752,6 +774,14 @@ if (!app.requestSingleInstanceLock()) {
     const machineStore = new MachineStore(store.db);
     const folderOf = (threadId: string): string => worktrees.cwdFor(threadId) ?? workDir;
     const machineOf = (threadId: string) => machineStore.machineOf(threadId);
+    /** The folder a chat works in on this PC, and whether it is a git copy; null for a chat on another machine. */
+    const chatFolder = (threadId: string): { dir: string; copy: boolean } | null => {
+      if (machineOf(threadId) !== null) return null;
+      const copy = worktrees.cwdFor(threadId);
+      return copy === undefined ? { dir: workDir, copy: false } : { dir: copy, copy: true };
+    };
+    const folderHere = (threadId: string): string | null => chatFolder(threadId)?.dir ?? null;
+    const family = new ChatFamily(store.db);
     const machineExec = new MachineExec({ machine: (id) => machineStore.get(id) });
     const teamFor = chatTeams(store.db);
     // God mode: off by default, turned on by the person from the warning screen. Its sessions and
@@ -900,7 +930,56 @@ if (!app.requestSingleInstanceLock()) {
     newWindow: (options) => new BrowserWindow(options) as unknown as PrintWindow,
     tempDir: app.getPath('temp'),
   });
-  const documentTools = new DocumentTools({ workspaceDir: workDir, printPdf });
+  const showOpenDialog = (options: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> => {
+    const win = getMainWindow();
+    return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+  };
+  const showSaveDialog = (options: Electron.SaveDialogOptions): Promise<Electron.SaveDialogReturnValue> => {
+    const win = getMainWindow();
+    return win && !win.isDestroyed() ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options);
+  };
+  // The library and the spreadsheets (2026-12-24): what the bots and the person made. Main keeps the
+  // paths; both push files.changed.
+  const botOf = (threadId: string): string | null => store.pcApps.botOfThread(threadId) ?? null;
+  const filesChanged = createFilesChangedSender(windows, { onDrop: (issues) => log({ event: 'files-change-dropped', issues }) });
+  const library = createLibrary({
+    db: store.db,
+    redactor,
+    workDir,
+    folderFor: chatFolder,
+    sheets: () => sheets,
+    preview: (id, words) => documentTools.preview(id, words),
+    frames,
+    send: filesChanged,
+    showOpenDialog,
+    showItemInFolder: (file) => shell.showItemInFolder(file),
+    trashItem: (file) => shell.trashItem(file),
+    log,
+  });
+  const documentTools = new DocumentTools({ workspaceDir: workDir, library: library.store, folderFor: folderHere, botOf, printPdf });
+  const sheets = createSheets({
+    db: store.db,
+    userData: app.getPath('userData'),
+    workerFile: path.join(__dirname, 'sheet-worker.cjs'),
+    workDir,
+    folderFor: folderHere,
+    covers: (threadId) => machineOf(threadId) === null && godMode.covers(threadId, botOf(threadId)),
+    botOf,
+    remember: (file) => library.remember(file),
+    send: filesChanged,
+    showSaveDialog,
+    defaultDir: () => app.getPath('documents'),
+    log,
+  });
+  const sheetTools = new SheetTools(sheets.desk);
+  // Boards (2026-12-24): charts and boxes that stay, drawn by the bots and moved by the person.
+  const boardStore = openBoards({
+    db: store.db,
+    push: createBoardChangedSender(windows, { onDrop: (issues) => log({ event: 'board-change-dropped', issues }) }),
+    library: library.boards,
+    log,
+  });
+  const boardTools = new BoardTools({ store: boardStore, redactor, botOf, sheets: library.reader });
   // P11-B7: a job step brings a Figma frame or a Canva design into the bots' workspace through the
   // person's own connection (read only, the token stays here), so the step proves it with a file.
   const designTools = new DesignTools({
@@ -962,35 +1041,89 @@ if (!app.requestSingleInstanceLock()) {
     // The composer (2026-12-19): an app a chat turned off is neither listed nor called for that chat.
     const chatToolChoices = new ChatToolChoices();
     const chatConnectorTools = withChatToolChoices(connectorTools, chatToolChoices, (name) => connectorTools.connectionOf(name));
+    // Files and commands for the models on an API key, in the folder and on the machine of their chat.
+    const workspace = createChatWorkspace({
+      workerFile: path.join(__dirname, 'search-worker.cjs'),
+      workDir,
+      folderOf,
+      machineOf,
+      isChat: (threadId) => store.threads.isLive(threadId),
+      off: (threadId) => [threadId, ...family.parentsOf(threadId)].some((id) => chatToolChoices.off(id).has(WORKSPACE_TOOL_ID)),
+      keepOutput: (threadId, tool, text) => (tokenSavings.toolOutputStore() ? toolOutputs.keep(threadId, tool, text) : null),
+    });
+    // Web research with the person's own Brave Search key; what a chat read is numbered and kept.
+    const personWords = new PersonWords();
+    const research = createResearch({
+      db: store.db,
+      vault: () => secrets,
+      readClipboard: () => clipboard.readText(),
+      clearClipboard: () => clipboard.clear(),
+      words: personWords,
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
+    // Usage ledger (P1-B5): every rollup ends with today's totals pushed on usage.updated. Days a
+    // quit or crash cut off are rolled up again below. No daily cap setting yet: capUsd is null.
+    const ledger = new UsageLedger({ db: store.db });
+    // P5-B1: which runs a routine started (its daily cap, scope 'routine').
+    const routineRuns = new RoutineRuns({ db: store.db });
+    const budget = new BotBudget({ db: store.db });
+    const caps = combineCaps(new RoomCaps({ db: store.db }), routineRuns);
+    // Making pictures with a key the person has connected, held to the same daily caps.
+    const pictures = openPictureSettings({ dataDir: app.getPath('userData'), keyOf: (provider) => apiProviders.key(provider) });
+    const pictureTools = new PictureTools({
+      api: new PictureApi(),
+      choice: () => Promise.resolve(pictures.choice()),
+      folderFor: folderHere,
+      workDir,
+      spend: new PictureSpend({ db: store.db, budget, caps, ledger }),
+      onSaved: ({ threadId, file }) => {
+        void library.remember({ path: file, title: path.parse(file).name, threadId, botId: botOf(threadId) }).catch(() => log({ event: 'picture-library-failed' }));
+      },
+    });
     let orchestratorRef: Orchestrator | null = null;
     let sidesRef: SideQuestions | null = null;
-    const allBridgeTools = withRepoMapTools(withToolOutputStore(withMemoryTools(
+    // So do the boards: a bot changes a chart by the numbers it just looked at, not by a summary of them.
+    const longOutputs = withMemoryTools(
       withDesignTools(
         withMeetingTools(
-          withDocumentTools(
-            withSkillTools(
-              withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(withSecretTools(chatConnectorTools, secretTools), apiTools), browserTools), pcTools), delegateTools),
-              skillTools,
+          withPictureTools(
+            withResearchTools(
+              withSheetTools(
+                withDocumentTools(
+                  withSkillTools(
+                    withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(withSecretTools(chatConnectorTools, secretTools), apiTools), browserTools), pcTools), delegateTools),
+                    skillTools,
+                  ),
+                  documentTools,
+                ),
+                sheetTools,
+              ),
+              research.tools,
             ),
-            documentTools,
+            pictureTools,
           ),
           meetingTools,
         ),
         designTools,
       ),
       memoryTools,
-    ), toolOutputs, () => tokenSavings.toolOutputStore()), repoMapTools);
+    );
+    const allBridgeTools = withBoardTools(withRepoMapTools(withToolOutputStore(longOutputs, toolOutputs, () => tokenSavings.toolOutputStore()), repoMapTools), boardTools);
     listedTools = rememberListedTools(allBridgeTools);
     // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-    const connectorHints = (tool: string) => secretTools.hints(tool) ?? repoMapTools.hints(tool) ?? toolOutputs.hints(tool) ?? memoryTools.hints(tool) ?? designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool);
+    const connectorHints = (tool: string) => secretTools.hints(tool) ?? boardTools.hints(tool) ?? sheetTools.hints(tool) ?? research.tools.hints(tool) ?? pictureTools.hints(tool) ?? repoMapTools.hints(tool) ?? toolOutputs.hints(tool) ?? memoryTools.hints(tool) ?? designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool);
     // A chat that only plans gets the tools that surely read, and a side question none.
-    const bridgeTools = withPlanGate(listedTools.tools, {
-      accessOf: (threadId) => sidesRef?.accessOf(threadId) ?? orchestratorRef?.accessOf(threadId),
-      readOnly: (name) => {
-        const tool = name.startsWith('mcp__') ? name : `mcp__majarra__${name}`;
-        return surelyReads(tool, connectorHints(tool));
-      },
-    });
+    // A room's member works for the room's chat, whatever its own session is called.
+    const bridgeTools = forItsChat(
+      withPlanGate(listedTools.tools, {
+        accessOf: (threadId) => sidesRef?.accessOf(threadId) ?? orchestratorRef?.accessOf(threadId),
+        readOnly: (name) => {
+          const tool = name.startsWith('mcp__') ? name : `mcp__majarra__${name}`;
+          return surelyReads(tool, connectorHints(tool));
+        },
+      }),
+    );
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
@@ -1005,10 +1138,6 @@ if (!app.requestSingleInstanceLock()) {
       }
     }
     const openBridge = bridge;
-    const windows = () => BrowserWindow.getAllWindows().map((w) => w.webContents);
-    // Usage ledger (P1-B5): every rollup ends with today's totals pushed on usage.updated. Days a
-    // quit or crash cut off are rolled up again now. No daily cap setting yet: capUsd is null.
-    const ledger = new UsageLedger({ db: store.db });
     // P3-B12: each subscription plan's last known room (what its tool reported, and limits hit).
     const plans = new PlanHeadroom(store.db);
     // Accounts and handover (owner, 2026-12-17): the person's accounts in order, their limits, and
@@ -1094,26 +1223,21 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
     });
     // P3-F1: model APIs with the person's own key (from the clipboard into the vault), or a model
-    // server on this PC. One engine per provider, built on the first turn that needs it.
-    const apiEngines = new Map<ApiEngineId, ApiEngine>();
-    const apiEngineFor = (id: ApiEngineId): ApiEngine => {
-      let engine = apiEngines.get(id);
-      if (!engine) {
-        engine = createApiBotEngine(id, {
-          tools: bridgeTools,
-          apiKey: async () => apiProviders.key(id),
-          model: () => apiProviders.model(id),
-        });
-        apiEngines.set(id, engine);
-      }
-      return engine;
-    };
+    // server on this PC. Each machine has engines of its own, like the vendors' tools: closing one
+    // machine's never ends a turn on another.
+    const apiEngine = (id: ApiEngineId) =>
+      createApiBotEngine(id, {
+        tools: bridgeTools,
+        workspace: workspace.tools,
+        apiKey: async () => apiProviders.key(id),
+        model: () => apiProviders.model(id),
+      });
     const apiProviders = createApiProviders({
       dataDir: app.getPath('userData'),
       vault: () => secrets,
       readClipboard: () => clipboard.readText(),
       clearClipboard: () => clipboard.clear(),
-      check: (id) => apiEngineFor(id).check(),
+      check: (id) => apiEngine(id).check(),
       log: (entry) => log({ ...entry }),
       audit: (kind, summary) => audit.record({ kind, summary }),
     });
@@ -1129,9 +1253,8 @@ if (!app.requestSingleInstanceLock()) {
       log: (entry) => log({ ...entry }),
       audit: (kind, summary) => audit.record({ kind, summary }),
     });
-    // P5-B1: routines, and which runs a routine started (its daily cap, scope 'routine').
+    // P5-B1: routines.
     const routines = new RoutineStore(store.db);
-    const routineRuns = new RoutineRuns({ db: store.db });
     // P5-B2: the fair-use forecast (runs a day, cost per run, the cap that applies), read-only.
     const routineForecaster = new RoutineForecaster({ db: store.db, routines });
     // Accounts and handover: HANDOVER.md goes into the chat's worktree, else its own folder in the
@@ -1171,13 +1294,12 @@ if (!app.requestSingleInstanceLock()) {
         machineOf: (threadId) => machineStore.machineOf(threadId),
         log: (entry) => log(entry),
       });
-    const family = new ChatFamily(store.db);
     // D26: each turn runs on its bot's engine. Claude is the default; Codex, Copilot and OpenCode
     // (ACP) are built on the first turn that needs them, from the CLI the person installed and
     // signed in to themselves (never downloaded or signed in here, AC5).
     // Machines (2026-12-19): a chat on another machine gets the same engines, each starting its CLI there.
     const engines = __MAJARRA_E2E__
-      ? createE2eEngine(process.env, log)
+      ? createE2eEngine(process.env, log, bridgeTools)
       : onMachines((launcher) => new EngineRouter({
           defaultEngine: 'claude',
           engines: {
@@ -1249,8 +1371,8 @@ if (!app.requestSingleInstanceLock()) {
             // Devin works in its own machine on Cognition's servers: no Majarra tools reach it, and
             // its messages come back as text only.
             devin: () => devinEngine,
-            // P3-F1: the model APIs, each with only Majarra's own bridge tools (no shell, no files).
-            ...Object.fromEntries(API_ENGINES.map((id) => [id, () => apiEngineFor(id)])),
+            // P3-F1: the model APIs, with Majarra's own tools for files, commands and the rest.
+            ...Object.fromEntries(API_ENGINES.map((id) => [id, () => apiEngine(id)])),
           },
           // P3-B7: a bot's backup took a turn over; engine ids and the error code only.
           onFallback: ({ from, to, code }) => log({ event: 'engine-fallback', engine: from, to, code }),
@@ -1304,6 +1426,7 @@ if (!app.requestSingleInstanceLock()) {
         if (!jobsRef?.activeOn(threadId) && family.isTop(threadId)) godMode.jobEnded(threadId);
         // P7-B4: what this turn changed in the chat's worktree, if it has one.
         void worktrees.turnEnded(threadId, runId);
+        void library.runEnded({ threadId, runId });
         usageChanged(runId);
         askBarRef?.runEnded(runId);
         slackRef?.runEnded(runId);
@@ -1332,10 +1455,10 @@ if (!app.requestSingleInstanceLock()) {
       // A chat's own mode and model, picked when it started.
       threadChoiceFor: (threadId) => store.threads.choice(threadId),
       // P2-B5: a bot at its daily budget is refused before a run, and stopped mid-run past it.
-      budget: new BotBudget({ db: store.db }),
+      budget,
       // P2-B7: a room at its daily cap is refused before a message, and stopped mid-run past it.
       // P5-B1: so is a routine at its own daily cap.
-      caps: combineCaps(new RoomCaps({ db: store.db }), routineRuns),
+      caps,
       // P2-B2: a room thread's message goes to the members it @mentions, else to the lead.
       roomFor: (threadId) => store.rooms.routing(threadId),
       botToBot: () => botToBot.on(),
@@ -1377,8 +1500,9 @@ if (!app.requestSingleInstanceLock()) {
       onUsage: () => usageChanged(null),
     });
     sidesRef = sides;
-    // What the app left working when it went away, before anything can start a run. God mode looks
-    // first: it still has to see which run was at work.
+    // What the app left working when it went away, before anything can start a run. The library and
+    // then God mode look first: they still have to see which run was at work.
+    await library.recover();
     godMode.restart(closing.last);
     const cutShort = endCutShortRuns(store.db);
     const teamsCutShort = teamRunner.recover();
@@ -1702,25 +1826,15 @@ if (!app.requestSingleInstanceLock()) {
     const preloadPath = path.join(app.getAppPath(), 'dist', 'preload.cjs');
     // P12-O3: main's own dialog for attached files, over the window that asked; only ids and names go back.
     // Composer audit: an image's thumbnail, at most 128 px wide, made by Electron itself; only it reaches the renderer.
-    const attachThumbnail: MakeThumbnail = (bytes) => {
-      const image = nativeImage.createFromBuffer(Buffer.from(bytes));
-      if (image.isEmpty()) return null;
-      const size = image.getSize();
-      const small = size.width > 128 ? image.resize({ width: 128, quality: 'good' }) : image;
-      return { dataUrl: small.toDataURL(), width: size.width, height: size.height };
-    };
-    const showSaveDialog = (options: Electron.SaveDialogOptions): Promise<Electron.SaveDialogReturnValue> => {
-      const win = getMainWindow();
-      return win && !win.isDestroyed() ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options);
-    };
+    // The same reading makes the smaller copy a model gets.
+    const attachThumbnail = createThumbnail((bytes) => nativeImage.createFromBuffer(Buffer.from(bytes)));
     // The composer's file viewer: main keeps the paths; a chip, a path a reply named or the dialog opens a file.
     const fileView = new FileViewService({
       frames,
       folderFor: folderOf,
-      showOpenDialog: (options) => {
-        const win = getMainWindow();
-        return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
-      },
+      sheets,
+      toOpen: (of) => library.toOpen(of),
+      showOpenDialog,
       showSaveDialog,
       defaultDir: () => app.getPath('documents'),
     });
@@ -1753,9 +1867,8 @@ if (!app.requestSingleInstanceLock()) {
       files: createFileFinder({
         store: attachmentStore,
         folderFor: (threadId) => {
-          if (machineOf(threadId) !== null) return null;
-          const own = worktrees.cwdFor(threadId);
-          return own === undefined ? { dir: workDir, own: false } : { dir: own, own: true };
+          const folder = chatFolder(threadId);
+          return folder && { dir: folder.dir, own: folder.copy };
         },
         thumbnail: attachThumbnail,
         remember,
@@ -1816,6 +1929,7 @@ if (!app.requestSingleInstanceLock()) {
         const goal = job && context ? fitUntrustedContext(text, context, JOB_GOAL_MAX) : text;
         if (goal === null) throw new TypeError('Too long to work on as a job');
         const thread = store.threads.create({ title: askBarTitle(text), ...(botId !== null && { botId }) });
+        personWords.note(thread.id, text);
         if (job) {
           // The outside text is in the goal, so every run of the job starts untrusted.
           if (context) store.threads.markUntrusted(thread.id);
@@ -1971,6 +2085,7 @@ if (!app.requestSingleInstanceLock()) {
           () => godMode.stop(undefined, 'kill_switch'),
           () => godStartedPc.clear(),
           () => sides.stopAll(),
+          () => workspace.stopAll(),
         ],
         pc: { stop: () => pcControl.killSwitch() },
         terminals,
@@ -2002,6 +2117,8 @@ if (!app.requestSingleInstanceLock()) {
       if (!updated && !computerStopping) godMode.stop(undefined, 'app_closed');
       godWake.release();
       sides.stopAll();
+      workspace.stopAll();
+      void sheets.dispose();
       void waitQueues.receiver?.close();
       pcControl.killSwitch();
       pcDriver?.close();
@@ -2029,6 +2146,8 @@ if (!app.requestSingleInstanceLock()) {
       machineCopies,
       openPage: (threadId, url) => browserHost.openForPerson(store.pcApps.botOfThread(threadId) ?? null, url),
     });
+    const chatEngines: ChatEnginesDeps = { threads: store.threads, bots: store.bots, rooms: store.rooms, machines: machineStore, teamFor };
+    const boardReach = new BoardReach({ db: store.db, rooms: store.rooms, machines: machineStore, routines });
     registerIpcHandlers(
       ipcMain,
       createIpcDispatcher(
@@ -2176,7 +2295,8 @@ if (!app.requestSingleInstanceLock()) {
             pick: attachPicker(() => getMainWindow()),
             url: attachUrl,
             drop: attachDrop,
-            read: (ids) => attachmentStore.read(ids),
+            read: (ids, withPictures) => attachmentStore.read(ids, withPictures),
+            pictures: (ids) => attachmentStore.pictures(ids),
             forget: (ids) => attachmentStore.forget(ids),
           },
           // P5-B1: routine CRUD, run now and one-sentence schedules; changes re-arm the scheduler.
@@ -2188,8 +2308,15 @@ if (!app.requestSingleInstanceLock()) {
           helpers: delegator,
           // P11-F1: goal mode; a job's question is answered and its runs stopped from the job view.
           jobs: {
-            start: (input) => jobs.start(input),
-            answer: (jobId, text, options) => jobs.answer(jobId, text, options),
+            start: (input) => {
+              personWords.note(input.threadId, input.goal);
+              return jobs.start(input);
+            },
+            answer: (jobId, text, options) => {
+              const threadId = jobs.store.get(jobId)?.threadId;
+              if (threadId !== undefined) personWords.note(threadId, text);
+              return jobs.answer(jobId, text, options);
+            },
             cancel: (jobId) => jobs.cancel(jobId),
             cancelAll: () => jobs.cancelAll(),
             latestFor: (threadId) => jobs.store.latestFor(threadId),
@@ -2221,7 +2348,7 @@ if (!app.requestSingleInstanceLock()) {
             switcher: accountSwitcher,
             profileDir,
             botExists: (botId) => store.bots.get(botId) !== null,
-            openLogin: (engine, dir) => openLoginTerminal(engine, dir, systemLoginDeps()),
+            openLogin: (engine, dir) => openLoginTerminal(engine, dir, systemTerminalDeps()),
             openFile: async (file) => (await shell.openPath(file)) === '',
             // Subscriptions (owner, 2026-12-19): ask each CLI whether it is signed in, and let an
             // ACP agent run its own advertised sign-in. Never reads a credential file.
@@ -2238,10 +2365,41 @@ if (!app.requestSingleInstanceLock()) {
           browser: browserHost,
           // The composer (2026-12-19): a chat's apps, the file viewer, a bot's sandboxed HTML visual.
           composer: {
-            chatTools: createChatTools(() => connectorTools.sources(), chatToolChoices),
+            chatTools: createChatTools({ sources: () => connectorTools.sources(), choices: chatToolChoices, workspaceIn: workspaceNeeded(chatEngines) }),
             fileView,
             frame: (html) => frames.put({ kind: 'html', html }),
           },
+          boards: createBoards({
+            store: boardStore,
+            send: (threadId, text) => {
+              try {
+                orchestrator.send({ threadId, text });
+              } catch (error) {
+                throw sendError(error);
+              }
+            },
+            runRoutine: (routineId) => routineCall(() => scheduler.runNow(routineId)),
+            drawsFor: (threadId) => boardReach.chat(threadId),
+            routineDraws: (routineId) => boardReach.routine(routineId),
+            saveVisual: createVisualSaver({ showSaveDialog, writeFile: (file, contents) => writeFile(file, contents), defaultDir: () => app.getPath('documents') }),
+            log,
+          }),
+          sheets,
+          library,
+          modelTools: {
+            abilities: createAbilities({
+              ...chatEngines,
+              workspace,
+              modelOf: (engine) => (isApiEngine(engine) ? apiProviders.model(engine) : undefined),
+              makesPictures: () => Promise.resolve(pictures.choice() !== null),
+            }),
+            install: createToolInstall({ db: store.db, env: process.env, terminal: systemTerminalDeps(), resolveDeps: () => systemResolveDeps() }),
+            research,
+            pictures,
+            readAloud: openReadAloud(app.getPath('userData')),
+          },
+          researchNote: research.note,
+          personWords,
           // P11-B10: the person allows apps per bot and starts or stops control; never a bot.
           pc: {
             state: () => ({ ready: pcDriver !== null, active: [...pcControl.active] }),
