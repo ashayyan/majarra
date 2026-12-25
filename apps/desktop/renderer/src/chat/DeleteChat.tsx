@@ -71,6 +71,7 @@ export function DeleteChat({ bridge, thread, onClose, onDeleted }: DeleteChatPro
         </>
       }
     >
+      <p>{t('chatDeleteGoes')}</p>
       <div role="status">
         {info === null && <p className="field-hint">{t('chatDeleteLooking')}</p>}
         {info === 'unknown' && <p>{t('chatDeleteUnknown')}</p>}

@@ -182,6 +182,14 @@ describe('deleting a chat', () => {
     expect(invoke).toHaveBeenCalledWith('thread.delete', { threadId: first.id, forgetFacts: true });
   });
 
+  it('says for a plain chat what goes before what stays', async () => {
+    const { user } = await openApp({}, info({}));
+    await choose(user, first.title, en.chatDelete);
+    const words = screen.getByRole('dialog').textContent ?? '';
+    expect(words).toMatch(/What goes: every message in this chat, and its steps\./);
+    expect(words.indexOf(en.chatDeleteGoes)).toBeLessThan(words.indexOf(en.chatDeleteStays));
+  });
+
   it('starts on Keep it, and Escape deletes nothing', async () => {
     const { user, invoke } = await openApp();
     await choose(user, first.title, en.chatDelete);

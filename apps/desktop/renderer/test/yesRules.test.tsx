@@ -53,6 +53,15 @@ describe('Which actions need a yes (P12-L1)', () => {
     expect(screen.queryByRole('group', { name: /money|password/i })).not.toBeInTheDocument();
   });
 
+  it('says that God mode does not ask, and claims nowhere that spending, sending or deleting always does', async () => {
+    const { container } = render(<YesRulesSection bridge={createMockBridge()} />);
+    await screen.findByRole('group', { name: en.yesRulesSend });
+    expect(container).toHaveTextContent(/Spending money always asks, except in God mode, up to the cap you set\./);
+    expect(container).toHaveTextContent(/In God mode, bots may send, post, change and delete without asking/);
+    const claims = Object.entries(en).filter(([key, words]) => key !== 'askRulesHint' && /always asks?\b/i.test(words) && /spend|money|delet|send|invit|post/i.test(words));
+    expect(claims.filter(([, words]) => !words.includes('God mode')).map(([key]) => key)).toEqual([]);
+  });
+
   it('saves a choice', async () => {
     const { user, invoke } = setup();
     const deleting = await screen.findByRole('group', { name: en.yesRulesDelete });

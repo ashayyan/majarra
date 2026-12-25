@@ -117,6 +117,7 @@ export function YesRulesSection({ bridge }: { bridge: MajarraBridge }) {
       <ul className="yes-rules-locked">
         <li>{t('yesRulesSpendLocked')}</li>
         <li>{t('yesRulesPasswordLocked')}</li>
+        <li>{t('yesRulesGod')}</li>
       </ul>
       <AutoReviewToggle bridge={bridge} />
       <AllowRulesList bridge={bridge} />
