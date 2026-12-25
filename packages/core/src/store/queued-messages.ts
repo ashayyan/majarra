@@ -2,6 +2,16 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { QUEUE_MAX_PER_THREAD, QUEUE_TEXT_MAX, type QueuedMessageView } from '@majarra/shared';
 
+/**
+ * In front of the id of a message that goes out only when the person sends it: the database was put
+ * back from a copy, so another Majarra may have sent it. In the id, so it needs no migration.
+ */
+const HELD = 'held:';
+
+/** Holds every waiting message. Returns how many were not held yet. */
+export const holdQueued = (db: DatabaseSync): number =>
+  Number(db.prepare('UPDATE queued_message SET id = ? || id WHERE substr(id, 1, ?) <> ?').run(HELD, HELD.length, HELD).changes);
+
 /** Why a message could not join the queue. */
 export class QueueError extends Error {
   constructor(readonly code: 'QUEUE_FULL' | 'QUEUE_INVALID' | 'THREAD_NOT_FOUND') {
@@ -38,7 +48,7 @@ export class QueuedMessages {
          WHERE q.thread_id = ? AND t.deleted_at IS NULL ORDER BY q.created_at, q.rowid`,
       )
       .all(threadId) as { id: string; text: string; created_at: string }[];
-    return rows.map((r) => ({ id: r.id, text: r.text, createdAt: r.created_at }));
+    return rows.map((r) => ({ id: r.id, text: r.text, createdAt: r.created_at, ...(r.id.startsWith(HELD) && { held: true as const }) }));
   }
 
   /** Adds the text at the end. Throws QUEUE_INVALID, QUEUE_FULL or THREAD_NOT_FOUND. */
@@ -60,7 +70,12 @@ export class QueuedMessages {
     return this.#db.prepare('UPDATE queued_message SET text = ? WHERE thread_id = ? AND id = ?').run(text, threadId, id).changes > 0;
   }
 
-  /** The oldest waiting message, or null. */
+  /** The oldest message that may go out by itself, or null. */
+  nextUp(threadId: string): QueuedMessageView | null {
+    return this.list(threadId).find((m) => m.held !== true) ?? null;
+  }
+
+  /** The oldest waiting message, held or not, or null. */
   oldest(threadId: string): QueuedMessageView | null {
     return this.list(threadId)[0] ?? null;
   }

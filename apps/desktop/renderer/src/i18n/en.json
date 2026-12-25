@@ -74,6 +74,7 @@
   "chatQueueRemoveOne": "Remove waiting message: {text}",
   "chatQueueSendNext": "Send next",
   "chatQueueHeld": "The last reply didn't finish, so these wait for you.",
+  "chatQueueFromCopy": "Your data was opened from an older copy, so some messages here may be sent already. Those go out only when you press Send next.",
   "chatQueueFull": "{count} messages are already waiting. Send or remove one first.",
   "chatQueueFailed": "That didn't reach the queue. Try again.",
   "chatSteer": "Send now",

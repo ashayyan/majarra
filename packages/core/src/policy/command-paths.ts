@@ -311,7 +311,7 @@ export class Paths {
     const own = this.#place.ownApp.filter((o) => /[/\\]/.test(o)).map((o) => this.key(o));
     own.push(this.key(`${this.#place.home}/.majarra`));
     if (own.some((o) => /^(in|is)$/.test(this.#reaches(spot, o) ?? '') || (whole && this.#reaches(spot, o) !== null))) return true;
-    return spot.keys.some((key) => /(^|\/)majarra\.db(-wal|-shm)?$/i.test(key) || own.some((o) => this.under(key, o) || (whole && this.under(o, key))));
+    return spot.keys.some((key) => /(^|\/)majarra\.(db(-wal|-shm)?|before-update\.v[^/]*|newer-[^/]*)$/i.test(key) || own.some((o) => this.under(key, o) || (whole && this.under(o, key))));
   }
 
   /** A disk, a root, a home or a folder the system lives in: never deleted. */

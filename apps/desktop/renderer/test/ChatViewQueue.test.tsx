@@ -82,6 +82,19 @@ describe('ChatView queue (P7-B1)', () => {
     expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('reply after the stop');
   });
 
+  it('says why a message from the copy that was opened does not go out by itself', async () => {
+    const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
+    const held = { id: 'held:q1', text: 'send the invoice', createdAt: '2026-12-24T10:00:00.000Z', held: true };
+    const invoke: typeof mock.invoke = (channel, payload) =>
+      channel === 'thread.queue.list' ? Promise.resolve({ ok: true, data: { queued: [held] } }) : mock.invoke(channel, payload);
+    render(<ChatView bridge={{ ...mock, invoke }} threadId={THREAD.id} />);
+    const queue = await screen.findByTestId('chat-queue');
+    expect(within(queue).getByText('send the invoice')).toBeInTheDocument();
+    expect(within(queue).getByText(en.chatQueueFromCopy)).toBeInTheDocument();
+    expect(within(queue).queryByText(en.chatQueueHeld)).not.toBeInTheDocument();
+    expect(within(queue).getByRole('button', { name: en.chatQueueSendNext })).toBeInTheDocument();
+  });
+
   it('puts the message back when main did not send it', async () => {
     const bridge = await startRun();
     await write('wait for me');

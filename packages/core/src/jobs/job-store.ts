@@ -467,7 +467,10 @@ export class JobStore {
       .run(JSON.stringify(jobBlockSchema.parse(block)), this.#stamp(), id);
   }
 
-  /** The person's reply to a block: the job goes back to work, a failed item gets a fresh try. */
+  /**
+   * The person's reply to a block: the job goes back to work, a failed item gets a fresh try. An
+   * earlier answer is there only when a copy was opened before a turn used it; it goes along.
+   */
   answer(id: string, text: string, options: { readonly budgetUsd?: number | null } = {}): void {
     const at = this.#stamp();
     this.#db.exec('BEGIN');
@@ -485,7 +488,7 @@ export class JobStore {
       }
       this.#db
         .prepare("UPDATE goal_job SET status = ?, block_json = NULL, answer = ?, plan_attempts = 0, updated_at = ? WHERE id = ? AND status = 'blocked'")
-        .run(next, text.slice(0, 4000), at, id);
+        .run(next, (job?.answer ? `${text}\n(Before that, the person answered: ${job.answer})` : text).slice(0, 4000), at, id);
       this.#db.exec('COMMIT');
     } catch (error) {
       this.#db.exec('ROLLBACK');

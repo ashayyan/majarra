@@ -442,6 +442,8 @@ export interface QueuedMessageView {
   id: string;
   text: string;
   createdAt: string;
+  /** From a copy of the data that was opened: it goes out only when the person sends it. */
+  held?: true;
 }
 
 /** P8-B2: what the learning review proposes (packages/shared/src/learn.ts). */

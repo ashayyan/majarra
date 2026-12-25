@@ -18,6 +18,8 @@ export const queuedMessageSchema = z.strictObject({
   id,
   text: z.string().min(1).max(QUEUE_TEXT_MAX),
   createdAt: z.string().max(40),
+  // From a copy of the data that was opened, so it may be sent already: it waits for the person.
+  held: z.literal(true).optional(),
 });
 export type QueuedMessageView = z.output<typeof queuedMessageSchema>;
 

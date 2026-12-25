@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { setMark } from './file-marks.js';
 import { SCHEMA_V1 } from './schema-v1.js';
 import { SCHEMA_V2 } from './schema-v2.js';
 import { SCHEMA_V3 } from './schema-v3.js';
@@ -162,6 +163,8 @@ export function runMigrations(
           m.name,
           now().toISOString(),
         );
+        // In the same transaction, so a stop at any moment leaves it right.
+        setMark(db, 'updating', m.version !== known);
       });
     } catch (cause) {
       throw new MigrationError(m.version, m.name, { cause });

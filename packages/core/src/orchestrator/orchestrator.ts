@@ -817,7 +817,7 @@ export class Orchestrator {
     let runId: string | null = null;
     if (!this.#chains.has(threadId)) {
       try {
-        runId = this.sendQueued(threadId)?.runId ?? null;
+        runId = this.#sendWaiting(threadId, queue.nextUp(threadId))?.runId ?? null;
       } catch (error) {
         queue.remove(threadId, added.id);
         throw error;
@@ -897,22 +897,24 @@ export class Orchestrator {
   }
 
   /**
-   * Sends the oldest waiting message now. Null when a run is live or nothing waits. A refusal
-   * (spending cap, empty room) is thrown and the message stays in the queue.
+   * The person sends the oldest waiting message now, one held for them too. Null when a run is live
+   * or nothing waits. A refusal (spending cap, empty room) is thrown and the message stays in the queue.
    */
   sendQueued(threadId: string): StartedRun | null {
-    const queue = this.#queue;
-    if (!queue || this.#chains.has(threadId)) return null;
-    const next = queue.oldest(threadId);
-    if (!next) return null;
+    return this.#sendWaiting(threadId, this.#queue?.oldest(threadId) ?? null);
+  }
+
+  #sendWaiting(threadId: string, next: QueuedMessageView | null): StartedRun | null {
+    if (!next || this.#chains.has(threadId)) return null;
     const started = this.send({ threadId, text: next.text });
-    queue.remove(threadId, next.id);
+    this.#queue?.remove(threadId, next.id);
     return started;
   }
 
+  /** Sends the oldest message that may go out by itself: one held for the person stays. */
   #drainQueue(threadId: string): void {
     try {
-      const started = this.sendQueued(threadId);
+      const started = this.#sendWaiting(threadId, this.#queue?.nextUp(threadId) ?? null);
       if (started) this.#onQueueSent?.({ threadId, runId: started.runId, message: started.message });
     } catch {
       // A cap or a closed store: the message waits for the person.
