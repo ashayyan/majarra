@@ -44,6 +44,15 @@ describe('Stop all (P1-B7)', () => {
     expect(calls('run.stopAll')).toEqual([{}]);
   });
 
+  it('is there from the start of a run, before its engine has said a word, until its end', async () => {
+    const { bridge } = spied();
+    await renderApp(bridge);
+    act(() => bridge.emit({ threadId: NEWEST.id, event: { type: 'run_started', runId: 'r', seq: 0 } }));
+    expect(screen.getByRole('button', { name: en.stopAll })).toBeInTheDocument();
+    act(() => bridge.emit({ threadId: NEWEST.id, event: { type: 'result', runId: 'r', seq: 0, status: 'cancelled' } }));
+    expect(screen.queryByRole('button', { name: en.stopAll })).toBeNull();
+  });
+
   it('Ctrl+Shift+. calls run.stopAll', async () => {
     const { bridge, calls } = spied();
     await renderApp(bridge);

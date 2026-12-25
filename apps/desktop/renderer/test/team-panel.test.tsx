@@ -8,6 +8,7 @@ import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge
 import { SAMPLE_TEAM, SAMPLE_TEAM_LIVE } from '../src/mock/orchestra';
 import type { LiveState, TeamLiveView } from '../src/teams/live';
 import { TeamPanel } from '../src/teams/TeamPanel';
+import { createWorkPanelStore, WorkPanelContext } from '../src/shell/workPanelStore';
 import { askOf, one } from './helpers';
 import en from '../src/i18n/en.json';
 
@@ -68,6 +69,22 @@ const row = (name: string) => screen.getByText(name, { selector: 'b' }).closest(
 const button = (key: keyof typeof en, role: string) => screen.getByRole('button', { name: fill(key, { role }) });
 
 describe('the Team tab', () => {
+  it('opens once by itself for a team that Majarra closed on, with the way to go on', async () => {
+    window.localStorage.clear();
+    const store = createWorkPanelStore();
+    const live = atWork({ page: 'stopped', words: 'stopped' }, { status: 'interrupted' });
+    render(
+      <WorkPanelContext value={{ store, chat: THREAD, covered: false, onlyAsked: false }}>
+        <TeamPanel bridge={bridgeOf(() => live).bridge} threadId={THREAD} />
+      </WorkPanelContext>,
+    );
+    await waitFor(() => expect(store.get().chats.get(THREAD)).toEqual({ open: true, tab: 'team' }));
+    expect(within(store.host('team')).getByRole('button', { name: en.teamLiveGoOn })).toBeEnabled();
+    act(() => store.close(THREAD));
+    act(() => store.once(`team-cut:${String(live.teamRunId)}`, THREAD, 'team'));
+    expect(store.get().chats.get(THREAD)?.open).toBe(false);
+  });
+
   it('shows every step with each role\'s state, engine and time, and a helper under its role', async () => {
     await openPanel(atWork());
     const steps = within(screen.getByRole('list', { name: en.teamRoles }));

@@ -1464,6 +1464,7 @@ if (!app.requestSingleInstanceLock()) {
       onRunStarted: (run) => {
         routineRuns.runStarted(run);
         godMode.runStarted(run.threadId);
+        sendRunEvent({ threadId: run.threadId, event: { type: 'run_started', runId: run.runId, seq: 0 }, ...(run.botId !== null && { botId: run.botId }) });
       },
       // P7-B1: the person's messages written during a run go out one by one after it ends done.
       queue: new QueuedMessages(store.db),

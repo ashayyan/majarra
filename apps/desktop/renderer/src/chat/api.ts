@@ -122,6 +122,12 @@ export function readRunEvent(raw: unknown): { threadId: string; event: RunEvent 
   return { threadId: raw.threadId, event };
 }
 
+/** A run that began, from the same channel; null for every other event. */
+export function readRunStart(raw: unknown): { threadId: string; runId: string; botId?: string } | null {
+  if (!isRecord(raw) || !isId(raw.threadId) || !isRecord(raw.event) || raw.event.type !== 'run_started' || !isId(raw.event.runId)) return null;
+  return { threadId: raw.threadId, runId: raw.event.runId, ...(isId(raw.botId) && { botId: raw.botId }) };
+}
+
 export type Called = { ok: true; data: unknown } | { ok: false; code: string; budget?: unknown; cap?: unknown };
 
 /** Never throws, and never passes main's error text on: the UI only gets a code. */

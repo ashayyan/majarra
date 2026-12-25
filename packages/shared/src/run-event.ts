@@ -12,14 +12,21 @@ export const toolRefusedEventSchema = z.strictObject({
   never: neverStopSchema.optional(),
 });
 
+/** A run began, which may be long before its engine says anything. Main says it; it counts in no seq. */
+export const runStartedEventSchema = z.strictObject({
+  type: z.literal('run_started'),
+  runId: z.string().min(1).max(128),
+  seq: z.literal(0),
+});
+
 /**
  * Payload of the `run.event` push channel: one event of a run, tagged with its thread.
  * Main validates every payload with this schema before it sends; the renderer may validate again.
  */
 export const runEventPayloadSchema = z.strictObject({
   threadId: z.uuid(),
-  event: z.union([engineEventSchema, toolRefusedEventSchema]),
-  /** The room member whose run this is (P2-B2); absent outside rooms. */
+  event: z.union([engineEventSchema, toolRefusedEventSchema, runStartedEventSchema]),
+  /** The room member whose run this is (P2-B2); absent outside rooms. `run_started` names any run's bot. */
   botId: z.string().min(1).max(128).optional(),
 });
 

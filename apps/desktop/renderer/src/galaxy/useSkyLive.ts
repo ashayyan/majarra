@@ -1,6 +1,6 @@
 import { startTransition, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import { onAuditAppended, type AuditEntry, type MajarraBridge, type ThreadSummary } from '../bridge';
-import { listPendingApprovals, readRunEvent } from '../chat/api';
+import { listPendingApprovals, readRunEvent, readRunStart } from '../chat/api';
 import { endedAtLimit } from '../chat/chatState';
 import { botStates, COMET_MS, EMPTY_SKY, skyReducer, type Handoff } from './live';
 import type { BotState } from './model';
@@ -35,6 +35,15 @@ export function useSkyLive(bridge: MajarraBridge | null, threads: readonly Threa
   useEffect(() => {
     if (!bridge?.onRunEvent) return;
     return bridge.onRunEvent((payload) => {
+      const began = readRunStart(payload);
+      if (began) {
+        const run = { ...began, botId: began.botId ?? botOf.current.get(began.threadId) ?? null, at: Date.now() };
+        startTransition(() => {
+          note({ type: 'started', ...run });
+          dispatch({ type: 'event', kind: 'run_started', ...run });
+        });
+        return;
+      }
       const read = readRunEvent(payload);
       if (!read) return;
       const { threadId, event } = read;

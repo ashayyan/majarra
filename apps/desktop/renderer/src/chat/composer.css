@@ -101,6 +101,11 @@
   transform: none;
 }
 
+/* Send now stays on one line; the choices beside it give up their room. */
+.chat-actions > .chip {
+  flex: none;
+}
+
 /* Who reads a room's message with no @name. */
 .chat-hint {
   flex: 0 1 auto;

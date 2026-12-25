@@ -33,6 +33,12 @@ export function TeamPanel({ bridge, threadId, onOpenThread }: TeamPanelProps): R
   useEffect(() => {
     if (runs) show();
   }, [runs]);
+  // Nothing in the chat says that Majarra closed on the team, nor where Go on is.
+  const cut = seen !== null && seen.live.status === 'interrupted' && seen.live.threadId === threadId ? unfinished(seen.live) : null;
+  const showCut = useEffectEvent((teamRunId: string) => work?.once(`team-cut:${teamRunId}`, 'team'));
+  useEffect(() => {
+    if (cut !== null) showCut(cut);
+  }, [cut]);
   if (seen === null) return null;
   const waits = [...seen.live.roles, ...seen.live.helpers].some((r) => r.state === 'needs_you');
   return (

@@ -30,6 +30,12 @@ describe('run.event payload', () => {
     });
   });
 
+  it('accepts word that a run started, which no engine says', () => {
+    const payload = { threadId: THREAD_ID, event: { type: 'run_started', runId: 'r1', seq: 0 }, botId: 'b1' };
+    expect(parseRunEventPayload(payload)).toEqual({ ok: true, payload });
+    expect(parseEngineEvent(payload.event).ok).toBe(false);
+  });
+
   it('accepts a step that was refused with no card, and the Never rule that did it', () => {
     const refused = { type: 'tool_refused', runId: 'r1', seq: 3, toolCallId: 'tc-1' };
     for (const event of [refused, { ...refused, never: { ruleId: THREAD_ID } }, { ...refused, never: { ruleId: null } }]) {

@@ -38,6 +38,8 @@ export const NO_RUNS: LiveRuns = { runs: new Map(), ended: [] };
 const ENDED_KEEP = 200;
 
 export type RunsAction =
+  /** A run began; its engine has said nothing yet. */
+  | { type: 'started'; runId: string; threadId: string; botId: string | null; at: number }
   | { type: 'event'; threadId: string; botId: string | null; at: number; event: RunEvent }
   /** One of a run's questions was answered, here or elsewhere. `left`: what it still asks, oldest first. */
   | { type: 'answered'; runId: string; approved: boolean; left: readonly string[]; at: number }
@@ -76,6 +78,11 @@ export function runsReducer(state: LiveRuns, action: RunsAction): LiveRuns {
     const runs = new Map(state.runs);
     for (const { at, ...item } of fresh) runs.set(item.runId, { ...item, doing: 'waiting', since: at, asked: at });
     return { ...state, runs };
+  }
+  if (action.type === 'started') {
+    const { runId, threadId, botId, at } = action;
+    if (state.runs.has(runId) || state.ended.includes(runId)) return state;
+    return { ...state, runs: new Map(state.runs).set(runId, { runId, threadId, botId, doing: 'thinking', line: null, since: at }) };
   }
   if (action.type === 'answered') return onAnswered(state, action);
   const { event, threadId, botId, at } = action;

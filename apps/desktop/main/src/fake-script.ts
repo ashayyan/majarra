@@ -20,12 +20,15 @@ const block = (name: string, body: unknown): string => `\`\`\`majarra-${name}\n$
 /** A role on this model finds its engine at its limit, so its backup goes on. */
 export const LIMITED_MODEL = 'limited';
 
+/** Longer than any test runs. */
+const HELD_MS = 600_000;
+
 /**
- * A whole team, each role by the part its brief gives it: the planner plans, the builder asks the
- * sidekick once, the reviewer sends the work back once. Every answer ends with the engine and
- * model that gave it.
+ * A whole team, each role by the part its brief gives it: the planner plans, the one that does the
+ * work asks the sidekick once, the reviewer sends the work back once. Every answer ends with the engine and
+ * model that gave it. With `held` the executor never comes to an end, so the app can be closed on it.
  */
-function teamPlay(): Play {
+function teamPlay(held = false): Play {
   const sentBack = new Set<string>();
   return ({ prompt, model, threadId }, engine) => {
     if (model === LIMITED_MODEL) return [{ kind: 'emit', event: { type: 'error', code: 'RATE_LIMITED', message: 'Fake rate limit', retryable: true } }];
@@ -37,6 +40,8 @@ function teamPlay(): Play {
       return by('SEND BACK:\nThe page has no title.');
     }
     if (prompt.includes('Check the work against')) return by('The page is ready.');
+    if (prompt.includes('Find and check the facts')) return by('The shop sells tea.');
+    if (held && prompt.includes('Carry out the plan')) return [{ kind: 'delay', ms: HELD_MS }];
     if (prompt.includes('sent your work back')) return by('The page, with a title.');
     return prompt.includes('majarra-ask') ? said(`I have one question.\n\n${block('ask', 'Which colour is the page?')}`) : by('The page.');
   };
@@ -71,7 +76,7 @@ const toolsPlay = (tools: ServedTools | undefined): Play => async ({ prompt, thr
 
 /** What a turn plays, picked by its words. */
 type Play = (request: EngineRunRequest, engine: string, signal: AbortSignal) => FakeScript | Promise<FakeScript>;
-const PLAYS = { team: teamPlay, goal: goalPlay, visuals: visualsPlay, tools: toolsPlay };
+const PLAYS = { team: () => teamPlay(), 'team-held': () => teamPlay(true), goal: goalPlay, visuals: visualsPlay, tools: toolsPlay };
 
 class PlayingEngine extends FakeEngine {
   readonly #play: Play;
