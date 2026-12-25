@@ -41,6 +41,13 @@ export function ResearchKey({ bridge, saved, onSaved, main = false }: ResearchKe
     return () => void (alive.current = false);
   }, []);
 
+  // The question has gone, with the button that had the focus.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current && !asking) first.current?.focus();
+    asked.current = asking;
+  }, [asking]);
+
   const paste = async () => {
     setBusy(true);
     setSaid(null);
@@ -58,7 +65,6 @@ export function ResearchKey({ bridge, saved, onSaved, main = false }: ResearchKe
     setAsking(false);
     setSaid(gone ? { key: 'modelResearchKeyGone', problem: false } : { key: 'modelSaveFailed', problem: true });
     if (gone) onSaved(false);
-    requestAnimationFrame(() => first.current?.focus());
   };
 
   return (
@@ -89,10 +95,7 @@ export function ResearchKey({ bridge, saved, onSaved, main = false }: ResearchKe
             className="btn"
             disabled={busy}
             autoFocus
-            onClick={() => {
-              setAsking(false);
-              requestAnimationFrame(() => first.current?.focus());
-            }}
+            onClick={() => setAsking(false)}
           >
             {t('modelResearchKeep')}
           </button>

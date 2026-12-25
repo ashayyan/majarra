@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
@@ -28,6 +28,8 @@ const node = (name: string) => screen.getByRole('treeitem', { name: new RegExp(`
 const names = () => screen.getAllByRole('treeitem').map((n) => n.querySelector('bdi')?.textContent);
 
 describe('the folder tree', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
   it('shows what is in the first folder, and is walked by arrows', async () => {
     const { user, onOpen, sent } = setup();
     await screen.findByRole('treeitem', { name: /^Budget\.xlsx/ });
@@ -78,6 +80,18 @@ describe('the folder tree', () => {
     await user.clear(field());
     await user.type(field(), 'old.zip{Enter}');
     expect(await screen.findByRole('treeitem', { name: /^old\.zip/ })).toBeInTheDocument();
+  });
+
+  it('has the focus on the new name after a rename, however slow the drawing is', async () => {
+    // A frame that comes before React has drawn what the answer changed.
+    vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => (draw(0), 0));
+    const { user } = setup();
+    await user.click(await screen.findByRole('treeitem', { name: /^backup\.zip/ }));
+    await user.keyboard('{F2}');
+    const field = screen.getByRole('textbox', { name: fillTemplate(en.folderNewName, { name: 'backup.zip' }) });
+    await user.clear(field);
+    await user.type(field, 'old.zip{Enter}');
+    await waitFor(() => expect(node('old.zip')).toHaveFocus());
   });
 
   it('asks before the Recycle Bin, from the key or the menu', async () => {

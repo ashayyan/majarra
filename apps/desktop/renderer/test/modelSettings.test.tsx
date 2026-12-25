@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import en from '../src/i18n/en.json';
 import { PictureMakerSection } from '../src/settings/PictureMakerSection';
@@ -12,13 +12,15 @@ function bridgeWith(answers: Answers): { bridge: MajarraBridge; asked: [string, 
   const invoke = async (channel: BridgeChannel, payload: Record<string, unknown>) => {
     asked.push([channel, payload]);
     const say = answers[channel];
-    const data = say?.(payload);
+    const data = await say?.(payload);
     return data === undefined ? { ok: false, error: { code: 'INTERNAL', message: '' } } : { ok: true, data };
   };
   return { bridge: { channels: Object.keys(answers), invoke } as unknown as MajarraBridge, asked };
 }
 
 describe('Settings: Web research', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
   const open = async (answers: Answers) => {
     const { bridge, asked } = bridgeWith(answers);
     render(<ResearchKeySection bridge={bridge} />);
@@ -59,6 +61,16 @@ describe('Settings: Web research', () => {
     await waitFor(() => expect(section.getByRole('button', { name: en.modelResearchReplace })).toHaveFocus());
     expect(asked.map(([c]) => c)).not.toContain('research.removeKey');
     await userEvent.click(section.getByRole('button', { name: en.modelResearchRemove }));
+    await userEvent.click(within(section.getByRole('group')).getByRole('button', { name: en.modelResearchRemove }));
+    expect(await section.findByRole('status')).toHaveTextContent(en.modelResearchKeyGone);
+    await waitFor(() => expect(section.getByRole('button', { name: en.modelResearchPaste })).toHaveFocus());
+  });
+
+  it('keeps the focus after a removal, however slow the drawing is', async () => {
+    // A frame that comes before React has drawn what the answer changed.
+    vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => (draw(0), 0));
+    const { section } = await open({ 'research.status': () => ({ key: true }), 'research.removeKey': () => new Promise((gone) => setTimeout(() => gone({ key: false }), 20)) });
+    await userEvent.click(await section.findByRole('button', { name: en.modelResearchRemove }));
     await userEvent.click(within(section.getByRole('group')).getByRole('button', { name: en.modelResearchRemove }));
     expect(await section.findByRole('status')).toHaveTextContent(en.modelResearchKeyGone);
     await waitFor(() => expect(section.getByRole('button', { name: en.modelResearchPaste })).toHaveFocus());

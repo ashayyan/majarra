@@ -137,6 +137,11 @@ export function FolderTree({ bridge, threadId, canAdd = false, onOpen }: FolderT
     if (node.entry?.opens) return onOpen({ root: node.root, path: node.path });
     reveal(node);
   };
+  // The field has gone and the row has its new name: the focus goes to it.
+  const [renames, setRenames] = useState(0);
+  useEffect(() => {
+    if (renames > 0) tree.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+  }, [renames]);
   const rename = async (node: Node, name: string) => {
     setRenaming(null);
     const next = name.trim();
@@ -144,7 +149,7 @@ export function FolderTree({ bridge, threadId, canAdd = false, onOpen }: FolderT
       const done = await act(node, { root: node.root, path: node.path, action: 'rename', name: next }, 'folderRenamed');
       if (done) setNow(keyOf(node.root, joined(parentOf(node.path), next)));
     }
-    requestAnimationFrame(() => tree.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus());
+    setRenames((times) => times + 1);
   };
   const trash = async (node: Node) => {
     setAsking(null);
