@@ -24,6 +24,11 @@ export interface StepJudgement {
   readonly hashes: ReadonlyMap<string, string>;
 }
 
+/** A purchase that may be made, and who is paid when the bot said so. */
+export interface OpenPurchase extends Sum {
+  readonly seller?: string;
+}
+
 export interface StepContext {
   /** Where the chat's commands run and its files are; null when that cannot be told. */
   readonly place: JudgePlace | null;
@@ -35,8 +40,8 @@ export interface StepContext {
   /** What is left of the cap. */
   readonly left: number;
   readonly currency: GodModeCurrency;
-  /** The sums of the counted purchases that are open: each lets one pay button in the browser through. */
-  readonly passes?: readonly Sum[];
+  /** The counted purchases that are open: each lets one pay button of its seller in the browser through. */
+  readonly passes?: readonly OpenPurchase[];
   /** A purchase over the cap that the person approved for this chat, not made yet. */
   readonly approved?: ApprovedPurchase;
   /** A connected app that can pay is there. */

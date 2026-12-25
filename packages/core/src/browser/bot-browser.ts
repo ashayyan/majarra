@@ -28,6 +28,8 @@ export interface BrowserDriver {
   /** What the element a click at this target would press says and does; null when there is none. */
   button?(target: string): Promise<ButtonInfo | null>;
   click(target: string): Promise<void>;
+  /** Clicks only while `same` holds for what stands there now, with nothing between the look and the press. False: it did not. */
+  clickIf?(target: string, same: (now: ButtonInfo | null) => boolean): Promise<boolean>;
   /** The page's readable text, cut to a size the bot can take. */
   read(): Promise<string>;
   /** Leave the page for a blank one (used when a click or redirect lands somewhere not allowed). */
@@ -197,12 +199,22 @@ export class BotBrowser {
     this.#ready('click');
     const judged = this.#judged.get(target);
     this.#judged.clear();
-    if (judged !== undefined && judged !== this.#exactly((await this.#driver.button?.(target)) ?? null)) this.#refuse('click', { reason: 'changed' });
-    // Control may have moved while the button was read.
-    this.#ready('click');
-    this.#log({ kind: 'click', target });
     const before = this.#driver.url();
-    await this.#driver.click(target);
+    if (judged === undefined || !this.#driver.clickIf) {
+      if (judged !== undefined && judged !== this.#exactly((await this.#driver.button?.(target)) ?? null)) this.#refuse('click', { reason: 'changed' });
+      // Control may have moved while the button was read.
+      this.#ready('click');
+      this.#log({ kind: 'click', target });
+      await this.#driver.click(target);
+    } else {
+      // The page is held against what was judged and pressed in one step, so nothing can change in between.
+      const pressed = await this.#driver.clickIf(target, (now) => {
+        this.#ready('click');
+        return judged === this.#exactly(now);
+      });
+      if (!pressed) this.#refuse('click', { reason: 'changed' });
+      this.#log({ kind: 'click', target });
+    }
     if (this.#driver.url() !== before) this.#typed.clear();
     this.#checkWhereWeLanded('click');
   }

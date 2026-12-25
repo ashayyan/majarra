@@ -14,7 +14,7 @@ export type GodPurchase = 'ok' | 'off' | 'no_payment' | 'currency' | 'over_cap';
 
 /** What a goal asks of God mode; GodMode is one. With `purchase` alone a goal is never covered. */
 export interface JobGodMode {
-  purchase(threadId: string, botId: string | null, total: { readonly amount: number; readonly currency: string }): GodPurchase;
+  purchase(threadId: string, botId: string | null, total: { readonly amount: number; readonly currency: string; readonly seller?: string | undefined }): GodPurchase;
   /** The person said yes to a purchase the cap kept: it may go through once in this chat. */
   approved?(threadId: string, purchase: ApprovedPurchase): boolean;
   covers?(threadId: string, botId: string | null): boolean;
@@ -148,7 +148,7 @@ export class JobGod {
     return true;
   };
 
-  purchase(threadId: string, total: { readonly amount: number; readonly currency: string } | undefined): GodPurchase | 'no_total' {
+  purchase(threadId: string, total: { readonly amount: number; readonly currency: string; readonly seller?: string | undefined } | undefined): GodPurchase | 'no_total' {
     return total === undefined ? 'no_total' : (this.#godMode?.purchase(threadId, null, total) ?? 'off');
   }
 

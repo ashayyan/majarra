@@ -430,9 +430,9 @@ describe('a purchase the person approved', () => {
 
 describe('a click in the browser, by what the page says stands there', () => {
   const press = (said: Partial<ButtonInfo> | null, over: Partial<StepContext> = {}, target = 'button.btn-primary'): Promise<string> =>
-    short(call(`mcp__majarra__${BROWSER_TOOL_PREFIX}click`, { target }), { ...PC, button: () => Promise.resolve(said === null ? null : { label: '', type: 'button', action: '', method: '', card: false, ...said }), ...over });
+    short(call(`mcp__majarra__${BROWSER_TOOL_PREFIX}click`, { target }), { ...PC, button: () => Promise.resolve(said === null ? null : { label: '', type: 'button', action: '', method: '', card: false, page: 'https://shop.example/cart', ...said }), ...over });
 
-  const counted: Partial<StepContext> = { passes: [{ amount: 30, currency: 'SAR' }] };
+  const counted: Partial<StepContext> = { passes: [{ amount: 30, currency: 'SAR', seller: 'shop.example' }] };
   it.each(['Buy now', 'Donate', 'Book now', 'Place your order', 'Reserve'])('%s pays, and goes for a counted purchase that covers the total of the page', async (label) => {
     expect(await press({ label })).toBe('park:payment');
     expect(await press({ label }, counted)).toBe('park:payment');
@@ -493,7 +493,7 @@ describe('what cannot be judged never goes', () => {
   });
 
   it('a pay button goes while a counted purchase is open', async () => {
-    const open: StepContext = { ...PC, passes: [{ amount: 30, currency: 'SAR' }], button: () => Promise.resolve({ label: 'Pay now', type: 'button', action: '', method: '', card: false, totals: ['Total\nSAR 30.00'] }) };
+    const open: StepContext = { ...PC, passes: [{ amount: 30, currency: 'SAR', seller: 'shop.example' }], button: () => Promise.resolve({ label: 'Pay now', type: 'button', action: '', method: '', card: false, page: 'https://shop.example/cart', totals: ['Total\nSAR 30.00'] }) };
     expect(await short(call('mcp__majarra__web_browser__click', { target: '#pay' }), open)).toBe('pass');
     // In an app of this PC nobody can read what the button pays.
     expect(await short(call('mcp__majarra__pc_control__click', { name: 'Pay now' }), open)).toBe('park:payment');

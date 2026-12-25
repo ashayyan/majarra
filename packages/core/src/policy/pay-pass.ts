@@ -1,5 +1,5 @@
 import type { ButtonInfo } from '../browser/field-guard.js';
-import { totalsFit } from './page-total.js';
+import { pageSays, type PageSays } from './page-total.js';
 import { labelSays, sameSum, type Sum } from './said-sum.js';
 import { spendAmount, unpacked } from './spend-amount.js';
 import { isRecord, norm } from './step-commands.js';
@@ -28,31 +28,22 @@ function isSeller(seller: string, said: string): boolean {
 }
 
 /** Whether a page, by the address the browser gave and not the page itself, is the seller's. */
-export function isSellersPage({ seller }: ApprovedPurchase, page: string | undefined): boolean {
+export function isSellersPage({ seller }: Pick<ApprovedPurchase, 'seller'>, page: string | undefined): boolean {
   const site = siteOf(seller);
   return page !== undefined && site !== null && /^https?:\/\//i.test(page) && isSeller(site, page);
 }
 
 /**
- * What pressing a pay button would pay, held against a purchase: no more than it (`fits`), a page
- * total that is more, words that Majarra does not know all of (`other`), or a button with no price
- * on a page whose total cannot be read (`unseen`).
+ * What pressing a pay button would pay, held against a purchase: no more than it (`fits`), words
+ * that Majarra does not know all of (`other`), or what its page has against it.
  */
-export type Pressing = { readonly pays: 'fits' | 'other' | 'unseen' } | { readonly pays: 'higher'; readonly total: number };
+export type Pressing = PageSays | { readonly says: 'other' };
 
-export function pressing({ label, totals }: Pick<ButtonInfo, 'label' | 'totals'>, sum: Sum): Pressing {
-  const said = labelSays(label, sum);
-  if (said === 'this') return { pays: 'fits' };
-  if (said === 'other') return { pays: 'other' };
-  const page = totalsFit(totals, sum);
-  if (page.says === 'higher') return { pays: 'higher', total: page.total };
+export function pressing(button: Pick<ButtonInfo, 'label' | 'totals' | 'others' | 'unread'>, sum: Sum): Pressing {
+  const said = labelSays(button.label, sum);
   // A sum with no currency on it may be in other money, so the page has to say it as well.
-  return { pays: page.says };
+  return said === 'other' ? { says: 'other' } : pageSays(button, sum, said === 'this');
 }
-
-/** A pay button on a page of the seller that pays the approved sum or less. */
-export const opensButton = (approved: ApprovedPurchase, page: string | undefined, label: string, totals?: readonly string[] | null): boolean =>
-  isSellersPage(approved, page) && pressing({ label, totals: totals ?? null }, approved).pays === 'fits';
 
 /** What a field of a payment says, by its name. A name that is not here says nothing that can be trusted. */
 const PAID_TO = /^((pay|paid|send|transfer)?to|(merchant|seller|vendor|payee|recipient|beneficiary|supplier|creditor|shop|store)(name|url|site|website|domain)?|website|site|domain|url|(checkout|payment|product|order)url)$/;
@@ -67,6 +58,8 @@ const CURRENCY = /^currency(code)?$/;
 const HOW_MANY = /^(quantity|qty|seats|nights|tickets|copies|licen[cs]es)$/;
 /** Free words: they go along, and never say who is paid. */
 const WORDS = /^(description|notes?|memo|comments?|message|reason|reference|idempotencykey)$/;
+/** How it is paid, and not by whom or how much. */
+const BY = /^payment(method|type)$/;
 const YES = /^confirm(ed)?$/;
 const PART = /^(payment|purchase|order|transaction|checkout|cart|details)$/;
 const THINGS = /^((line|order|cart)?items?|products?|lines)$/;
@@ -101,12 +94,26 @@ function paidTo(input: unknown, sum: number): string[] | null {
       if (CURRENCY.test(key)) return typeof v === 'string' && /^\s*[a-z]{3}\s*$/i.test(v);
       if (HOW_MANY.test(key)) return isNumber(v);
       if (WORDS.test(key) || (thing && OF_A_THING.test(key))) return typeof v === 'string';
+      if (BY.test(key)) return typeof v === 'string';
       if (YES.test(key)) return v === true;
       if (THINGS.test(key)) return (Array.isArray(v) ? v : [v]).every((one) => typeof one === 'string' || known(one, true, depth + 1));
       return PART.test(key) && known(v, false, depth + 1);
     });
   };
   return known(input, false, 0) ? named : null;
+}
+
+/** Who a call says is paid, as far as its fields are named for it, each written one way. */
+export function payeesOf(input: unknown): readonly string[] {
+  const named = new Set<string>();
+  const walk = (value: unknown, payee: boolean, depth: number): void => {
+    if (depth > DEPTH_MAX) return;
+    if (typeof value === 'string' && payee && value.trim() !== '') named.add(siteOf(value) ?? nameOf(value));
+    else if (Array.isArray(value)) for (const one of value) walk(one, payee, depth + 1);
+    else if (isRecord(value)) for (const [name, one] of Object.entries(value)) walk(one, PAID_TO.test(norm(name)) || (payee && /^(name|url|website|domain|id)$/.test(norm(name))), depth + 1);
+  };
+  walk(unpacked(input), false, 0);
+  return [...named].sort();
 }
 
 /** A payment tool of a connected app. One that names nobody pays the app itself. What it pays in all, fees too, is the approved sum. */

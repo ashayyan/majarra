@@ -45,6 +45,7 @@ export function plainSum(text: string): string {
     .replaceAll('\u066c', ',')
     .replaceAll('\u06cc', 'ي')
     .replaceAll('ى', 'ي')
+    .replaceAll('\u0671', 'ا')
     .replaceAll('\u06a9', 'ك')
     .replaceAll('ة', 'ه')
     .toLowerCase();
@@ -103,14 +104,14 @@ const all = (lists: readonly string[]): ReadonlySet<string> => new Set(lists.fla
 
 /** Doing words of a button. An "and" may stand only before one of these: `Confirm and pay`. */
 const ACTS = all([
-  'pay|buy|purchase|order|checkout|check-out|check out|confirm|complete|place|submit|finish|finalize|finalise|proceed|continue|book|reserve|donate|send|authorize|authorise|review|agree|accept',
+  'pay|buy|purchase|order|checkout|check-out|check out|confirm|complete|place|submit|finish|finalize|finalise|proceed|continue|book|reserve|donate|send|authorize|authorise|review|agree|accept|get',
   'ادفع|الدفع|دفع|اشتر|اشتري|الشراء|شراء|اطلب|أكمل|إكمال|إتمام|أتم|تأكيد|أكد|إرسال|متابعة|المتابعة|استمرار|الاستمرار|احجز|الحجز|حجز|تبرع|التبرع|سدد|سداد|تنفيذ',
 ]);
 /** What else a pay button says without a word about its price. */
 const HARMLESS = all([
   ...ACTS,
   'my|your|this|the|it|i|yes|please|now|here|click|tap|press|just|only|online|instantly|secure|securely|safe|safely|for|of|is|with|by|via|using|total|amount|sum|price|payment|cart|basket|bag|booking|reservation|donation|bill|invoice',
-  'proceed to|continue to|go to|click to|tap to|press to|here to|make payment|make a payment|obligation to pay|as guest|as a guest|top up',
+  'proceed to|continue to|go to|click to|tap to|press to|here to|make payment|make a payment|obligation to pay|as guest|as a guest|top up|in total|in full',
   'card|credit card|debit card|credit or debit card|bank card|saved card|visa|mastercard|master card|mada|amex|american express|discover|diners club|jcb|unionpay|maestro|paypal|apple pay|google pay|g pay|samsung pay|amazon pay|shop pay|stc pay|mada pay|benefit pay|urpay|knet|sadad|stripe',
   'الطلب|طلب|طلبك|طلبي|المبلغ|مبلغ|الإجمالي|إجمالي|المجموع|مجموع|السعر|سعر|الآن|حالا|بقيمة|فقط|بأمان|آمن|الآمن|عبر|بواسطة|باستخدام|عملية|السلة|سلتي|الفاتورة|فاتورة|إلى الدفع|للدفع|إلى إتمام',
   'بطاقة|البطاقة|بطاقتك|بالبطاقة|مدى|فيزا|ماستركارد|ماستر كارد|أبل باي|ابل باي|جوجل باي|باي بال|سداد',
@@ -121,8 +122,8 @@ const THINGS = all(['item|items|product|products|piece|pieces|pcs|article|articl
 const ITEMS = all(['item|items|product|products|piece|pieces|pcs|article|articles|منتج|منتجات|قطعة|قطع|سلع|أصناف']);
 /** The words of a line that says what is to be paid in all, and the ones that make it such a line. */
 const TOTALS = all([
-  'your|the|this|is|of|for|in|order|grand|final|overall|payment|invoice|booking|reservation|purchase|checkout|trip|amount|price|cost|sum|charge|due',
-  'الطلب|طلبك|الكلي|الكلية|النهائي|النهائية|المبلغ|مبلغ|السعر|سعر|القيمة|التكلفة|الفاتورة|فاتورة|الحجز|الدفع|الواجب|دفعه|هو',
+  'your|the|this|is|of|for|in|order|grand|final|overall|payment|invoice|booking|reservation|purchase|checkout|trip|amount|price|cost|sum|charge|due|today|now|cart|basket|bag|fare|stay|bill',
+  'الطلب|طلبك|الكلي|الكلية|النهائي|النهائية|المبلغ|مبلغ|السعر|سعر|القيمة|التكلفة|الفاتورة|فاتورة|الحجز|الدفع|الواجب|دفعه|هو|اليوم|الآن|السلة|سلتك|الإقامة|الرحلة|التذكرة',
 ]);
 const IN_ALL = all([
   'total|amount due|amount payable|amount to pay|balance due|to pay|to be paid|you pay|you will pay|payable',
@@ -142,9 +143,9 @@ const JOINS = all(['and|&|و']);
 const EVERY = all(['all|the|any|applicable|جميع|كل']);
 
 /** Signs that say nothing: stops, brackets, lines, arrows and the pictures shops put on a button. */
-const PLAIN_SIGN = /^[.,:;!()[\]|·•\-–—→›»>▶►➔➜➝⟶❯←‹«◀◄⟵❮\u{1f512}\u{1f510}\u{1f513}\u{1f4b3}\u{1f6d2}\u{1f6cd}✓✔✅®©\n]$/u;
+const PLAIN_SIGN = /^[.,:;!()[\]|·•\-–—→›»>▶►➔➜➝⟶❯←‹«◀◄⟵❮\t\u{1f512}\u{1f510}\u{1f513}\u{1f4b3}\u{1f6d2}\u{1f6cd}✓✔✅®©\n]$/u;
 
-const TOKEN = /(?<num>\d{1,3}(?:[ \u2019']\d{3})+(?!\d)(?:[.,]\d+)?|\d(?:[\d.,]*\d)?)|(?<word>(?:us|ca?|au?|nz|hk|sg?|r|mx)?\p{Sc}|\p{L}+(?:[.-]\p{L}+)*\.?)|(?<sign>[^\S\n]*\n\s*|[^\s\p{L}\p{N}])|(?<odd>\p{N})/gu;
+const TOKEN = /(?<num>\d{1,3}(?:[ \u2019']\d{3})+(?!\d)(?:[.,]\d+)?|\d(?:[\d.,]*\d)?)|(?<word>(?:us|ca?|au?|nz|hk|sg?|r|mx)?\p{Sc}|\p{L}+(?:[.-]\p{L}+)*\.?)|(?<sign>[^\S\n]*\n\s*|[^\S\n\t]*\t[^\S\n]*|[^\s\p{L}\p{N}])|(?<odd>\p{N})/gu;
 interface Token {
   readonly is: 'num' | 'word' | 'sign';
   readonly text: string;
@@ -156,14 +157,14 @@ function tokensOf(text: string): Token[] | null {
     .replace(/ريال سعودي|saudi\s+riyals?/g, 'sar')
     .replace(/(?<![\p{L}\p{N}])و(?=ال|ادفع|شحن|توصيل|تاكيد)/gu, 'و ')
     // The last digits of a card.
-    .replace(/(?:[•·●∙]{2,}|\*{3,})\s*\d{4}(?!\d)/g, ' ')
-    .replace(/\b(?:ending|ends)(?:\s+(?:in|with))?\s+\d{4}(?![\d.,])/g, ' ');
+    .replace(/(?:[•·●∙]{4,}|\*{4,})\s*\d{4}(?![\d.,])/g, ' ')
+    .replace(/(?<=\b(?:card|visa|mastercard|mada|amex|express|maestro|jcb|unionpay|discover)\s+)(?:(?:ending|ends)(?:\s+(?:in|with))?\s+|(?:[•·●∙]{2,}|\*{2,})\s*)\d{4}(?![\d.,])/g, ' ');
   const out: Token[] = [];
   for (const { 0: whole, groups } of plain.matchAll(TOKEN)) {
     const { num, word, sign } = groups ?? {};
     if (num !== undefined) out.push({ is: 'num', text: num });
     else if (word !== undefined) out.push({ is: 'word', text: word.replace(/(?<!\..*)\.$/, '') });
-    else if (sign !== undefined) out.push({ is: 'sign', text: /\n/.test(whole) ? '\n' : whole });
+    else if (sign !== undefined) out.push({ is: 'sign', text: /\n/.test(whole) ? '\n' : /\t/.test(whole) ? '\t' : whole });
     else return null;
   }
   return out;
@@ -180,6 +181,8 @@ export interface Said {
   readonly lines: readonly (readonly Price[])[];
   /** Currencies that stand by themselves: `Total (SAR)`. */
   readonly marks: readonly (readonly string[])[];
+  /** The prices that are said to be in the price: `including SAR 117 in taxes`. */
+  readonly within: readonly Price[];
   /** It names something that is bought, or how many. */
   readonly things: boolean;
   /** It says that this is the whole of it. */
@@ -187,10 +190,19 @@ export interface Said {
 }
 
 const PHRASE_MAX = 4;
+/** Not a number that can be read. */
+const NOT_ONE = '?';
 
 /** Steps through tokens; every reader gives the place after what it read, or null. */
 class Reader {
-  constructor(readonly tokens: readonly Token[]) {}
+  /** `apart`: numbers that stand side by side are told one by one, and not held for one that was cut up. */
+  constructor(
+    readonly tokens: readonly Token[],
+    readonly apart = false,
+  ) {}
+
+  /** The prices that are said to be in the price. */
+  readonly within: Price[] = [];
 
   /** The longest phrase of a list that stands here. */
   one(list: ReadonlySet<string>, at: number): number | null {
@@ -221,20 +233,31 @@ class Reader {
     let at = from;
     for (let means = this.mark(at); means !== null && marks.length < 2; means = this.mark(at)) {
       marks.push(means);
-      at = past(at + 1, /^[\n:]$/);
+      at = past(at + 1, /^[\n\t:]$/);
     }
     const number = this.tokens[at];
     if (number?.is !== 'num') return null;
     at += 1;
     for (let n = 0; n < 2; n += 1) {
-      const next = past(at, /^\n$/);
+      const next = past(at, /^[\n\t]$/);
       const means = this.mark(next);
       // A mark before the next number is its own.
       if (means === null || (next !== at && this.tokens[next + 1]?.is === 'num')) break;
       marks.push(means);
       at = next + 1;
     }
-    return { price: { number: number.text, marks }, to: at };
+    return { price: { number: !this.apart && this.#goesOn(at) ? NOT_ONE : number.text, marks }, to: at };
+  }
+
+  /** Another number stands right after this one, so both may be one that the page cut up: `1` and `900.00`. */
+  #goesOn(at: number): boolean {
+    const before = this.tokens[at - 1];
+    let next = at;
+    while (this.tokens[next]?.is === 'sign' && /^[\n\t.,]$/.test(this.tokens[next]?.text ?? '')) next += 1;
+    const after = this.tokens[next];
+    if (before?.is !== 'num' || after?.is !== 'num') return false;
+    // Lines under each other are one number only when it can be written so.
+    return this.tokens.slice(at, next).some(({ text }) => text !== '\n') || (/^\d{1,3}([.,]\d{3})*$/.test(before.text) && /^\d{3}(?!\d)/.test(after.text));
   }
 
   /** What is added to a price, one or more: `VAT and all fees`. */
@@ -258,6 +281,7 @@ class Reader {
       const every = this.one(EVERY, within) ?? within;
       const [price, percent] = [this.price(every), this.percent(every)];
       const start = percent ?? price?.to ?? every;
+      if (percent === null && price !== null) this.within.push(price.price);
       return this.#onTop(this.tokens[start]?.text === 'in' || this.tokens[start]?.text === 'of' ? start + 1 : start);
     }
     const free = this.one(FREE, from);
@@ -331,13 +355,13 @@ export function readSaid(text: string, about: 'button' | 'total' | 'row'): Said 
     if (tokens[at]?.text === '\n') lines.push([]);
     at += 1;
   }
-  return { lines, marks, things, total };
+  return { lines, marks, within: read.within, things, total };
 }
 
 /** Every price in a text, whatever its words are. */
 export function pricesIn(text: string): Price[] {
   const tokens = tokensOf(text) ?? [];
-  const read = new Reader(tokens);
+  const read = new Reader(tokens, true);
   const out: Price[] = [];
   let at = 0;
   while (at < tokens.length) {
@@ -346,6 +370,17 @@ export function pricesIn(text: string): Price[] {
     at = price?.to ?? at + 1;
   }
   return out;
+}
+
+/** Codes that are words as well (`ALL ITEMS`, `Top 10`): alone they do not say in which money a page is. */
+const WORDS_TOO = new Set(['ALL', 'TOP', 'TRY', 'CUP', 'MOP', 'PEN', 'SOS', 'GEL', 'ANG', 'BAM', 'BOB', 'COP', 'RON', 'LAK', 'AMD', 'NIO', 'PAB', 'DOP', 'HUF', 'MUR', 'SLE', 'ZAR', 'CHE', 'CHW', 'XXX']);
+
+/** Every currency a text names, by a sign, a word or a code in capital letters, or beside a number. */
+export function currenciesIn(text: string): (readonly string[])[] {
+  const codes = [...text.matchAll(/(?<![\p{L}\p{N}])[A-Z]{3}(?![\p{L}\p{N}])/gu)].map(([code]) => code).filter((code) => ISO.has(code) && !WORDS_TOO.has(code));
+  const signs = (tokensOf(text) ?? []).flatMap(({ is, text: word }) => (is === 'word' && !ISO.has(word.toUpperCase()) ? [marked(word)] : [])).filter((means) => means !== null);
+  const beside = pricesIn(text).flatMap(({ marks }) => marks).filter((means) => means.some((code) => !WORDS_TOO.has(code)));
+  return [...codes.map((code) => [code]), ...signs, ...beside];
 }
 
 /** What a price is worth in a currency; null when it is in another one, or cannot be read. */
@@ -360,7 +395,7 @@ export function labelSays(label: string, { amount, currency }: Sum): 'this' | 'b
   if (said === null) return 'other';
   const prices = said.lines.flat();
   if (prices.length === 0) return 'nothing';
-  const fits = !said.things && said.lines.every((line) => line.length <= 2) && prices.every((price) => sameSum(worth(price, currency) ?? -1, amount));
+  const fits = !said.things && said.within.every((price) => (worth(price, currency) ?? Infinity) <= amount) && said.lines.every((line) => line.length <= 2) && prices.every((price) => sameSum(worth(price, currency) ?? -1, amount));
   if (!fits) return 'other';
   return prices.some(({ marks }) => marks.length > 0) ? 'this' : 'bare';
 }

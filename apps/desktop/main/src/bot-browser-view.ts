@@ -1,5 +1,6 @@
 import type { WebPreferences } from 'electron';
-import { BLANK, BOT_PARTITION, PAGE_TEXT_MAX, botAddressProblem, isBotPartition, totalLines, type BrowserDriver, type ButtonInfo, type FieldInfo } from '@majarra/core';
+import { BLANK, BOT_PARTITION, botAddressProblem, isBotPartition, pageMoney, type BrowserDriver, type ButtonInfo, type FieldInfo } from '@majarra/core';
+import { BUTTON_SCRIPT } from './bot-page-read.js';
 
 /**
  * The desktop side of Majarra's own browser (P11-B9). Pages the bots open live in their own
@@ -129,36 +130,10 @@ const FIND = (t: string): string =>
 
 /** The most words of a button that are read; one that says more is no button, and is not judged as one. */
 const LABEL_MAX = 1_000;
+/** How often a page that goes on moving is read anew before a click on it is given up. */
+const LOOKS_MAX = 5;
 
-/**
- * What a click at the target presses: the button or link around it, all it says to people who see
- * it and who do not, and the form it sends. A form's fields can take the names of its own members,
- * so those are read past the form. With it the visible text of the page, to find its total in.
- */
-const BUTTON = (t: string): string =>
-  `(() => {
-    const el = ${FIND(t)};
-    if (!el) return null;
-    const get = (e, name) => Element.prototype.getAttribute.call(e, name) || '';
-    const all = (e, css) => Array.from(Element.prototype.querySelectorAll.call(e, css));
-    const it = Element.prototype.closest.call(el, 'button, a[href], input, summary, label, [role="button"], [role="link"], [role="menuitem"]') || el;
-    const drawn = [it, ...all(it, '*').slice(0, 50)].flatMap((e) => ['::before', '::after'].map((part) => getComputedStyle(e, part).content)).filter((c) => /^".*[\\p{L}\\p{N}]/u.test(c));
-    const said = [it.innerText, it instanceof HTMLInputElement ? it.value : '', ...[it, ...all(it, '[aria-label], [title], img[alt], svg title')].flatMap((e) => [get(e, 'aria-label'), get(e, 'title'), get(e, 'alt'), e.tagName.toLowerCase() === 'title' ? e.textContent : '']), ...get(it, 'aria-labelledby').split(/\\s+/).map((id) => (id && document.getElementById(id) ? document.getElementById(id).innerText : '')), ...drawn];
-    const form = it instanceof HTMLButtonElement || it instanceof HTMLInputElement ? it.form : null;
-    const sends = form !== null && (it.type === 'submit' || it.type === 'image');
-    const address = sends ? get(it, 'formaction') || get(form, 'action') : '';
-    let action = '';
-    try { action = sends ? new URL(address, document.baseURI).href : ''; } catch { action = address; }
-    const body = Element.prototype.closest.call(el, 'body');
-    return {
-      label: said.filter((s) => typeof s === 'string' && s.trim() !== '').join('\\n'),
-      type: sends ? it.type : it instanceof HTMLAnchorElement ? 'link' : 'button',
-      action,
-      method: sends ? (get(it, 'formmethod') || get(form, 'method') || 'get').toLowerCase() : '',
-      card: form !== null && all(form, 'input[autocomplete*="cc-"], iframe[src*="stripe"], iframe[src*="checkout"], iframe[name*="card"]').length > 0,
-      text: body ? body.innerText.slice(0, ${String(PAGE_TEXT_MAX + 1)}) : null,
-    };
-  })()`;
+const BUTTON = (t: string): string => BUTTON_SCRIPT(FIND(t));
 
 /** A BrowserDriver over one bot page. Targets are CSS selectors. */
 export class ElectronBotDriver implements BrowserDriver {
@@ -210,6 +185,20 @@ export class ElectronBotDriver implements BrowserDriver {
     if (clicked !== true) throw new Error('Nothing found there to click.');
   }
 
+  /**
+   * Clicks only while `same` holds for what stands there. The page is read, judged by `same`, and then
+   * read again and pressed in one script: when anything of it moved in between, it all starts anew.
+   */
+  async clickIf(target: string, same: (now: ButtonInfo | null) => boolean): Promise<boolean> {
+    for (let look = 0; look < LOOKS_MAX; look += 1) {
+      const raw = await this.#run(BUTTON(target));
+      if (!same(readButton(raw))) return false;
+      const clicked = await this.#run(`(() => { if (JSON.stringify(${BUTTON(target)}) !== ${JSON.stringify(JSON.stringify(raw))}) return false; const el = ${FIND(target)}; if (!el) return false; el.click(); return true; })()`);
+      if (clicked === true) return true;
+    }
+    return false;
+  }
+
   async read(): Promise<string> {
     const text = await this.#run('document.body ? document.body.innerText : ""');
     return typeof text === 'string' ? text : '';
@@ -233,13 +222,25 @@ const FIELD_KEYS = ['tag', 'type', 'autocomplete', 'name', 'id', 'label', 'place
 
 /**
  * The same for a button; null when an answer is missing or too long to be one, so nobody judges half
- * of it. Of the page's text only the lines that name a total go on.
+ * of it. Of the page's text only the lines that say something about money go on.
  */
 function readButton(raw: unknown): ButtonInfo | null {
   if (raw === null || typeof raw !== 'object') return null;
-  const { label, type, action, method, card, text } = raw as Record<string, unknown>;
+  const { label, type, action, method, card, href, text, rest, unread } = raw as Record<string, unknown>;
   if (typeof label !== 'string' || typeof type !== 'string' || typeof action !== 'string' || typeof method !== 'string' || typeof card !== 'boolean') return null;
-  return label.length > LABEL_MAX ? null : { label, type: type.slice(0, 20), action: action.slice(0, 2_048), method: method.slice(0, 20), card, totals: typeof text === 'string' ? totalLines(text) : null };
+  if (label.length > LABEL_MAX) return null;
+  const money = typeof text === 'string' ? pageMoney(text, typeof rest === 'string' ? rest : '') : null;
+  return {
+    label,
+    type: type.slice(0, 20),
+    action: action.slice(0, 2_048),
+    method: method.slice(0, 20),
+    card,
+    totals: money?.totals ?? null,
+    others: money?.others ?? [],
+    unread: unread === true,
+    ...(typeof href === 'string' && href !== '' && { href: href.slice(0, 2_048) }),
+  };
 }
 
 /** What the page answered is the page's word: keep only short strings under known keys. */

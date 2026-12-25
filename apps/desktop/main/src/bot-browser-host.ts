@@ -408,6 +408,10 @@ class TabbedDriver implements BrowserDriver {
     return this.#tab().click(target);
   }
 
+  clickIf(target: string, same: (now: ButtonInfo | null) => boolean): Promise<boolean> {
+    return this.#tab().clickIf(target, same);
+  }
+
   read(): Promise<string> {
     return this.#tab().read();
   }

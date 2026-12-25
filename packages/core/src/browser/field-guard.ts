@@ -5,6 +5,8 @@
  * page cannot hide a card box behind a friendly label alone.
  */
 
+import type { OtherLine } from '../policy/page-total.js';
+
 /** What the browser reports about a field before the bot types into it. */
 export interface FieldInfo {
   readonly tag?: string;
@@ -17,7 +19,7 @@ export interface FieldInfo {
   readonly inputMode?: string;
 }
 
-/** What the page says about an element before the bot clicks it. */
+/** What the page says about an element before the bot clicks it. `link` leads somewhere, `choice` ticks or picks something. */
 export interface ButtonInfo {
   /** Its visible words, or the name it has for people who cannot see it. */
   readonly label: string;
@@ -27,8 +29,14 @@ export interface ButtonInfo {
   readonly method: string;
   /** Its form asks for a card. */
   readonly card: boolean;
-  /** The lines of the page that name a total (page-total.ts). Null or absent: they cannot be read. */
+  /** The lines of the page that name a total (policy/page-total.ts pageMoney). Null or absent: they cannot be read. */
   readonly totals?: readonly string[] | null;
+  /** The other lines of the page that say something about money. */
+  readonly others?: readonly OtherLine[];
+  /** A part of the page that a person sees cannot be read: a frame of another site, or a drawing. */
+  readonly unread?: boolean;
+  /** Where a plain link leads to, one with no form and no script of its own on it. */
+  readonly href?: string;
   /** The address of the page it stands on, from the browser and never from the page. */
   readonly page?: string;
 }

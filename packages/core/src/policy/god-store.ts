@@ -18,7 +18,8 @@ import { SecretStoreError, type SecretStore } from '../secrets/secret-store.js';
  * the entry and its session. When the person allows it, half of that HMAC stays, to know the call by,
  * and the other half becomes the yes: an HMAC over the entry, the first half and the session it
  * counts in. When God mode is turned on again, a step that still waits, or was allowed and has not
- * run, moves to the new session; a yes that is right where it stands is made anew for the new one. A
+ * run, moves to the new session. A yes that is right where it stands is made anew for the new one
+ * while it is fresh; an older one is taken back, so the step waits again, known by the first half. A
  * purchase that was let through keeps its HMAC there until it is known how it ended.
  */
 
@@ -240,6 +241,8 @@ const PAGE_MAX = 2048;
 const PATH_MAX = 300;
 /** Half of an HMAC as it is written down: 128 bits. */
 const HALF = 32;
+/** What stands for a step whose yes was taken back: the half that is known of it, and nothing for the other. */
+const takenBack = (step: string): string => step.slice(0, HALF).padEnd(2 * HALF, '0');
 
 export class GodStore {
   readonly #db: DatabaseSync;
@@ -247,6 +250,8 @@ export class GodStore {
   readonly #redactor: Redactor;
   readonly #now: () => Date;
   readonly #log: (event: { readonly sessionId: string }) => void;
+  /** When each yes was given, since the app started. */
+  readonly #yesAt = new Map<string, number>();
 
   constructor(options: GodStoreOptions) {
     this.#db = options.db;
@@ -334,8 +339,12 @@ export class GodStore {
     return rows.map(toEntry);
   }
 
-  /** The steps that still wait in earlier sessions of the same chat or bot, or were allowed there and have not run, now in this one. */
-  carryWaiting(sessionId: string): void {
+  /**
+   * The steps that still wait in earlier sessions of the same chat or bot, or were allowed there and
+   * have not run, now in this one. `fresh`: a yes given in that session still counts; any other step waits
+   * again. `yesAt`: when it was given, when that was since the app started.
+   */
+  carryWaiting(sessionId: string, fresh: (from: GodSession, yesAt: number | undefined) => boolean): void {
     this.#db
       .prepare(`UPDATE god_entry SET session_id = ? WHERE parked IS NOT NULL AND answer IS NULL AND session_id IN (${EARLIER})`)
       .run(sessionId, sessionId);
@@ -345,7 +354,17 @@ export class GodStore {
     for (const { id, session_id, fingerprint } of allowed) {
       const step = fingerprint.slice(0, HALF);
       if (fingerprint !== this.#yes(id, session_id, step)) continue;
-      this.#db.prepare('UPDATE god_entry SET session_id = ?, fingerprint = ? WHERE id = ?').run(sessionId, this.#yes(id, sessionId, step), id);
+      const from = this.get(session_id);
+      if (from !== undefined && fresh(from, this.#yesAt.get(id))) this.#db.prepare('UPDATE god_entry SET session_id = ?, fingerprint = ? WHERE id = ?').run(sessionId, this.#yes(id, sessionId, step), id);
+      else this.#db.prepare('UPDATE god_entry SET session_id = ?, fingerprint = ?, answer = NULL, answer_text = NULL WHERE id = ?').run(sessionId, takenBack(step), id);
+    }
+  }
+
+  /** Takes back every yes of a session that was not used, unless `fresh`: those steps wait again. */
+  takeBackYes(sessionId: string, fresh: (yesAt: number | undefined) => boolean): void {
+    const allowed = this.#db.prepare("SELECT id, fingerprint FROM god_entry WHERE session_id = ? AND parked IS NOT NULL AND answer = 'allow' AND fingerprint IS NOT NULL").all(sessionId) as { id: string; fingerprint: string }[];
+    for (const { id, fingerprint } of allowed) {
+      if (!fresh(this.#yesAt.get(id))) this.#db.prepare('UPDATE god_entry SET fingerprint = ?, answer = NULL, answer_text = NULL WHERE id = ?').run(takenBack(fingerprint), id);
     }
   }
 
@@ -356,6 +375,7 @@ export class GodStore {
     const done = this.#db
       .prepare('UPDATE god_entry SET answer = ?, answer_text = ?, fingerprint = ? WHERE id = ? AND parked IS NOT NULL AND answer IS NULL')
       .run(answer, this.#words(text, ANSWER_MAX), answer === 'allow' && waiting !== null && parked !== undefined ? this.#yes(entryId, parked.session_id, waiting.slice(0, HALF)) : waiting, entryId);
+    if (Number(done.changes) > 0 && answer === 'allow') this.#yesAt.set(entryId, this.#now().getTime());
     return Number(done.changes) > 0;
   }
 
@@ -378,15 +398,21 @@ export class GodStore {
       .prepare('SELECT id, fingerprint, answer FROM god_entry WHERE session_id = ? AND parked IS NOT NULL AND fingerprint IS NOT NULL ORDER BY at DESC, rowid DESC')
       .all(sessionId) as Pick<EntryRow, 'id' | 'fingerprint' | 'answer'>[];
     const made = this.#madeIn(sessionId);
-    return rows.find((r) => made().some((session) => r.fingerprint === this.#mac([r.id, session, fingerprint])))?.answer;
+    // One whose yes was taken back is known by the half that was kept.
+    return rows.find((r) =>
+      made().some((session) => {
+        const step = this.#mac([r.id, session, fingerprint]);
+        return r.fingerprint === step || r.fingerprint === takenBack(step);
+      }),
+    )?.answer;
   }
 
-  /** True while it is not known how this very purchase ended. */
-  isBuying(sessionId: string, fingerprint: string): boolean {
+  /** True while it is not known how this very purchase ended. `but`: entries that are not looked at. */
+  isBuying(sessionId: string, fingerprint: string, but: ReadonlySet<string> = new Set()): boolean {
     const rows = this.#db
       .prepare("SELECT id, fingerprint FROM god_entry WHERE session_id = ? AND kind = 'bought' AND fingerprint IS NOT NULL")
       .all(sessionId) as Pick<EntryRow, 'id' | 'fingerprint'>[];
-    return rows.some((r) => r.fingerprint === this.#mac([r.id, sessionId, fingerprint]));
+    return rows.some((r) => !but.has(r.id) && r.fingerprint === this.#mac([r.id, sessionId, fingerprint]));
   }
 
   /** The purchase went through. */

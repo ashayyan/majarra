@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ButtonInfo } from '../../src/browser/field-guard.js';
 import { judgeStep } from '../../src/policy/god-judge.js';
 import type { StepContext } from '../../src/policy/god-verdict.js';
-import { opensButton, opensTool } from '../../src/policy/pay-pass.js';
+import { isSellersPage, opensTool, pressing } from '../../src/policy/pay-pass.js';
 import { spendAmount } from '../../src/policy/spend-amount.js';
 import { call } from './god-kit.js';
 import { pc, readerOf } from './judge-places.js';
@@ -163,13 +163,14 @@ describe('spendAmount with something on top', () => {
 });
 
 describe('the price on a pay button', () => {
-  const opens = (label: string, over: Partial<typeof approved> = {}): boolean => opensButton({ ...approved, ...over }, 'https://shop.example/checkout', label);
+  const opens = (label: string, over: Partial<typeof approved> = {}): boolean => pressing({ label, totals: [] }, { ...approved, ...over }).says === 'fits';
 
   // The page says how much these are (pay-ordinary.test.ts).
   it.each(['Pay now', 'Place order', 'ادفع الآن', 'Pay 900'])('%j does not say it all, so it opens only with the total of the page', (label) => {
     expect(opens(label)).toBe(false);
-    expect(opensButton(approved, 'https://shop.example/checkout', label, ['Total\nSAR 900'])).toBe(true);
-    expect(opensButton(approved, 'https://other.example/checkout', label, ['Total\nSAR 900'])).toBe(false);
+    expect(pressing({ label, totals: ['Total\nSAR 900'] }, approved).says).toBe('fits');
+    expect(isSellersPage(approved, 'https://shop.example/checkout')).toBe(true);
+    expect(isSellersPage(approved, 'https://other.example/checkout')).toBe(false);
   });
 
   it.each([
@@ -207,7 +208,7 @@ describe('the price on a pay button', () => {
 describe('a purchase the cap counted opens the button of its own sum', () => {
   const press = async (label: string, totals: string[] = ['Total\nSAR 30.00']): Promise<string> => {
     const button: ButtonInfo = { label, type: 'submit', action: '/pay', method: 'post', card: true, page: 'https://shop.example/checkout', totals };
-    return (await judged({ target: '#pay' }, { passes: [{ amount: 30, currency: 'SAR' }], button: () => Promise.resolve(button) }, 'mcp__majarra__web_browser__click')).do;
+    return (await judged({ target: '#pay' }, { passes: [{ amount: 30, currency: 'SAR', seller: 'shop.example' }], button: () => Promise.resolve(button) }, 'mcp__majarra__web_browser__click')).do;
   };
   it('and no other', async () => {
     expect(await press('Pay now')).toBe('go');

@@ -97,6 +97,23 @@ describe('BrowserTools', () => {
     expect(await tools.button('chat', '#go')).toBeNull();
   });
 
+  it('presses a button that was told in one step with the look at it, where the browser can', async () => {
+    const said = { label: 'Pay now', type: 'button', action: '', method: '', card: false, totals: ['Total: SAR 900.00'], others: [{ text: 'Lamp SAR 900.00', after: false }] };
+    let now = said;
+    const { tools, driver, call, calls } = setup();
+    driver.button = async () => said;
+    driver.clickIf = async (t, same) => same(now) && calls.push(`press ${t}`) > 0;
+    await call('open', { url: 'https://shop.example/' });
+    await tools.button('chat', '#go');
+    expect((await call('click', { target: '#go' })).isError).toBe(false);
+    // A line about money that is no total counts as well.
+    now = { ...said, others: [...said.others, { text: 'Shipping: SAR 1,000.00', after: true }] };
+    await tools.button('chat', '#go');
+    expect(await call('click', { target: '#go' })).toMatchObject({ isError: true, text: expect.stringContaining('changed') });
+    expect(calls.filter((c) => c === 'press #go')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'click #go')).toHaveLength(0);
+  });
+
   it('does not open a page until a tool is called', async () => {
     const { tools, made } = setup();
     await tools.list();

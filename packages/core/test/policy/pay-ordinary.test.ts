@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ButtonInfo } from '../../src/browser/field-guard.js';
 import { judgeStep } from '../../src/policy/god-judge.js';
 import type { StepContext } from '../../src/policy/god-verdict.js';
-import { totalLines } from '../../src/policy/page-total.js';
+import { pageMoney, totalLines } from '../../src/policy/page-total.js';
 import { spendAmount } from '../../src/policy/spend-amount.js';
 import { call } from './god-kit.js';
 import { pc, readerOf } from './judge-places.js';
@@ -17,11 +17,11 @@ const verdict = async (tool: string, input: unknown, over: Partial<StepContext>)
 
 /** A press of the button of an approved purchase of 900, on the seller's page. */
 const press = (label: string, page: string | null, currency = 'SAR', over: Partial<StepContext> = { approved: { amount: 900, currency, seller: 'shop.example' } }) => {
-  const button: ButtonInfo = { label, type: 'submit', action: 'https://shop.example/checkout', method: 'post', card: true, page: 'https://shop.example/checkout', totals: page === null ? null : totalLines(page) };
+  const button: ButtonInfo = { label, type: 'submit', action: 'https://shop.example/checkout', method: 'post', card: true, page: 'https://shop.example/checkout', totals: null, ...(page === null ? null : pageMoney(page)) };
   return verdict('mcp__majarra__web_browser__click', { target: '#pay' }, { button: () => Promise.resolve(button), ...over });
 };
 /** The same for a purchase that the cap counted. */
-const pressCounted = (label: string, page: string | null, currency = 'SAR') => press(label, page, currency, { passes: [{ amount: 900, currency }] });
+const pressCounted = (label: string, page: string | null, currency = 'SAR') => press(label, page, currency, { passes: [{ amount: 900, currency, seller: 'shop.example' }] });
 
 describe('an ordinary pay button that names its price', () => {
   it.each<[string, string?]>([
@@ -74,8 +74,10 @@ describe('an ordinary pay button that names its price', () => {
     ['ادفع ٩٠٠ جنيه', 'EGP'],
     ['Pay ₹900', 'INR'],
   ])('%j goes', async (label, currency = 'SAR') => {
-    expect(await press(label, null, currency)).toEqual({ do: 'go', approved: true });
-    expect(await pressCounted(label, null, currency)).toMatchObject({ do: 'go', pass: true });
+    // The page names no total and nothing that speaks against the button.
+    const page = `Your order\nLamp\n${label}`;
+    expect(await press(label, page, currency)).toEqual({ do: 'go', approved: true });
+    expect(await pressCounted(label, page, currency)).toMatchObject({ do: 'go', pass: true });
   });
 });
 
@@ -115,8 +117,8 @@ describe('a pay button with no price, on a page that says the total', () => {
     ['less than was approved', 'Pay now', 'Total SAR 850.00'],
     ['the total twice', 'Pay now', 'Total\nSAR 900.00\nYour order\nLamp\nSAR 900.00\nTotal\nSAR 900.00'],
     ['labels on one side, sums on the other', 'Pay now', 'Subtotal\nShipping\nTotal\nSAR 850.00\nSAR 50.00\nSAR 900.00'],
-    ['no mark, with small money', 'Pay now', 'Total\n900.00'],
-    ['no mark, this very sum', 'Pay now', 'الإجمالي\n900'],
+    ['no mark, on a page in one currency', 'Pay now', 'Lamp\nSAR 850.00\nShipping\n50.00\nTotal\n900.00'],
+    ['no mark, this very sum', 'Pay now', 'المصباح ٩٠٠ ر.س\nالإجمالي\n900'],
     ['savings that are more than the total', 'Pay now', 'Total savings: SAR 1,200.00\nTotal: SAR 900.00'],
     ['words about totals', 'Pay now', 'Total 3,214 reviews\nTotal SAR 900.00'],
     ['PayPal', 'Pay with PayPal', 'Total to pay SAR 900.00'],
@@ -145,7 +147,7 @@ describe('a pay button with no price, on a page that says the total', () => {
     ['a higher one with no currency', 'Pay now', 'Total\nSAR 900.00\nOrder total 1900'],
     ['a sum with no currency, on a page that says more', 'Pay 900', 'Total\nSAR 1,900.00'],
     ['labels and sums apart', 'Pay now', 'Subtotal\nShipping\nTotal\nSAR 900.00\nSAR 100.00\nSAR 1,000.00'],
-    ['sums over their labels', 'Pay now', 'SAR 1,000.00\nTotal\nSAR 100.00\nSaved'],
+    ['sums over their labels', 'Pay now', 'SAR 1,000.00\nTotal\nThank you'],
   ])('waits, and says how much it is: %s', async (_, label, page) => {
     for (const said of [await press(label, page), await pressCounted(label, page)]) expect(said).toMatchObject({ do: 'park', kind: 'payment', why: expect.stringMatching(/^The total on this page is \d+ SAR, more than the 900 SAR of this purchase\.$/) as string });
   });
@@ -157,7 +159,6 @@ describe('a pay button with no price, on a page that says the total', () => {
     ['only a total before tax', 'Pay now', 'Total excl. VAT\nSAR 900.00'],
     ['only an Arabic total without the tax', 'ادفع الآن', 'الإجمالي غير شامل الضريبة\n900.00 ر.س'],
     ['only an estimate', 'Place order', 'Estimated total\nSAR 900.00'],
-    ['only what is due today', 'Pay now', 'Total due today\nSAR 9.00'],
     ['a total for one month', 'Pay now', 'Total\nSAR 9.00\nTotal per month SAR 200.00'],
     ['a total that is not there yet', 'Pay now', 'Shipping\nSAR 20.00\nTotal\nPay now'],
     ['a sum with no currency, and no total', 'Pay 900', null],
