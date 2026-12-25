@@ -113,6 +113,8 @@ describe('the paste gate', () => {
     for (const [channel, payload] of [
       ['thread.fork', { threadId: ID, messageId: ID }],
       ['godMode.answer', { entryId: ID, answer: 'done' }],
+      // Main makes the name of these and leaves the key out of it.
+      ['thread.rename', { threadId: ID, words: WORDS }],
     ] satisfies [IpcChannel, object][])
       await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: true });
   });

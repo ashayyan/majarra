@@ -192,7 +192,7 @@ export interface FeatureBridgeRequests {
   'documents.preview': { id: string; words: DocumentWordsView };
 
   /** These three, and thread.restore, resolve the chat. */
-  'thread.rename': { threadId: string; title: string };
+  'thread.rename': { threadId: string; title: string } | { threadId: string; words: string };
   'thread.pin': { threadId: string; on: boolean };
   'thread.archive': { threadId: string; on: boolean };
   'thread.restore': { threadId: string };

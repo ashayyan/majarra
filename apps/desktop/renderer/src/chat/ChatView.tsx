@@ -836,7 +836,7 @@ export function ChatView({
     }
     const sent = await sendPrompt(bridge, id, text, files.map((f) => f.id), { research: withResearch, secretOk });
     if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);
-    if (!secretOk) nameIt(text);
+    nameIt(text);
     const stored = sent.messageId;
     if (stored !== undefined) setStoredIds((now) => new Map(now).set(localId, stored));
   };

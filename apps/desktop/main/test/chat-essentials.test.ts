@@ -95,6 +95,15 @@ describe('the chat list', () => {
     expect(changes).toHaveLength(3);
   });
 
+  it('names a chat after the words it starts with, and leaves a key in them out', async () => {
+    const key = ['gh', 'p_'].join('') + 'a1B2'.repeat(9);
+    expect((await ipc['thread.rename']({ threadId: id, words: `Push  it\nwith ${key} and say how it went` })).title).toBe('Push it with [key] and say how it went');
+    // The cut of a long name does not leave half a key either.
+    const { title } = await ipc['thread.rename']({ threadId: id, words: `${'word '.repeat(10)}${key}` });
+    expect(title).toBe(`${'word '.repeat(10)}[key]`);
+    expect((await ipc['thread.rename']({ threadId: id, words: 'x'.repeat(200) })).title).toHaveLength(60);
+  });
+
   it('searches the chats, archived ones only when asked', async () => {
     say('The lamp is out');
     threads.archive(id, true);

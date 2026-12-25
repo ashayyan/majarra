@@ -41,7 +41,7 @@ const fresher = (next: JobView, now: JobView | null) => !now || now.id !== next.
 /**
  * Goal mode for one thread (P11-F1): the thread's newest job from job.get, kept live by job.updated
  * pushes for that thread only, with start / answer / cancel. Never throws; failures land in `problem`.
- * `onStart`: a goal began here, and holds nothing that looks like a secret.
+ * `onStart`: a goal began here.
  */
 export function useJob(bridge: MajarraBridge | null, threadId: string | null, onStart?: (goal: string) => void): JobState {
   const [slot, setSlot] = useState<{ threadId: string | null; job: JobView | null }>({ threadId, job: null });
@@ -103,7 +103,7 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null, on
         return false;
       }
       take(r.value);
-      if (!more.secretOk) told?.(goal);
+      told?.(goal);
       return true;
     },
     [bridge, threadId, reload, take],

@@ -1,6 +1,6 @@
 /** Chat essentials over the bridge: every answer is read before it is used, and nothing here throws. */
 import type { MajarraBridge } from '../bridge';
-import { call, titleFrom } from './api';
+import { call } from './api';
 import { readPicked } from './attachments';
 import type { PlanDraft } from './usePlanMode';
 
@@ -27,7 +27,7 @@ const done = (v: unknown): true | null => (isFields(v) ? true : null);
 export const renameChat = (bridge: MajarraBridge, threadId: string, title: string) =>
   ask(() => bridge.invoke('thread.rename', { threadId, title }), (d) => (isFields(d) && isText(d.title) ? d.title : null));
 /** Calls a chat after the first words it was given: one made before them, for God mode's form, has only a stand-in name. */
-export const nameAfter = (bridge: MajarraBridge, threadId: string, words: string) => renameChat(bridge, threadId, titleFrom(words));
+export const nameAfter = (bridge: MajarraBridge, threadId: string, words: string) => ask(() => bridge.invoke('thread.rename', { threadId, words }), done);
 export const pinChat = (bridge: MajarraBridge, threadId: string, on: boolean) => ask(() => bridge.invoke('thread.pin', { threadId, on }), done);
 export const archiveChat = (bridge: MajarraBridge, threadId: string, on: boolean) => ask(() => bridge.invoke('thread.archive', { threadId, on }), done);
 export const restoreChat = (bridge: MajarraBridge, threadId: string) => ask(() => bridge.invoke('thread.restore', { threadId }), done);

@@ -42,6 +42,14 @@ describe('chat essentials requests', () => {
   });
 });
 
+describe('the name of a chat', () => {
+  it('is written by the person, or made by main from the words the chat starts with: one of the two', () => {
+    const rename = chatEssentialsRequestSchemas['thread.rename'];
+    expect(rename.safeParse({ ...chat, words: 'Tidy the shop\nthen close it' }).success).toBe(true);
+    for (const bad of [chat, { ...chat, words: '  ' }, { ...chat, title: 'Shop', words: 'Tidy the shop' }]) expect(rename.safeParse(bad).success).toBe(false);
+  });
+});
+
 describe('chat pushes', () => {
   it('say what to read again, answer a side question, and show a command at work', () => {
     checkPush(parseThreadChangedPayload, { ...chat, what: 'plan' });

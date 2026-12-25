@@ -1,4 +1,5 @@
 /** Chat essentials in the mock bridge (package 5). */
+import { titleFrom } from '../chat/api';
 import { answer, fields, refuse, stamp, type MockPackage } from './packages';
 
 const THREAD = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
@@ -93,7 +94,7 @@ export const createChatMock: MockPackage = ({ threads, queues, said, say, push }
       }
       case 'thread.rename':
         if (!thread) return refuse('NOT_FOUND');
-        thread.title = String(p.title).trim();
+        thread.title = typeof p.words === 'string' ? titleFrom(p.words.replace(/\bghp_[A-Za-z0-9]{36}\b/g, '[key]')) : String(p.title).trim();
         return changed(thread);
       case 'thread.pin':
         if (!thread) return refuse('NOT_FOUND');

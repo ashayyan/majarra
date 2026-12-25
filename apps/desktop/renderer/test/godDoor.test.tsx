@@ -146,24 +146,39 @@ describe('the way to God mode', () => {
       await called(en.logKindGod);
       await user.type(box(), 'Tidy the shop{Enter}');
       await called('Tidy the shop');
-      expect(sent('thread.rename')).toEqual([{ threadId: expect.any(String) as string, title: 'Tidy the shop' }]);
+      expect(sent('thread.rename')).toEqual([{ threadId: expect.any(String) as string, words: 'Tidy the shop' }]);
     });
 
-    it('but not after words that hold a key, nor a chat that has a name', async () => {
+    it('also when the goal or the first message holds a key that goes as it is: the name leaves the key out', async () => {
+      const key = ['gh', 'p_'].join('') + 'a1B2'.repeat(9);
+      const { user } = await shell();
+      await fromAsk(user);
+      await user.type(screen.getByRole('textbox', { name: en.godGoal }), `Push with ${key} today`);
+      await user.type(screen.getByRole('textbox', { name: PHRASE }), en.godPhrase);
+      await user.click(screen.getByRole('button', { name: en.godOn }));
+      await user.click(await screen.findByRole('button', { name: en.godSendAsIs }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await called('Push with [key] today');
+      expect(names().some((n) => n.startsWith(en.logKindGod))).toBe(false);
+
+      await user.click(screen.getByRole('button', { name: en.godBarStop }));
+      await user.click(screen.getAllByRole('button', { name: en.chatNew })[0] as HTMLElement);
+      await fromAsk(user);
+      await turnOn(user);
+      await called(en.logKindGod);
+      await user.type(box(), `Ship with ${key}{Enter}`);
+      await user.click(await screen.findByRole('button', { name: en.godSendAsIs }));
+      await called('Ship with [key]');
+      expect(names().join()).not.toContain(key.slice(0, 8));
+    });
+
+    it('but not a chat that has a name', async () => {
       const { user, sent } = await shell();
       await user.click(row());
       await fromAsk(user);
       await user.type(screen.getByRole('textbox', { name: en.godGoal }), 'Tidy the shop');
       await turnOn(user);
       expect(sent('job.start')).toHaveLength(1);
-      await user.click(screen.getByRole('button', { name: en.godBarStop }));
-      await user.click(screen.getAllByRole('button', { name: en.chatNew })[0] as HTMLElement);
-      await fromAsk(user);
-      await user.type(screen.getByRole('textbox', { name: en.godGoal }), `Push with ${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`);
-      await user.type(screen.getByRole('textbox', { name: PHRASE }), en.godPhrase);
-      await user.click(screen.getByRole('button', { name: en.godOn }));
-      await user.click(await screen.findByRole('button', { name: en.godSendAsIs }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(sent('thread.rename')).toEqual([]);
     });
   });

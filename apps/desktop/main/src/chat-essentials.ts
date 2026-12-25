@@ -17,6 +17,7 @@ import {
 import type { createFileFinder } from './attachment-dialog.js';
 import type { ChatDelete } from './chat-delete.js';
 import type { createChatSaver } from './chat-export.js';
+import { nameFrom } from './paste-gate.js';
 
 /** Characters of a chat that go along when it is attached to another one, the newest. */
 export const ATTACH_CHAT_MAX = 32_000;
@@ -85,7 +86,7 @@ export function createChatEssentials(deps: ChatEssentialsDeps): ChatEssentials {
   };
 
   return {
-    'thread.rename': ({ threadId, title }) => listed(threadId, threads.rename(threadId, title)),
+    'thread.rename': ({ threadId, title, words = '' }) => listed(threadId, threads.rename(threadId, title ?? nameFrom(words))),
     'thread.pin': ({ threadId, on }) => listed(threadId, threads.pin(threadId, on)),
     'thread.archive': ({ threadId, on }) => listed(threadId, threads.archive(threadId, on)),
     'thread.deleteInfo': ({ threadId }) => deps.deletes.info(threadId),

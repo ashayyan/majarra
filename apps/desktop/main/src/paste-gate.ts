@@ -69,12 +69,11 @@ export function guardRequest<C extends IpcChannel>(channel: C, request: IpcReque
 /** The longest name a chat gets from its first message, as the window cuts it. */
 const NAME_MAX = 60;
 
+/** A name made of the words a chat starts with, and never of a key that stands in them. */
+export const nameFrom = (words: string): string => Array.from(withoutPastedSecrets(words).trim().replace(/\s+/g, ' ')).slice(0, NAME_MAX).join('');
+
 /** What a new chat is called: the window's cut of its first message, and never a key that stands in it. */
-export function chatName(title: string, words: string = title): string {
-  const clean = withoutPastedSecrets(words);
-  if (clean === words) return title;
-  return Array.from(clean.trim().replace(/\s+/g, ' ')).slice(0, NAME_MAX).join('');
-}
+export const chatName = (title: string, words: string = title): string => (withoutPastedSecrets(words) === words ? title : nameFrom(words));
 
 /** What a request saves: all of it but the person's yes to send the words as they are. */
 export function forStore<T extends { readonly secretOk?: true | undefined }>(request: T): Omit<T, 'secretOk'> {

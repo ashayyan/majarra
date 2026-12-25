@@ -35,7 +35,10 @@ export const savedPromptSchema = z.strictObject({ id, name: z.string().trim().mi
 export type SavedPrompt = z.output<typeof savedPromptSchema>;
 
 export const chatEssentialsRequestSchemas = {
-  'thread.rename': z.strictObject({ threadId, title: z.string().trim().min(1).max(CHAT_TITLE_MAX) }),
+  // The person's own name for it, or the words the chat starts with: main makes a name of those, with no key in it.
+  'thread.rename': z
+    .strictObject({ threadId, title: z.string().trim().min(1).max(CHAT_TITLE_MAX).optional(), words: said(QUEUE_TEXT_MAX).optional() })
+    .refine(({ title, words }) => (title === undefined) !== (words === undefined), { message: 'A name or the words it is made of' }),
   'thread.pin': z.strictObject({ threadId, on: z.boolean() }),
   'thread.archive': z.strictObject({ threadId, on: z.boolean() }),
   'thread.deleteInfo': z.strictObject({ threadId }),
