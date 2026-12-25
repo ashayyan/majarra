@@ -15,10 +15,11 @@ import { SecretStoreError, type SecretStore } from '../secrets/secret-store.js';
  * Text of an entry can come from a bot, a page or a command, so all of it is redacted before it
  * is written. One thing only follows from an entry: a parked step that the person allowed lets that
  * exact call through, once. So the `fingerprint` column holds an HMAC of the call's fingerprint with
- * the entry and its session, made anew when the person allows it. A step that still waits when God
- * mode is turned on again moves to the new session with the HMAC of the one it was made in; its yes
- * holds only for the session it was given in. A purchase that was let through keeps the same there
- * until it is known how it ended.
+ * the entry and its session. When the person allows it, half of that HMAC stays, to know the call by,
+ * and the other half becomes the yes: an HMAC over the entry, the first half and the session it
+ * counts in. When God mode is turned on again, a step that still waits, or was allowed and has not
+ * run, moves to the new session; a yes that is right where it stands is made anew for the new one. A
+ * purchase that was let through keeps its HMAC there until it is known how it ended.
  */
 
 export type GodEnding = (typeof GOD_ENDINGS)[number];
@@ -237,6 +238,8 @@ const ANSWER_MAX = 2000;
 const PAGE_MAX = 2048;
 /** Of each path in snapshot_json: its JSON stays under the column's 4000 even when every character is written as \u0000. */
 const PATH_MAX = 300;
+/** Half of an HMAC as it is written down: 128 bits. */
+const HALF = 32;
 
 export class GodStore {
   readonly #db: DatabaseSync;
@@ -331,11 +334,19 @@ export class GodStore {
     return rows.map(toEntry);
   }
 
-  /** The steps that still wait in earlier sessions of the same chat or bot, now in this one. */
+  /** The steps that still wait in earlier sessions of the same chat or bot, or were allowed there and have not run, now in this one. */
   carryWaiting(sessionId: string): void {
     this.#db
       .prepare(`UPDATE god_entry SET session_id = ? WHERE parked IS NOT NULL AND answer IS NULL AND session_id IN (${EARLIER})`)
       .run(sessionId, sessionId);
+    const allowed = this.#db
+      .prepare(`SELECT id, session_id, fingerprint FROM god_entry WHERE parked IS NOT NULL AND answer = 'allow' AND fingerprint IS NOT NULL AND session_id IN (${EARLIER})`)
+      .all(sessionId) as { id: string; session_id: string; fingerprint: string }[];
+    for (const { id, session_id, fingerprint } of allowed) {
+      const step = fingerprint.slice(0, HALF);
+      if (fingerprint !== this.#yes(id, session_id, step)) continue;
+      this.#db.prepare('UPDATE god_entry SET session_id = ?, fingerprint = ? WHERE id = ?').run(sessionId, this.#yes(id, sessionId, step), id);
+    }
   }
 
   /** False when there is no such parked step or it was answered before. */
@@ -344,7 +355,7 @@ export class GodStore {
     const waiting = parked?.fingerprint ?? null;
     const done = this.#db
       .prepare('UPDATE god_entry SET answer = ?, answer_text = ?, fingerprint = ? WHERE id = ? AND parked IS NOT NULL AND answer IS NULL')
-      .run(answer, this.#words(text, ANSWER_MAX), answer === 'allow' && waiting !== null ? this.#mac(['allow', parked?.session_id ?? null, waiting]) : waiting, entryId);
+      .run(answer, this.#words(text, ANSWER_MAX), answer === 'allow' && waiting !== null && parked !== undefined ? this.#yes(entryId, parked.session_id, waiting.slice(0, HALF)) : waiting, entryId);
     return Number(done.changes) > 0;
   }
 
@@ -404,10 +415,17 @@ export class GodStore {
     const made = this.#madeIn(sessionId);
     return rows.find(
       (r) =>
-        made().some((session) => r.fingerprint === this.#mac(['allow', sessionId, this.#mac([r.id, session, fingerprint])])) ||
-        // A yes from before the session was written in it.
-        r.fingerprint === this.#mac(['allow', this.#mac([r.id, sessionId, fingerprint])]),
+        made().some((session) => {
+          const step = this.#mac([r.id, session, fingerprint]);
+          // Or a yes from before it could move to another session.
+          return r.fingerprint === this.#yes(r.id, sessionId, step.slice(0, HALF)) || r.fingerprint === this.#mac(['allow', sessionId, step]);
+        }) || r.fingerprint === this.#mac(['allow', this.#mac([r.id, sessionId, fingerprint])]),
     )?.id;
+  }
+
+  /** The yes to a step in one session: what the step is known by, and the seal of the yes. */
+  #yes(entryId: string, sessionId: string, step: string): string {
+    return `${step}${this.#mac(['yes', entryId, sessionId, step]).slice(0, HALF)}`;
   }
 
   /** The sessions a step of this one can have been made in: itself, and the earlier ones of its chat or bot. */

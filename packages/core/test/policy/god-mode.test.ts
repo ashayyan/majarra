@@ -126,12 +126,37 @@ describe('turned on again in the same chat', () => {
     expect(waiting(theirs)).toHaveLength(1);
   });
 
-  it('a yes of an earlier session that is put in the new one from outside opens nothing', async () => {
+  it('a step the person allowed that has not run comes along, and runs once', async () => {
     const first = kit.on(chat);
-    await kit.judge(chat, push);
-    kit.store.answer(kit.store.pending(first)[0]?.id ?? '', 'allow');
+    expect(await kit.says(chat, pay(900))).toBe('park');
+    const id = kit.store.pending(first)[0]?.id ?? '';
+    kit.store.answer(id, 'allow');
     const second = kit.on(chat);
-    kit.db.prepare('UPDATE god_entry SET session_id = ?').run(second);
+    expect(kit.entries(second).map((e) => [e.id, e.answer])).toEqual([[id, 'allow']]);
+    expect(kit.entries(first)).toEqual([]);
+    // In a third session as well, and after a restart.
+    const third = kit.on(chat);
+    kit.start().restart({ crashed: true, updated: false });
+    expect(await kit.says(chat, pay(901))).toBe('park');
+    expect(await kit.judge(chat, pay(900))).toEqual({ action: 'allow', spend: { amount: 900, currency: 'SAR' } });
+    expect(sessions()[0]).toMatchObject({ id: third, spent: 900 });
+    kit.god.runEnded('run');
+    expect(await kit.says(chat, pay(900))).toBe('park');
+    // It ran, so it does not come along again.
+    const fourth = kit.on(chat);
+    expect(kit.entries(fourth).map((e) => e.id)).not.toContain(id);
+    expect(await kit.says(chat, pay(900))).toBe('park');
+  });
+
+  it('a yes of another chat or session that is put in this one from outside opens nothing', async () => {
+    const other = kit.chat('other');
+    const [theirs, first] = [kit.on(other), kit.on(chat)];
+    await kit.judge(other, push);
+    kit.store.answer(kit.store.pending(theirs)[0]?.id ?? '', 'allow');
+    kit.db.prepare('UPDATE god_entry SET session_id = ?').run(first);
+    expect(await kit.says(chat, push)).toBe('park');
+    // Not when the session is changed for a new one either.
+    kit.on(chat);
     expect(await kit.says(chat, push)).toBe('park');
   });
 });
