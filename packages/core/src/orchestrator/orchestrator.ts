@@ -657,6 +657,9 @@ export class Orchestrator {
    *
    * `pictures`: every run of this message carries them, and nothing keeps them. What a picture
    * shows is outside text like any other, so the thread is untrusted from this message on.
+   *
+   * `note`: Majarra's own words for this message, read after the person's by every run of it.
+   * The chat does not show or keep them.
    */
   send(input: {
     threadId: string;
@@ -666,6 +669,7 @@ export class Orchestrator {
     pictures?: readonly EnginePicture[];
     unattended?: boolean;
     access?: 'read';
+    note?: string;
   }): StartedRun {
     const { threadId } = input;
     if (this.#chains.has(threadId)) throw new ThreadBusyError();
@@ -695,7 +699,7 @@ export class Orchestrator {
     // marked as data, and the thread is untrusted from this message on: its runs start tainted.
     const { context, ...plain } = { ...input, text: this.#withSkill(threadId, input.text), ...(inPlanMode && { access: 'read' as const }) };
     const outside = context !== undefined || (input.pictures?.length ?? 0) > 0;
-    const turnInput = { ...plain, ...(context && { text: withUntrustedContext(plain.text, context) }), ...(outside && { attached: true }) };
+    const turnInput = { ...plain, ...(context && { text: withUntrustedContext(plain.text, context) }), ...((outside || input.note !== undefined) && { attached: true }) };
     const message = this.#threads.send({ threadId, text: turnInput.text, ...(outside && { untrusted: true }) });
     const controller = new AbortController();
     const [firstConfig, ...rest] = configs as [ThreadRunConfig, ...ThreadRunConfig[]];
@@ -917,7 +921,7 @@ export class Orchestrator {
 
   /** Write one run's row and drive it. Settles once the row has its final status. */
   #startRun(
-    input: { threadId: string; text: string; goal?: boolean; pictures?: readonly EnginePicture[]; unattended?: boolean; attached?: boolean; access?: 'read' },
+    input: { threadId: string; text: string; goal?: boolean; pictures?: readonly EnginePicture[]; unattended?: boolean; attached?: boolean; access?: 'read'; note?: string },
     message: ThreadMessage,
     chosen: ThreadRunConfig,
     chain: AbortController,
@@ -984,10 +988,12 @@ export class Orchestrator {
     const baseTurn = config.member
       ? this.#memberTurn(threadId, message.id, input.text, config.member.botId)
       : this.#plainTurn(threadId, message.id, input.text, input.goal === true);
+    const asked = input.note === undefined ? baseTurn.prompt : `${baseTurn.prompt}\n\n${input.note}`;
     // The next account reads the handover ahead of the person's message, once.
     const turn: Turn = {
       ...baseTurn,
-      ...(pick?.handover !== undefined && { prompt: handoverPrompt(pick.handover, baseTurn.prompt) }),
+      prompt: asked,
+      ...(pick?.handover !== undefined && { prompt: handoverPrompt(pick.handover, asked) }),
       ...(input.pictures !== undefined && input.pictures.length > 0 && { pictures: input.pictures }),
       ...(input.unattended === true && { unattended: true }),
     };
