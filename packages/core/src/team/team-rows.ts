@@ -42,7 +42,7 @@ export interface TeamRowDraft {
 export interface TeamRunRow {
   readonly id: string;
   readonly teamId: string | null;
-  /** The chat the team works for and its run there; null for a team run from the teams screen. */
+  /** The chat the team works for and its run there; null for a run from before a team worked in a chat. */
   readonly threadId: string | null;
   readonly runId: string | null;
   /** The team as it ran. */
@@ -160,23 +160,15 @@ export class TeamRows {
     return Number(this.#db.prepare('DELETE FROM model_team WHERE id = ?').run(id).changes) > 0;
   }
 
-  /** A team run that starts now, with the team as it is and the words it was given (as a hash). */
-  startRun(input: { id: string; team: TeamRow; prompt?: string; threadId?: string; resumedFrom?: string }): void {
+  /** A team run that starts now, with the team as it is. What it is given comes with setPrompt. */
+  startRun(input: { id: string; team: TeamRow; threadId: string }): void {
     const { id: teamId, name, botId, style, quick, asks, roles } = input.team;
     this.#db
       .prepare(
-        `INSERT INTO model_team_run (id, team_id, thread_id, team_json, prompt_hash, resumed_from, status, started_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'running', ?)`,
+        `INSERT INTO model_team_run (id, team_id, thread_id, team_json, status, started_at)
+         VALUES (?, ?, ?, ?, 'running', ?)`,
       )
-      .run(
-        input.id,
-        teamId,
-        input.threadId ?? null,
-        JSON.stringify({ name, botId, style, quick, asks, roles }),
-        input.prompt === undefined ? null : promptHash(input.prompt),
-        input.resumedFrom ?? null,
-        this.#now().toISOString(),
-      );
+      .run(input.id, teamId, input.threadId, JSON.stringify({ name, botId, style, quick, asks, roles }), this.#now().toISOString());
   }
 
   /** The chat's run a team run answers, what it was given (promptHash) and the run it goes on from. */
@@ -214,11 +206,6 @@ export class TeamRows {
     });
   }
 
-  /** Takes back a run that never got its roles. */
-  dropRun(id: string): void {
-    this.#db.prepare('DELETE FROM model_team_run WHERE id = ?').run(id);
-  }
-
   /** The roles of a run, in order, each with its own chat, all still waiting. */
   addRoles(teamRunId: string, roles: readonly { readonly role: unknown; readonly stage: number | null; readonly threadId: string; readonly estimate: unknown }[]): void {
     const insert = this.#db.prepare(
@@ -247,10 +234,8 @@ export class TeamRows {
       .run(end.status, end.state, end.costUsd, end.listUsd, end.seconds, end.turns, teamRunId, position);
   }
 
-  finishRun(id: string, status: TeamRun['status'], sentBack?: number): void {
-    this.#db
-      .prepare('UPDATE model_team_run SET status = ?, sent_back = COALESCE(?, sent_back), ended_at = ? WHERE id = ?')
-      .run(status, sentBack ?? null, this.#now().toISOString(), id);
+  finishRun(id: string, status: TeamRun['status']): void {
+    this.#db.prepare('UPDATE model_team_run SET status = ?, ended_at = ? WHERE id = ?').run(status, this.#now().toISOString(), id);
   }
 
   run(id: string): TeamRunRow | null {

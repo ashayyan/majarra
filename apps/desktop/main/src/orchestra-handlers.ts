@@ -2,8 +2,8 @@ import { orchestraRequestSchemas, type OrchestraChannel } from '@majarra/shared'
 import type { IpcHandlers } from './ipc-router.js';
 import type { OrchestraForIpc } from './orchestra.js';
 
-type Channel = OrchestraChannel | 'team.run' | 'pipeline.start';
-const CHANNELS: readonly Channel[] = [...(Object.keys(orchestraRequestSchemas) as OrchestraChannel[]), 'team.run', 'pipeline.start'];
+type Channel = OrchestraChannel | 'team.run';
+const CHANNELS: readonly Channel[] = [...(Object.keys(orchestraRequestSchemas) as OrchestraChannel[]), 'team.run'];
 
 /**
  * A chat's team for the window: which one it works with, whether its roles may run, how they
@@ -28,6 +28,5 @@ export function orchestraHandlers(
     'team.continue': ({ teamRunId }) => answer(() => orchestra.goOn(teamRunId)),
     'team.keep': ({ teamRunId, roleId }) => answer(() => orchestra.keep(teamRunId, roleId)),
     'team.run': ({ teamId, goal }) => answer(() => orchestra.run(teamId, goal)),
-    'pipeline.start': (ask) => answer(() => orchestra.runBots(ask)),
   };
 }

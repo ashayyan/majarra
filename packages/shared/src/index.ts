@@ -164,16 +164,6 @@ export type { RecordingChannel, RecordingStartResponse, RecordingStopResponse } 
 export type { BotFileChannel, BotFileRefusalReason, BotFileView, BotFilesAddResponse, BotFilesListResponse, BotFilesRepickResponse } from './bot-files.js';
 
 export {
-  PIPELINE_GOAL_MAX,
-  PIPELINE_STEPS_MAX,
-  PIPELINE_STEPS_MIN,
-  PIPELINE_TITLE_MAX,
-  pipelineRequestSchemas,
-  pipelineResponseSchemas,
-  type PipelineStartRequest,
-  type PipelineStartResponse,
-} from './pipeline.js';
-export {
   ENGINE_EFFORT,
   TEAMS_MAX,
   TEAM_CAP_MAX_USD,

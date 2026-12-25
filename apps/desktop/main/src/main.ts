@@ -1915,7 +1915,6 @@ if (!app.requestSingleInstanceLock()) {
       teams: modelTeams,
       runner: teamRunner,
       threads: store.threads,
-      bots: store.bots,
       orchestrator,
       busy: (threadId) => orchestrator.isBusy(threadId) || jobs.store.openFor(threadId) !== null,
       onChanged: threadChanged,

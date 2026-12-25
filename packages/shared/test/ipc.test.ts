@@ -239,7 +239,6 @@ describe('IPC allowlist', () => {
         'botFiles.remove',
         'recording.start',
         'recording.stop',
-        'pipeline.start',
         'team.list',
         'team.save',
         'team.delete',

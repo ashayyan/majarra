@@ -157,7 +157,6 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'botFiles.remove',
   'recording.start',
   'recording.stop',
-  'pipeline.start',
   'team.list',
   'team.save',
   'team.delete',

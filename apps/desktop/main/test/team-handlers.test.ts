@@ -100,7 +100,7 @@ beforeEach(() => {
   const book = { lookup: () => null };
   const runner = new TeamRunner({ db, orchestrator, threads, bots, family: new ChatFamily(db), machines: new MachineStore(db), figures: new TeamFigures({ db, book }), policy: { unattended: () => false } });
   const teams = new ModelTeams({ db, bots, book });
-  const orchestra = createOrchestra({ teams, runner, threads, bots, orchestrator, busy: (id) => orchestrator.isBusy(id), onChanged: (c) => changes.push(c) });
+  const orchestra = createOrchestra({ teams, runner, threads, orchestrator, busy: (id) => orchestrator.isBusy(id), onChanged: (c) => changes.push(c) });
   dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator, bots, teams, orchestra }));
   botId = bots.create({ name: 'Lead', avatar: 'sky' }).id;
 });
@@ -252,19 +252,6 @@ describe('a chat with a team', () => {
     const { live } = await ask<{ live: TeamLive }>('team.live', { threadId });
     expect(live).toMatchObject({ teamName: 'Ship', status: 'done', roles: [{ label: 'First' }, { used: { engine: 'codex' } }] });
     expect(threads.summary(threadId)).not.toHaveProperty('teamId');
-  });
-
-  it('pipeline.start runs the bots as a team of that name, and uses it again', async () => {
-    const other = bots.create({ name: 'Check', avatar: 'gold', engine: 'codex' }).id;
-    const start = { title: 'Draft and check', goal: 'Write it', botIds: [botId, other] };
-    const { threadIds } = await ask<{ threadIds: string[] }>('pipeline.start', start);
-    await idle(threadIds[0] as string);
-    expect(lastText(threadIds[0] as string)).toBe('codex default');
-    await ask('pipeline.start', { ...start, goal: 'Write it again' });
-    const { teams } = await ask<{ teams: { name: string; roles: { label: string; botId: string }[] }[] }>('team.list', {});
-    expect(teams).toHaveLength(1);
-    expect(teams[0]).toMatchObject({ name: 'Draft and check', roles: [{ label: 'Lead', botId }, { label: 'Check', botId: other, kind: 'reviewer' }] });
-    expect(await dispatch('pipeline.start', { ...start, title: 'New', botIds: [botId, UNKNOWN] })).toMatchObject(refused('NOT_FOUND'));
   });
 });
 

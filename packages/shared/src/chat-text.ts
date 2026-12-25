@@ -83,7 +83,7 @@ export type BotTurn =
   /** A goal to plan: `goal` is the person's own sentence. */
   | { readonly kind: 'plan'; readonly goal: string }
   | { readonly kind: 'step'; readonly goal: string; readonly n: string; readonly total: string; readonly title: string }
-  /** A part of the work, given by a team, a pipeline or a bot. The names are null where the message has none. */
+  /** A part of the work, given by a team, a pipeline of before or a bot. The names are null where the message has none. */
   | { readonly kind: 'job'; readonly team: string | null; readonly role: string | null }
   /** Go on with the part: an answer came, or the backup takes over. */
   | { readonly kind: 'go_on' }

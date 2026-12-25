@@ -38,7 +38,6 @@ export type PaletteIcon =
   | 'skill'
   | 'trophy'
   | 'keys'
-  | 'pipeline'
   | 'branch'
   | 'welcome'
   | 'god';
@@ -86,7 +85,6 @@ const ICONS: Readonly<Record<PaletteIcon, LineIconName>> = {
   skill: 'spark',
   trophy: 'trophy',
   keys: 'key',
-  pipeline: 'plan',
   branch: 'branch',
   welcome: 'help',
   god: 'shield',

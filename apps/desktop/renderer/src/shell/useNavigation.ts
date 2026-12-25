@@ -10,7 +10,6 @@ export type ScreenView =
   | 'connections'
   | 'routines'
   | 'settings'
-  | 'pipeline'
   | 'team'
   | 'boards'
   | 'library'

@@ -4,7 +4,7 @@ import { expectNoAxeViolations } from './axe';
 import { teamsApp } from './teamsApp';
 
 // Model teams with a real pointer, a real keyboard and real layout, on the renderer build with the
-// mock bridge behind it; and pipelines, the older page beside them.
+// mock bridge behind it.
 
 const say = (key: keyof typeof en, values: Record<string, string>) => Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, v), en[key]);
 
@@ -128,15 +128,4 @@ test('360px: every page of a team fits, a finger scrolls by the words, and nothi
   await page.keyboard.press('Escape');
   await tile(page, 'Reviewer').locator('.team-tile-open').click();
   await fits('a role');
-});
-
-test(`${en.pipeTitle}: 360px, reduced motion, nothing cut off, no accessibility violations`, async ({ page }) => {
-  await teamsApp(page);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto('/');
-  await palette(page, en.cmdPipeline);
-  await expect(page.getByRole('heading', { name: en.pipeTitle })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-  await expectNoAxeViolations(page, en.pipeTitle);
 });

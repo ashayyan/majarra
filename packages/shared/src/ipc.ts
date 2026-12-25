@@ -23,7 +23,6 @@ import { documentRequestSchemas } from './documents.js';
 import { botFileRequestSchemas } from './bot-files.js';
 import { recordingRequestSchemas } from './recording.js';
 import { botSessionRequestSchemas } from './bot-sessions.js';
-import { pipelineRequestSchemas } from './pipeline.js';
 import { modelTeamRequestSchemas } from './model-team.js';
 import { botRequestSchemas, CHAT_MODES, isBotModelId } from './bot.js';
 import { botPackRequestSchemas } from './bot-pack.js';
@@ -206,9 +205,7 @@ export const ipcRequestSchemas = {
   // Files a bot remembers (P12-M1b): names only; main keeps where they are.
   ...botFileRequestSchemas,
   ...recordingRequestSchemas,
-  // Pipelines (P12-H4): bots in order, each step in a chat of its own.
-  ...pipelineRequestSchemas,
-  // Model teams (2026-12-17): roles with their own engine, model, effort and cap, run as a pipeline.
+  // Model teams (2026-12-17): roles with their own engine, model, effort and cap.
   ...modelTeamRequestSchemas,
   // Bots (P2-B1): list, get, create, update and delete (archive when the bot has history).
   ...botRequestSchemas,

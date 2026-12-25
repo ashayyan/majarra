@@ -245,7 +245,7 @@ export function App({
     nav.open({ threadId: fired.threadId, title: fired.name, focusComposer: true, ...(roomId && { roomId }) });
     refreshList();
   };
-  /** P12-H4: a pipeline started; its first step's chat opens and the list picks up the rest. */
+  /** A team started; its chat opens and the list picks up the rest. */
   const openStarted = (threadIds: readonly string[]) => {
     const first = threadIds[0];
     if (first === undefined) return;
@@ -593,7 +593,6 @@ export function App({
                 ...(god.open && { openGodMode: god.open }),
                 ...(bridge && view === 'chat' && chat.threadId && !openRoom && { openCode: () => setCodeRequest((n) => n + 1) }),
                 ...(liveBots && {
-                  openPipeline: () => nav.show('pipeline'),
                   openTeam: () => nav.show('team'),
                   bots: { list: liveBots, newBot: () => team.editBot(null), edit: team.editBot, chat: team.chatWithBot },
                 }),

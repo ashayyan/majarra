@@ -1,58 +1,21 @@
 /**
- * Model teams: roles with their own engine, model, effort and cap, run as a pipeline through the
- * real orchestrator and store; estimates from the person's own past runs only.
+ * Model teams: roles with their own engine, model, effort and cap: saved, shared as packs, and
+ * estimated from the person's own past runs only.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent, TeamDraft, TeamRole } from '@majarra/shared';
+import type { TeamDraft, TeamRole } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
-import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
-import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
 import { BotStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 import { ModelTeamError, ModelTeams } from '../../src/team/model-teams.js';
-import { Pipeline } from '../../src/team/pipeline.js';
-import { spread } from '../../src/team/team-figures.js';
+import { TeamFigures, spread } from '../../src/team/team-figures.js';
+import { TeamRows } from '../../src/team/team-rows.js';
 import { draftOf, role } from './team-roles.js';
-
-const done = { kind: 'emit', event: { type: 'result', status: 'completed' } } as const;
-const costly = (t: string, costUsd: number): FakeScript => [
-  { kind: 'delay', ms: 5 },
-  { kind: 'emit', event: { type: 'usage', inputTokens: 1000, outputTokens: 500, costUsd, model: 'gpt-x' } },
-  { kind: 'emit', event: { type: 'text_delta', text: t } },
-  done,
-];
-
-/** Records each turn's engine, model and effort; picks a script by the first rule in the prompt. */
-class Rules implements EngineAdapter {
-  readonly id = 'fake';
-  readonly seen: { engine?: string; model?: string; effort?: string; prompt: string }[] = [];
-  rules: [string, () => FakeScript][] = [];
-  /** Scripts by the turn's engine, tried before the word rules. */
-  byEngine: Record<string, () => FakeScript> = {};
-  readonly #inner = new FakeEngine({ scripts: {} });
-  detect = () => this.#inner.detect();
-  send = (...args: Parameters<EngineAdapter['send']>) => this.#inner.send(...args);
-  engineIdFor = (engine: string | undefined): string => engine ?? 'fake';
-  async *start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
-    this.seen.push({
-      prompt: request.prompt,
-      ...(request.engine !== undefined && { engine: request.engine }),
-      ...(request.model !== undefined && { model: request.model }),
-      ...(request.effort !== undefined && { effort: request.effort }),
-    });
-    const hit = this.rules.find(([words]) => request.prompt.includes(words));
-    const byEngine = request.engine === undefined ? undefined : this.byEngine[request.engine];
-    const script = byEngine ? byEngine() : hit ? hit[1]() : costly('ok', 0.01);
-    yield* new FakeEngine({ scripts: { [request.prompt]: script } }).start(request, signal);
-  }
-}
 
 const book = { lookup: (model: string | null | undefined) => (model === 'gpt-x' ? { price: { input: 1, output: 2 }, source: 'pinned' as const } : null) };
 
 let db: DatabaseSync;
 let threads: ThreadStore;
 let bots: BotStore;
-let engine: Rules;
 let teams: ModelTeams;
 let botId: string;
 
@@ -63,17 +26,7 @@ beforeEach(() => {
   runMigrations(db);
   threads = new ThreadStore(db);
   bots = new BotStore(db);
-  engine = new Rules();
-  const orchestrator = new Orchestrator({
-    db,
-    threads,
-    engine,
-    onEvent: () => undefined,
-    threadConfigFor: (id) => bots.threadConfig(id),
-    threadChoiceFor: (id) => threads.choice(id),
-  });
-  const pipeline = new Pipeline({ db, threads, bots, orchestrator, pollMs: 5 });
-  teams = new ModelTeams({ db, bots, pipeline, book });
+  teams = new ModelTeams({ db, bots, book });
   botId = bots.create({ name: 'Lead', avatar: 'sky', engine: 'claude', approvalLevel: 'ask_always' }).id;
 });
 afterEach(() => db.close());
@@ -109,13 +62,6 @@ describe('ModelTeams', () => {
     expect(teams.list()).toEqual([]);
   });
 
-  it('a run whose team is deleted while it works ends without an error', async () => {
-    const team = teams.save(draft('Short', [role(), role({ kind: 'reviewer' })]));
-    const started = teams.run(team.id, 'Write it.');
-    teams.delete(team.id);
-    expect(await started.done).toMatchObject({ id: started.runId, status: 'done', roles: [] });
-  });
-
   it('says "no runs yet" rather than inventing numbers', () => {
     const estimate = teams.estimate([role(), role({ engine: 'claude', model: null })]);
     expect(estimate.roles.map((r) => [r.runs, r.lowUsd, r.seconds, r.plan])).toEqual([
@@ -138,75 +84,31 @@ describe('ModelTeams', () => {
     expect(spread([3, 1, 2])).toEqual({ low: 1, high: 3 });
   });
 
-  it('runs as a pipeline: each role on its own engine, model and effort, always as the team bot', async () => {
-    const team = teams.save(
-      draft('Feature', [role(), role({ kind: 'builder', engine: 'codex', model: null, effort: 'max' }), role({ kind: 'reviewer', engine: 'claude', model: 'opus', effort: 'low' })]),
-    );
-    const started = teams.run(team.id, 'Add a dark mode switch.');
-    const run = await started.done;
-    expect(run.status).toBe('done');
-    expect(engine.seen.map((s) => [s.engine, s.model, s.effort])).toEqual([
-      ['openai', 'gpt-x', 'high'],
-      ['codex', undefined, 'max'],
-      ['claude', 'opus', 'low'],
-    ]);
-    expect(engine.seen[0]?.prompt).toContain('Your role in this team: Planner.');
-    // Every role's chat is the team bot's, so it has that bot's level and tools, never more.
-    const owners = started.threadIds.map((id) => (db.prepare('SELECT bot_id FROM thread WHERE id = ?').get(id) as { bot_id: string }).bot_id);
-    expect(new Set(owners)).toEqual(new Set([botId]));
-    expect(threads.list().find((t) => t.id === started.threadIds[2])?.title).toBe('Feature (3/3: Reviewer)');
-    // Real cost and time per role beside the estimate; the runs keep their effort for next time.
-    expect(run.roles.map((r) => [r.status, r.turns, r.estimate.runs])).toEqual([
-      ['done', 1, 0],
-      ['done', 1, 0],
-      ['done', 1, 0],
-    ]);
-    expect(run.roles[0]?.costUsd).toBe(0.01);
-    // Codex and Claude Code are plan accounts: no dollar cost, but a list value.
-    expect(run.roles[1]?.costUsd).toBeNull();
-    expect(run.roles[1]?.listUsd).toBeCloseTo(0.002, 6);
-    const efforts = db.prepare('SELECT engine, effort FROM run ORDER BY started_at, rowid').all();
-    expect(efforts).toEqual([
-      { engine: 'openai', effort: 'high' },
-      { engine: 'codex', effort: 'max' },
-      { engine: 'claude', effort: 'low' },
+  it('lists what the last runs took beside the estimate shown before them, also one from before a team worked in a chat', () => {
+    const roles = [role(), role({ kind: 'reviewer', engine: 'claude', model: null, effort: 'max' })];
+    const team = teams.save(draft('Feature', roles));
+    const rows = new TeamRows(db);
+    const figures = new TeamFigures({ db, book });
+    const chat = threads.create({ title: 'Ship it', botId }).id;
+    const stored = rows.team(team.id);
+    if (stored === null) throw new Error('no team');
+    rows.startRun({ id: 'new', team: stored, threadId: chat });
+    rows.addRoles('new', team.roles.map((r) => ({ role: r, stage: r.stage, threadId: threads.create({ title: r.label }).id, estimate: figures.estimateRole(r) })));
+    [{ engine: 'openai', model: 'gpt-x', effort: 'high', costUsd: 0.01 }, { engine: 'claude', model: null, effort: 'max', costUsd: null }].forEach((run, i) => {
+      pastRun(i, { ...run, seconds: 60 });
+      rows.addTurn('new', i, `r${String(i)}`);
+      rows.finishRole('new', i, { status: 'done', state: 'done', ...figures.taken(rows.turns('new', i)) });
+    });
+    rows.finishRun('new', 'done');
+    db.prepare("INSERT INTO model_team_run (id, team_id, team_json, status, started_at, ended_at) VALUES ('old', ?, '{}', 'done', '2026-12-17T10:00:00.000Z', '2026-12-17T10:01:00.000Z')").run(team.id);
+    const [now, before] = teams.runs(team.id);
+    expect([now?.id, before?.id]).toEqual(['new', 'old']);
+    // Claude Code is a plan account: no dollar cost, but a list value. The estimate is the one from before the run.
+    expect(now?.roles.map((r) => [r.label, r.status, r.turns, r.estimate.runs, r.costUsd, r.listUsd, r.seconds])).toEqual([
+      ['Planner', 'done', 1, 0, 0.01, 1, 60],
+      ['Reviewer', 'done', 1, 0, null, 1, 60],
     ]);
     expect(teams.estimate([role()]).roles[0]?.runs).toBe(1);
-    expect(teams.runs(team.id)[0]?.id).toBe(started.runId);
-    // Each role is a step of its own, and its state ends with its part.
-    expect(db.prepare('SELECT position, stage, state FROM model_team_role_run ORDER BY position').all()).toEqual([
-      { position: 0, stage: 0, state: 'done' },
-      { position: 1, stage: 1, state: 'done' },
-      { position: 2, stage: 2, state: 'done' },
-    ]);
-  });
-
-  it('the reviewer can still send the work back, at most twice', async () => {
-    engine.byEngine = { claude: () => costly('SEND BACK: tighten it', 0.01) };
-    const team = teams.save(draft('Loop', [role({ kind: 'builder' }), role({ kind: 'reviewer', engine: 'claude', model: null })]));
-    const run = await teams.run(team.id, 'Write it.').done;
-    expect(run.status).toBe('sent_back_limit');
-    expect(run.sentBack).toBe(2);
-    expect(run.roles[0]?.turns).toBe(3);
-  });
-
-  it('a cap stops the role mid-run, ends the team there, and leaves the rest not started', async () => {
-    engine.rules = [
-      [
-        'step 1 of 3',
-        () => [
-          { kind: 'emit', event: { type: 'usage', inputTokens: 1, outputTokens: 1, costUsd: 0.6, model: 'gpt-x' } },
-          { kind: 'delay', ms: 2000 },
-          { kind: 'emit', event: { type: 'text_delta', text: 'late' } },
-          done,
-        ],
-      ],
-    ];
-    const team = teams.save(draft('Capped', [role({ capUsd: 0.5 }), role({ kind: 'builder' }), role({ kind: 'reviewer' })]));
-    const run = await teams.run(team.id, 'Plan it.').done;
-    expect(run.status).toBe('cap');
-    expect(run.roles.map((r) => r.status)).toEqual(['cap', 'not_started', 'not_started']);
-    expect(engine.seen).toHaveLength(1);
   });
 
   it('exports a pack with no bot or key and imports it for a bot the person picks', () => {
@@ -275,12 +177,5 @@ describe('ModelTeams', () => {
     // An engine that may work only while the person is here is not refused: that depends on use.
     expect(teams.save(draft('x', [role({ engine: 'antigravity', model: 'gemini-3-pro', effort: null })])).roles).toHaveLength(1);
     expect(() => teams.save(draft('x', [role({ engine: 'devin', model: 'swe-1', effort: null })]))).toThrow(/ENGINE_NOT_ALLOWED \(Planner\)/);
-  });
-
-  it('a pipeline runs a line of roles and refuses a team with more to it', () => {
-    const side = teams.save(draft('Side by side', [role({ stage: 0 }), role({ kind: 'builder', stage: 1 }), role({ kind: 'researcher', stage: 1 })]));
-    expect(() => teams.run(side.id, 'Go')).toThrow(expect.objectContaining({ code: 'BAD_STEPS' }));
-    expect(teams.runs(side.id)).toEqual([]);
-    expect(engine.seen).toEqual([]);
   });
 });

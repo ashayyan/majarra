@@ -142,7 +142,6 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'botFiles.remove',
   'recording.start',
   'recording.stop',
-  'pipeline.start',
   'team.list',
   'team.save',
   'team.delete',
@@ -872,7 +871,6 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
    * P12-H4: bots in order, each step in a chat of its own. Resolves { threadIds: string[] }, the
    * steps' chats in order; NOT_FOUND when a bot is gone.
    */
-  'pipeline.start': { title: string; goal: string; botIds: string[]; secretOk?: true };
   /** Model teams: saved teams, newest change first. Resolves { teams }, checked with teams/model.ts readTeam. */
   'team.list': Record<string, never>;
   /** Make a team, or change one by id. Resolves the team; NOT_FOUND when the bot is gone. */
@@ -880,7 +878,7 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
   'team.delete': { id: string };
   /** Per role and total, from the person's own runs in 30 days. Resolves a TeamEstimateView. */
   'team.estimate': { roles: TeamDraftRole[] };
-  /** Runs a saved team as a pipeline. Resolves { runId, threadIds }. */
+  /** Opens a chat with a saved team on and sends it the goal. Resolves { runId, threadIds }. */
   'team.run': { teamId: string; goal: string } & SecretOk;
   /** The team's last runs with estimate and real cost per role. Resolves { runs }. */
   'team.runs': { teamId: string };

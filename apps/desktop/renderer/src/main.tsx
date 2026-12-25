@@ -32,7 +32,6 @@ import './styles/gallery.css';
 import './styles/askbar.css';
 import './styles/accounts.css';
 import './styles/godmode.css';
-import './styles/team.css';
 import './styles/trophies.css';
 import './styles/sheets.css';
 import './styles/library.css';

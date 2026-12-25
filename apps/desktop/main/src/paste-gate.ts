@@ -28,7 +28,6 @@ const WORDS: { readonly [C in Held]: (request: IpcRequest<C>) => string | undefi
   'job.start': goal,
   'job.answer': text,
   'team.run': goal,
-  'pipeline.start': goal,
   'side.ask': text,
   'plan.approve': text,
   'attach.text': text,

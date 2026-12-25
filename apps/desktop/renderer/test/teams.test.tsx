@@ -549,9 +549,10 @@ describe('the list of teams', () => {
     const place = MORE_PLACES.find((p) => p.id === 'team');
     expect(place && en[place.name]).toBe(en.teamTitle);
     const fn = vi.fn();
-    const all = appCommands({ threads: [], canChat: true, newChat: fn, focusComposer: fn, openThread: fn, stopAll: fn, openTeam: fn, openUsage: fn, openSettings: fn, openSkills: fn, openPipeline: fn, openDocuments: fn, openMeetings: fn, openTrophies: fn });
+    const all = appCommands({ threads: [], canChat: true, newChat: fn, focusComposer: fn, openThread: fn, stopAll: fn, openTeam: fn, openUsage: fn, openSettings: fn, openSkills: fn, openDocuments: fn, openMeetings: fn, openTrophies: fn });
     expect(filterCommands(all, 'teams')[0]?.id).toBe('model-team');
     expect(filterCommands(all, 'model team')[0]?.id).toBe('model-team');
+    expect(filterCommands(all, 'pipeline')[0]?.id).toBe('model-team');
     expect(filterCommands(all, 'limits')[0]?.label).toBe(en.cmdUsage);
   });
 });

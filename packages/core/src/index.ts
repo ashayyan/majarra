@@ -867,23 +867,6 @@ export {
   type HandoffOptions,
   type HandoffResult,
 } from './team/handoff.js';
-export {
-  PIPELINE_OUTPUT_MAX,
-  PIPELINE_SEND_BACKS,
-  Pipeline,
-  PipelineError,
-  SEND_BACK,
-  sentBack,
-  stepTitle,
-  type PipelineErrorCode,
-  type PipelineOptions,
-  type PipelineResult,
-  type PipelineRole,
-  type PipelineStatus,
-  type PipelineStepOutcome,
-  type PipelineStepStatus,
-  type StartedPipeline,
-} from './team/pipeline.js';
 export { ModelTeamError, ModelTeams, TEAM_RUNS_LISTED, type ModelTeamErrorCode, type ModelTeamsOptions } from './team/model-teams.js';
 export { allowedPick, checkTeam, pickProblem, planningPick, type RolePick, type RoleProblemCode, type TeamUse } from './team/team-check.js';
 export { TeamFigures, spread, type RoleTaken, type TeamFiguresOptions } from './team/team-figures.js';

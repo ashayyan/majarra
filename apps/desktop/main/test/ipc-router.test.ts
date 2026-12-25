@@ -130,7 +130,6 @@ function makeHandlers(): IpcHandlers {
     'botSessions.list': vi.fn(async () => ({ sites: [] })),
     'botSessions.signOut': vi.fn(async () => ({ removed: 0 })),
     'botSessions.signOutAll': vi.fn(async () => ({ removed: 0 })),
-    'pipeline.start': vi.fn(async () => ({ threadIds: [] })),
     'team.list': vi.fn(async () => ({ teams: [] })),
     'team.save': vi.fn(async () => {
       throw new Error('not in this test');

@@ -327,7 +327,7 @@ export interface HandlerContext {
    * ModelTeams fits it. Without it, team.* answer NOT_IMPLEMENTED.
    */
   teams?: TeamService;
-  /** A chat's team at work (orchestra.ts). Without it thread.setTeam, team.run, .check, .live, .continue, .keep and pipeline.start answer NOT_IMPLEMENTED. */
+  /** A chat's team at work (orchestra.ts). Without it thread.setTeam, team.run, .check, .live, .continue and .keep answer NOT_IMPLEMENTED. */
   orchestra?: OrchestraForIpc;
   /** Chat essentials (chat-essentials.ts). Without it its channels answer NOT_IMPLEMENTED. */
   chat?: ChatEssentials;

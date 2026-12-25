@@ -9,7 +9,6 @@ import {
   LibraryScreen,
   LogbookScreen,
   MeetingsScreen,
-  PipelineScreen,
   SettingsScreen,
   TeamScreen,
   TrophiesScreen,
@@ -38,7 +37,7 @@ interface ScreensProps {
   onShowBrief: () => void;
   onOpenSkills: () => void;
   settings: SettingsRequest;
-  /** P12-H4: a pipeline or a team started; its first step's chat opens. */
+  /** A team started; its chat opens. */
   onStarted: (threadIds: readonly string[]) => void;
   /** What Boards opens on, when it was opened for one thing. */
   boardTarget?: BoardTarget | undefined;
@@ -73,8 +72,6 @@ export function Screens({ view, bridge, onClose, today, threads, team, bots, tro
       );
     case 'settings':
       return <SettingsScreen key={settings.n} {...close} onShowBrief={onShowBrief} onOpenSkills={onOpenSkills} startOn={settings.group} />;
-    case 'pipeline':
-      return <PipelineScreen {...close} bots={team.bots ?? []} onStarted={onStarted} />;
     case 'team':
       return <TeamScreen {...close} bots={team.bots ?? []} onStarted={onStarted} />;
     case 'boards':

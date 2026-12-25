@@ -1,13 +1,8 @@
 /** The rows of v60: what a saved team, its runs, roles and turns keep, and what outlives what. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent } from '@majarra/shared';
-import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
-import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
-import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
 import { BotStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 import { ModelTeams } from '../../src/team/model-teams.js';
-import { Pipeline } from '../../src/team/pipeline.js';
 import { TEAM_LIVE_SQL, TeamRows, promptHash } from '../../src/team/team-rows.js';
 import { AT, fullV58, up } from '../store/full-v58.js';
 import { draftOf, role } from './team-roles.js';
@@ -16,26 +11,8 @@ let db: DatabaseSync;
 let threads: ThreadStore;
 let bots: BotStore;
 let rows: TeamRows;
-let orchestrator: Orchestrator;
 let teams: ModelTeams;
 let botId: string;
-
-const spend = (costUsd: number): FakeScript => [
-  { kind: 'emit', event: { type: 'usage', inputTokens: 10, outputTokens: 5, costUsd, model: 'gpt-x' } },
-  { kind: 'emit', event: { type: 'text_delta', text: 'ok' } },
-  { kind: 'emit', event: { type: 'result', status: 'completed' } },
-];
-
-class Paid implements EngineAdapter {
-  readonly id = 'fake';
-  readonly #inner = new FakeEngine({ scripts: {} });
-  detect = () => this.#inner.detect();
-  send = (...args: Parameters<EngineAdapter['send']>) => this.#inner.send(...args);
-  engineIdFor = (engine: string | undefined): string => engine ?? 'fake';
-  start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
-    return new FakeEngine({ scripts: { [request.prompt]: spend(0.25) } }).start(request, signal);
-  }
-}
 
 beforeEach(() => {
   db = openDatabase(':memory:');
@@ -43,15 +20,7 @@ beforeEach(() => {
   threads = new ThreadStore(db);
   bots = new BotStore(db);
   rows = new TeamRows(db);
-  orchestrator = new Orchestrator({
-    db,
-    threads,
-    engine: new Paid(),
-    onEvent: () => undefined,
-    threadConfigFor: (id) => bots.threadConfig(id),
-    threadChoiceFor: (id) => threads.choice(id),
-  });
-  teams = new ModelTeams({ db, bots, pipeline: new Pipeline({ db, threads, bots, orchestrator, pollMs: 5 }), book: { lookup: () => null } });
+  teams = new ModelTeams({ db, bots, book: { lookup: () => null } });
   botId = bots.create({ name: 'Lead', avatar: 'sky' }).id;
 });
 afterEach(() => db.close());
@@ -64,7 +33,7 @@ describe('TeamRows', () => {
     const roles = [{ ...pick, kind: 'planner', capUsd: null }, { ...pick, kind: 'reviewer', capUsd: 2 }];
     old.prepare('INSERT INTO model_team (id, name, bot_id, roles_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, 'Old', 'b1', JSON.stringify(roles), AT, AT);
     up(old, 64);
-    const team = new ModelTeams({ db: old, bots: new BotStore(old), pipeline: { start: () => { throw new Error('not run'); } }, book: { lookup: () => null } }).get(id);
+    const team = new ModelTeams({ db: old, bots: new BotStore(old), book: { lookup: () => null } }).get(id);
     expect(team).toMatchObject({ id, name: 'Old', botId: 'b1', style: 'work', quick: false, asks: 10, createdAt: AT, updatedAt: AT });
     expect(team?.roles.map((r) => [r.kind, r.stage, r.engine, r.model, r.capUsd])).toEqual([['planner', 0, 'claude', null, null], ['reviewer', 1, 'claude', null, 2]]);
     expect(new TeamRows(old).team(id)).toMatchObject({ style: 'work', quick: false, asks: 10 });
@@ -80,29 +49,19 @@ describe('TeamRows', () => {
     expect(rows.changeTeam('gone', { name: 'x', botId, roles: [] })).toBe(false);
   });
 
-  it('deleting a team keeps its runs and turns the team off in its chats', async () => {
+  it('deleting a team keeps its runs and turns the team off in its chats', () => {
     const team = teams.save(draftOf(botId, 'Ship it', [role(), role({ kind: 'reviewer' })]));
     const chat = threads.create({ title: 'With a team', botId }).id;
     db.prepare('UPDATE thread SET team_id = ? WHERE id = ?').run(team.id, chat);
-    const { runId, done } = teams.run(team.id, 'Write it.');
-    await done;
+    const stored = rows.team(team.id);
+    if (stored === null) throw new Error('no team');
+    rows.startRun({ id: 'x', team: stored, threadId: chat });
+    rows.addRoles('x', team.roles.map((r) => ({ role: r, stage: r.stage, threadId: chat, estimate: {} })));
+    rows.finishRun('x', 'done');
     expect(teams.delete(team.id)).toBe(true);
-    expect(rows.run(runId)).toMatchObject({ teamId: null, status: 'done', team: { name: 'Ship it', style: 'work', asks: 10 }, promptHash: promptHash('Write it.') });
-    expect(rows.roles(runId)).toHaveLength(2);
+    expect(rows.run('x')).toMatchObject({ teamId: null, status: 'done', team: { name: 'Ship it', style: 'work', asks: 10 } });
+    expect(rows.roles('x')).toHaveLength(2);
     expect(db.prepare('SELECT team_id FROM thread WHERE id = ?').get(chat)).toEqual({ team_id: null });
-  });
-
-  it("a role's cost, time and turns count this team run only, not everything its chat ever said", async () => {
-    const team = teams.save(draftOf(botId, 'Ship it', [role(), role({ kind: 'reviewer' })]));
-    const { runId, threadIds, done } = teams.run(team.id, 'Write it.');
-    const first = threadIds[0] as string;
-    await until(() => rows.turns(runId, 0)[0]?.endedAt != null);
-    // The person talks in the first role's chat while the second one works.
-    await orchestrator.send({ threadId: first, text: 'And one more thing' }).done;
-    const run = await done;
-    expect(db.prepare('SELECT COUNT(*) AS n FROM run WHERE thread_id = ?').get(first)).toEqual({ n: 2 });
-    expect(run.roles.map((r) => [r.turns, r.costUsd])).toEqual([[1, 0.25], [1, 0.25]]);
-    expect(rows.turns(runId, 0)).toHaveLength(1);
   });
 
   it('finds the newest run on a chat, with what it was asked and what it goes on from', () => {
@@ -112,11 +71,14 @@ describe('TeamRows', () => {
     if (team === null) throw new Error('no team');
     let at = '2026-12-24T10:00:00.000Z';
     const timed = new TeamRows(db, () => new Date(at));
-    timed.startRun({ id: 'x1', team, prompt: 'Go', threadId: chat });
-    timed.finishRun('x1', 'interrupted', 0);
+    timed.startRun({ id: 'x1', team, threadId: chat });
+    timed.finishRun('x1', 'interrupted');
     at = '2026-12-24T11:00:00.000Z';
-    timed.startRun({ id: 'x2', team, prompt: 'Go', threadId: chat, resumedFrom: 'x1' });
-    expect(rows.newestOn(chat)).toMatchObject({ id: 'x2', status: 'running', resumedFrom: 'x1', promptHash: rows.run('x1')?.promptHash });
+    timed.startRun({ id: 'x2', team, threadId: chat });
+    const asked = threads.create({ title: 'Other' }).id;
+    db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES ('r', ?, 'team', 'running', 'a')").run(asked);
+    timed.setPrompt('x2', { runId: 'r', promptHash: promptHash('Go'), resumedFrom: 'x1' });
+    expect(rows.newestOn(chat)).toMatchObject({ id: 'x2', status: 'running', runId: 'r', resumedFrom: 'x1', promptHash: promptHash('Go') });
     expect(rows.newestOn('gone')).toBeNull();
   });
 
@@ -129,8 +91,3 @@ describe('TeamRows', () => {
     expect(db.prepare(`EXPLAIN QUERY PLAN ${TEAM_LIVE_SQL[0]}`).all('x')).toEqual([expect.objectContaining({ detail: expect.stringContaining('model_team_run_thread') as string })]);
   });
 });
-
-async function until(check: () => boolean): Promise<void> {
-  for (let i = 0; i < 400 && !check(); i += 1) await new Promise((r) => setTimeout(r, 1));
-  expect(check()).toBe(true);
-}

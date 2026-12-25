@@ -27,7 +27,6 @@ const PALETTE: readonly Place[] = [
   { row: en.cmdLogbook, title: en.logTitle },
   { row: en.cmdConnections, title: en.connTitle },
   { row: en.cmdSettings, title: en.settingsTitle },
-  { row: en.cmdPipeline, title: en.pipeTitle },
   { row: en.teamTitle, title: en.teamTitle },
   { row: en.boardTitle, title: en.boardTitle },
   { row: en.libraryTitle, title: en.libraryTitle },

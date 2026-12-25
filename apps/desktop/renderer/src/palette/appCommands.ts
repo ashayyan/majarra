@@ -32,8 +32,6 @@ export interface AppCommandInput {
   openSettings?: (group?: SettingsGroup) => void;
   /** Opens God mode's form; the phrase in it still turns it on. */
   openGodMode?: () => void;
-  /** P12-H4: start a pipeline of bots. Left out without the app bridge and its bots. */
-  openPipeline?: () => void;
   /** Model teams: roles with their own engine, model, effort and cap. Left out without the app bridge and its bots. */
   openTeam?: () => void;
   /** P12-O3b: review the documents the bots delivered. Left out without the app bridge. */
@@ -166,15 +164,6 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
         commands.push({ id: `settings-${title}`, group: 'settings', icon: 'settings', ...named(title, alt), whenAsked: true, run: () => input.openSettings?.(group) });
       }
     }
-  }
-  if (input.openPipeline) {
-    commands.push({
-      id: 'new-pipeline',
-      group: 'create',
-      icon: 'pipeline',
-      ...named('cmdPipeline', 'cmdPipelineAlt'),
-      run: input.openPipeline,
-    });
   }
   if (input.openTeam) {
     commands.push({

@@ -18,7 +18,6 @@ const HELD: Readonly<Record<string, object>> = {
   'job.start': { threadId: ID, goal: WORDS },
   'job.answer': { jobId: ID, text: WORDS },
   'team.run': { teamId: ID, goal: WORDS },
-  'pipeline.start': { title: 'Post', goal: WORDS, botIds: [ID, ID] },
   'side.ask': { threadId: ID, sideId: null, text: WORDS },
   'plan.approve': { threadId: ID, planId: ID, text: WORDS },
   'attach.text': { name: 'Pasted text', text: WORDS },

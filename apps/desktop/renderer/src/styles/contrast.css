@@ -123,7 +123,6 @@
       .bb-tab[data-active='true'],
       .onb-starter:has(input:checked),
       .trophy-planet[aria-pressed='true'],
-      .team-role[aria-expanded='true'],
       .day-chart-day[data-picked] > .day-chart-slot
     ):not(:focus-visible) {
     outline: 2px solid Highlight;

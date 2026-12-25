@@ -38,9 +38,6 @@ describe('P2-F2 room styles', () => {
     // Seven or eight never stand in one line, where their names would break inside a word.
     expect(rule('.room-line:has(> .room-member:nth-of-type(7))')).toMatch(/flex-wrap:\s*wrap/);
     expect(rule('.room-line:has(> .room-member:nth-of-type(7)) > .room-member:nth-of-type(4n + 1)::before')).toMatch(/content:\s*none/);
-    const team = sheet('team.css');
-    expect(rulesOf(team, '.team-row > li + li::before')).toMatch(/inline-size:\s*var\(--join\)/);
-    expect(team).toMatch(/@container team[^]*\.team-row > li:nth-child\(3n \+ 1\)::before\s*{\s*content:\s*none/);
   });
 
   it('draws no box around the members: they stand on the page', () => {

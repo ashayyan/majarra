@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { AVAILABLE_BOT_ENGINES, botFallbacksSchema, fallbackRepeatsMain, isBotModelId, type BotEngine } from './bot.js';
 import { secretOk } from './paste.js';
-import { PIPELINE_GOAL_MAX } from './pipeline.js';
 
 /**
  * Teams (2026-12-17, orchestra 2026-12-24): the person designs a team of 1 to 12 roles. Each role
@@ -23,7 +22,7 @@ export const OLD_TEAM_ROLES_MAX = 5;
 export const TEAM_NAME_MAX = 60;
 export const TEAM_ROLE_LABEL_MAX = 40;
 export const TEAM_CAP_MAX_USD = 100;
-export const TEAM_GOAL_MAX = PIPELINE_GOAL_MAX;
+export const TEAM_GOAL_MAX = 4_000;
 export const TEAMS_MAX = 50;
 /** Past runs an estimate reads: the last 30 days. */
 export const TEAM_ESTIMATE_DAYS = 30;
