@@ -43,6 +43,8 @@ type Linking = { from: string; to: string | null; end: Point | null };
 const REST_MS = 600;
 /** The room the tools take at the foot of the canvas. */
 const TOOLS_HEIGHT = 60;
+/** The room the zoom takes under a diagram to look at, so it lies over no box. */
+const LOOK_FOOT = 48;
 /** How tall a diagram to look at is, at the least and at the most. */
 const LOOK_MIN = 160;
 const LOOK_MAX = 460;
@@ -95,7 +97,7 @@ export function DiagramEditor({ diagram: newest, at: newestAt, rev, name, onChan
   const off = drag ?? nudge ?? { x: 0, y: 0 };
   const boxes = useMemo(() => shifted(layout.boxes, chosen, { x: off.x, y: off.y }), [layout, chosen, off.x, off.y]);
   const lines = useMemo(() => linkLines(diagram, boxes), [diagram, boxes]);
-  const view = useCamera(canvas, layout, { full, foot: onChange ? TOOLS_HEIGHT : 0 });
+  const view = useCamera(canvas, layout, { full, foot: onChange ? TOOLS_HEIGHT : LOOK_FOOT });
   const { camera } = view;
 
   const nodes = useMemo(() => new Map(diagram.nodes.map((n) => [n.id, n])), [diagram]);
@@ -439,7 +441,7 @@ export function DiagramEditor({ diagram: newest, at: newestAt, rev, name, onChan
 
   return (
     <div className="dg" data-full={full || undefined} data-look={!onChange || undefined}>
-      <div className="dg-stage" style={onChange ? undefined : { blockSize: Math.round(Math.min(LOOK_MAX, Math.max(LOOK_MIN, layout.height + 2 * PAD))) }}>
+      <div className="dg-stage" style={onChange ? undefined : { blockSize: Math.round(Math.min(LOOK_MAX, Math.max(LOOK_MIN, layout.height + PAD + LOOK_FOOT))) }}>
         <div
           ref={canvas}
           className="dg-canvas"

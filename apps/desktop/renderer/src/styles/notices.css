@@ -211,6 +211,49 @@
   }
 }
 
+/* A chat put away: one line, its name cut where the buttons begin. */
+.app-notices [data-line] .suhail-note {
+  align-items: center;
+  padding-block: 6px;
+}
+
+.app-notices [data-line] .suhail-note-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.app-notices [data-line] .suhail-note-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-notices [data-line] .routine-notice-actions {
+  flex-wrap: nowrap;
+  margin-block-start: 0;
+}
+
+@container notices (inline-size < 300px) {
+  .app-notices [data-line] .suhail-note-mark {
+    display: none;
+  }
+}
+
+/* How many more there are stands beside it, not over its last button. */
+@container notices (inline-size >= 300px) {
+  .notice-tray:not([data-open]):has(> section [data-line]) > section {
+    grid-column: 1;
+  }
+
+  .notice-tray:not([data-open]):has(> section [data-line]) > .notice-more {
+    grid-column: 2;
+    align-self: center;
+    margin: 0 var(--s-2) 0 0;
+  }
+}
+
 /* An offer on its own in a narrow tray is one sentence and its buttons; Take it still says the rest
    to a screen reader. */
 @container notices (inline-size < 520px) {

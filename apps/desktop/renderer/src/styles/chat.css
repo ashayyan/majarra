@@ -356,13 +356,18 @@
 }
 
 .tool-name {
-  flex: none;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
   color: var(--ink-2);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* What it is about gives way first, and keeps enough to be known by: "npm insta…", never half a letter. */
 .tool-target {
-  min-inline-size: 0;
+  flex: 0 100 auto;
+  min-inline-size: min(10ch, var(--letters, 0) * 1ch);
   overflow: hidden;
   color: var(--ink-2);
   font: 400 var(--t-small)/18px var(--mono);

@@ -359,9 +359,19 @@
   white-space: nowrap;
 }
 
-/* A row's own buttons lie over its end: shown under the pointer and with the keyboard's focus. */
+/* A row's own buttons lie over its end: shown under the pointer, with the keyboard's focus and while
+   their menu is open. The row and its buttons have one ground. */
 .side-row {
+  --row-ground: transparent;
   position: relative;
+}
+
+.side-row:is(:hover, :focus-within, :has(> .side-acts [aria-expanded='true'])) {
+  --row-ground: var(--raise);
+}
+
+.side-row:has(> [aria-current]:not([aria-current='false'])) {
+  --row-ground: var(--hover);
 }
 
 .side-acts {
@@ -377,14 +387,16 @@
 }
 
 .side-row:is(:hover, :focus-within) .side-acts {
-  background: var(--raise);
   opacity: 1;
   pointer-events: auto;
 }
 
-.side-row:is(:hover, :focus-within) > .row {
+.side-row > :is(.row, .thread-pick, .side-acts) {
+  background: var(--row-ground);
+}
+
+.side-row:is(:hover, :focus-within, :has(> .side-acts [aria-expanded='true'])) > :is(.row, .thread-pick) {
   color: var(--ink);
-  background: var(--raise);
 }
 
 /* The buttons take the end of the row and the time's place; what the bot does ends before them. */
@@ -398,7 +410,7 @@
   }
 
   /* One button: the time stands before it. */
-  .side-row:is(:hover, :focus-within) > .thread-pick {
+  .side-row:is(:hover, :focus-within, :has(> .side-acts [aria-expanded='true'])) > .thread-pick {
     padding-inline-end: 50px;
   }
 }
@@ -484,7 +496,8 @@
   flex: none;
 }
 
-.thread-pick:is(:hover, :focus-visible) .thread-time {
+.thread-pick:is(:hover, :focus-visible) .thread-time,
+.side-row:hover > .thread-pick .thread-time {
   display: block;
 }
 

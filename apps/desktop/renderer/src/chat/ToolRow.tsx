@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useT, type MessageKey } from '../i18n';
 import { useNeverRule } from '../approval/neverRules';
 import { LineIcon } from '../icons/LineIcon';
@@ -58,7 +58,7 @@ export function ToolLine({ name, input, status, target, still }: { name: string;
         {stepWords(name, status)}
       </span>{' '}
       {on && (
-        <bdi className="tool-target" dir="ltr" translate="no">
+        <bdi className="tool-target" dir="ltr" translate="no" style={{ '--letters': on.length } as CSSProperties}>
           {on}
         </bdi>
       )}{' '}

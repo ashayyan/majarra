@@ -3,15 +3,16 @@ import { BotTitle } from '../bots/BotTitle';
 import type { MajarraBridge, ThreadSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import type { LineIconName } from '../icons/LineIcon';
+import { LineIcon, type LineIconName } from '../icons/LineIcon';
 import { SuhailNote } from '../states/SuhailNote';
 import { useNoticesShown } from '../shell/NoticeTray';
 import { archiveChat, restoreChat } from './essentialsApi';
 import { dropPutAway, tellPutAway, usePutAway, type PutAway } from './putAway';
 
-const WORDS: Record<PutAway['kind'], { words: MessageKey; icon: LineIconName }> = {
-  deleted: { words: 'chatGoneDeleted', icon: 'trash' },
-  archived: { words: 'chatGoneArchived', icon: 'archive' },
+/** `line`: one line with its buttons at its end, so the list it stands under keeps its rows. */
+const WORDS: Record<PutAway['kind'], { words: MessageKey; icon: LineIconName; line?: true }> = {
+  deleted: { words: 'chatGoneDeleted', icon: 'trash', line: true },
+  archived: { words: 'chatGoneArchived', icon: 'archive', line: true },
   saved: { words: 'chatSaved', icon: 'check' },
   failed: { words: 'chatChangeFailed', icon: 'warning' },
   late: { words: 'chatGoneLate', icon: 'info' },
@@ -72,7 +73,7 @@ export function PutAwayNotices({ bridge, threads, onBack }: PutAwayNoticesProps)
   return (
     <section className="routine-notices" aria-label={t('chatGoneLabel')}>
       {list.slice(0, shown).map((line) => (
-        <div key={`${line.threadId}-${line.kind}`} className="routine-notice">
+        <div key={`${line.threadId}-${line.kind}`} className="routine-notice" data-line={WORDS[line.kind].line}>
           <SuhailNote
             tone="notice"
             icon={WORDS[line.kind].icon}
@@ -83,13 +84,19 @@ export function PutAwayNotices({ bridge, threads, onBack }: PutAwayNoticesProps)
                     {t('chatGoneUndo')}
                   </button>
                 )}
-                <button type="button" className="btn btn-quiet btn-small" onClick={() => dropPutAway(bridge, line.threadId)}>
-                  {t('chatGoneDismiss')}
-                </button>
+                {WORDS[line.kind].line ? (
+                  <button type="button" className="btn btn-icon btn-small" aria-label={t('chatGoneDismiss')} title={t('chatGoneDismiss')} onClick={() => dropPutAway(bridge, line.threadId)}>
+                    <LineIcon name="close" size={16} />
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-quiet btn-small" onClick={() => dropPutAway(bridge, line.threadId)}>
+                    {t('chatGoneDismiss')}
+                  </button>
+                )}
               </span>
             }
           >
-            <p className="suhail-note-text">
+            <p className="suhail-note-text" title={line.name}>
               <BotTitle template={t(WORDS[line.kind].words)} name={line.name} />
             </p>
           </SuhailNote>
