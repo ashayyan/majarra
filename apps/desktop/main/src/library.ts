@@ -127,9 +127,14 @@ export class LibraryService {
     await this.#watch.runEnded(run).catch((error: unknown) => this.#log({ event: 'library-watch-failed', runId: run.runId, error: String(error) }));
   }
 
-  /** Once after a start, before any run: takes in what the runs made that the end of the app cut short. */
-  async recover(): Promise<void> {
-    await this.#watch.recover().catch((error: unknown) => this.#log({ event: 'library-watch-failed', error: String(error) }));
+  /** The app still runs. */
+  beat(): void {
+    this.#watch.beat();
+  }
+
+  /** Once after a start, before any run: takes in, once `ready`, what the runs made that the end of the app cut short. */
+  async recover(ready?: Promise<unknown>): Promise<void> {
+    await this.#watch.recover(ready).catch((error: unknown) => this.#log({ event: 'library-watch-failed', error: String(error) }));
   }
 
   async #onDisk({ source, ref }: LibraryEntry, action: 'reveal' | 'trash'): Promise<void> {

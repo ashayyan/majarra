@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-const LAST_SIGN = 'MAX(run.started_at, COALESCE((SELECT MAX(at) FROM run_event WHERE run_id = run.id), run.started_at))';
+/** The last thing a run wrote down, or its start. */
+export const LAST_SIGN = 'MAX(run.started_at, COALESCE((SELECT MAX(at) FROM run_event WHERE run_id = run.id), run.started_at))';
 
 /**
  * The runs the app left running when it stopped without closing (a crash, a power cut). No engine

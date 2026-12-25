@@ -1534,8 +1534,10 @@ if (!app.requestSingleInstanceLock()) {
     });
     sidesRef = sides;
     // What the app left working when it went away, before anything can start a run. The library and
-    // then God mode look first: they still have to see which run was at work.
-    await library.recover();
+    // then God mode look first: they still have to see which run was at work. The library reads the
+    // files themselves once the window is there.
+    let windowUp = (): void => undefined;
+    void library.recover(new Promise<void>((resolve) => (windowUp = resolve)));
     godMode.restart(closing.last);
     const cutShort = endCutShortRuns(store.db);
     const teamsCutShort = teamRunner.recover();
@@ -1774,7 +1776,10 @@ if (!app.requestSingleInstanceLock()) {
       keepAwake();
     }, 5_000).unref();
     // How long the app was away can be told after a restart.
-    loopInterval(() => godMode.beat(), 60_000).unref();
+    loopInterval(() => {
+      godMode.beat();
+      library.beat();
+    }, 60_000).unref();
     const pruneCopies = (): void => void snapshots.prune(GOD_COPIES_KEPT_MS).catch(() => log({ event: 'god-mode-prune-failed' }));
     pruneCopies();
     loopInterval(pruneCopies, 24 * 3_600_000).unref();
@@ -2485,6 +2490,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     startupMarks.mark('services');
     await createMainWindow(root, log, { show: !startHidden, background: backgroundMode, onSessionEnd: computerStops });
+    windowUp();
   });
 
   app.on('window-all-closed', () => {

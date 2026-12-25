@@ -163,7 +163,7 @@ describe('the library', () => {
     await library.recover();
     db.prepare("INSERT INTO run (id, thread_id, bot_id, engine, status, started_at) VALUES ('r2', ?, ?, 'fake', 'running', ?)").run(threadId, botId, new Date(Date.now() + 1).toISOString());
     const late = put(path.join(chat, 'cut short.md'), 'Halfway');
-    utimesSync(late, new Date(Date.now() + 5_000), new Date(Date.now() + 5_000));
+    utimesSync(late, new Date(Date.now() + 1_000), new Date(Date.now() + 1_000));
     await make().recover();
     expect(await ask('library.list', { find: 'halfway' })).toMatchObject({ items: [{ name: 'cut short.md', botId, threadId }] });
     const log = vi.fn();
