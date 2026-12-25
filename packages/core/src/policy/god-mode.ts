@@ -23,8 +23,7 @@ import type { GodPlace, GodPlaces } from './god-places.js';
 import { decideRestart } from './god-restart.js';
 import type { GodEnding, GodSession, GodSnapshotRef, GodStore, NewGodEntry, StoredGodEntry } from './god-store.js';
 import type { OpenPurchase, StepContext, StepJudgement } from './god-verdict.js';
-import { payeesOf, type ApprovedPurchase } from './pay-pass.js';
-import type { Sum } from './said-sum.js';
+import { otherPayee, payeeOf, payeesOf, type ApprovedPurchase } from './pay-pass.js';
 import { spendAmount } from './spend-amount.js';
 
 /**
@@ -195,11 +194,11 @@ interface Session {
   /** Purchases over the cap that the person approved, by the chat they are for. Not counted before they are made. */
   readonly approved: Map<string, { readonly until: number; readonly purchase: ApprovedPurchase }>;
   /** Purchases under way: run and tool call → their entry. */
-  readonly buying: Map<string, { readonly entryId: string | null; readonly payment: Payment | null }>;
-  /** Payments through apps that nobody knows the end of. */
+  readonly buying: Map<string, { readonly entryIds: readonly string[]; readonly payment: Payment | null }>;
+  /** Payments that nobody knows the end of, through an app or in the browser. */
   readonly unknown: Payment[];
-  /** The entries of what was counted since the app started: more is known of them than the store keeps. */
-  readonly counted: Set<string>;
+  /** The entries of what was counted since the app started, with their chat: more is known of them than the store keeps. */
+  readonly counted: Map<string, string>;
   /** Notes for one step of the job, or for one chat without a job, since something of it was parked. */
   readonly sentBack: Map<string, number>;
   /** The record of the server's system is in the report. */
@@ -208,16 +207,29 @@ interface Session {
   readonly over: AbortController;
 }
 
-/** What a payment through an app is known by, whatever its other fields say: the tool with the sum, and who is paid. */
+/** What a payment is known by, whichever tool or page makes it: the sum, its currency, and who is paid. */
 interface Payment {
-  readonly what: string;
+  /** In hundredths. More than one where the page asked for another sum than the purchase had. */
+  readonly sums: readonly number[];
+  readonly currency: string;
   readonly payees: readonly string[];
+  /** When it began. */
+  readonly at: number;
 }
-const paymentOf = (call: ApprovalCall, { amount, currency }: Sum): Payment => ({ what: JSON.stringify(['pay', call.tool, cents(amount), currency]), payees: payeesOf(call.input) });
-/** The same payment, or one that does not say that somebody else is paid. */
-const samePayment = (a: Payment, b: Payment): boolean => a.what === b.what && (a.payees.length === 0 || b.payees.length === 0 || a.payees.some((payee) => b.payees.includes(payee)));
+/** What the store keeps of it: no seller, so after a restart the sum alone holds the next one. */
+const keptOf = (sum: number, currency: string): string => JSON.stringify(['pay', sum, currency]);
+/** One payment, for all that is known: the same sum, and nothing says that somebody else is paid. */
+const samePayment = (a: Payment, b: Payment): boolean =>
+  a.currency === b.currency &&
+  a.sums.some((sum) => b.sums.includes(sum)) &&
+  (a.payees.length === 0 || b.payees.length === 0 || a.payees.some((one) => b.payees.some((other) => !otherPayee(one, other))));
 
 const openPayments = ({ unknown, buying }: Session): Payment[] => [...unknown, ...[...buying.values()].flatMap(({ payment }) => (payment === null ? [] : [payment]))];
+/** The sum an entry of the report was counted with. */
+const countedSum = ({ text }: StoredGodEntry): { readonly amount: number; readonly currency: string } | null => {
+  const said = /^(\d+(?:\.\d+)?) ([A-Z]{3}): /.exec(text);
+  return said === null ? null : { amount: Number(said[1]), currency: said[2] ?? '' };
+};
 
 /** What is remembered of a session that ended, for the runs that were going on. */
 interface Gone {
@@ -230,6 +242,7 @@ const scopeKey = (s: GodModeScope): string => (s.kind === 'chat' ? `chat:${s.thr
 const where = (s: GodModeScope): { threadId?: string; botId?: string } => (s.kind === 'chat' ? { threadId: s.threadId } : { botId: s.botId });
 const sameTarget = (a: GodModeTarget, b: GodModeTarget): boolean => (a.kind === 'pc' ? b.kind === 'pc' : b.kind === 'machine' && a.machineId === b.machineId);
 const THIS_PC: GodModeTarget = { kind: 'pc' };
+const ids = (id: string | null | undefined): string[] => (id === null || id === undefined ? [] : [id]);
 const callKey = (runId: string, toolCallId: string): string => JSON.stringify([runId, toolCallId]);
 const iso = (at: number): string => new Date(at).toISOString();
 
@@ -327,7 +340,11 @@ export class GodMode {
       const key = scopeKey(data.scope);
       this.#sessions.set(key, session);
       // What was being paid for then may have gone through.
-      for (const bought of store.loseSight(data.id)) this.#unsure(session, bought);
+      for (const bought of store.loseSight(data.id)) {
+        this.#unsure(session, bought);
+        const sum = countedSum(bought);
+        if (sum !== null) session.unknown.push(this.#payment(sum, []));
+      }
       if (next === 'end') this.#end(key, 'app_closed');
       else if (data.status === 'on' && Date.parse(data.endsAt) <= (next === 'pause' ? Date.parse(data.heartbeatAt) : now)) this.#end(key, 'window');
       else if (next === 'pause' && data.status === 'on') {
@@ -463,7 +480,7 @@ export class GodMode {
         if (why !== undefined) return this.#park(session, ctx, call, 'step', why, fingerprint);
         if (verdict.do === 'park') return this.#park(session, ctx, call, verdict.kind, verdict.why, fingerprint);
         if (verdict.do === 'send_back') return this.#sendBack(session, ctx, call, verdict.note, fingerprint);
-        if (verdict.do === 'go' && verdict.spend !== undefined && this.#isBuying(session, paymentOf(call, verdict.spend))) {
+        if (verdict.do === 'go' && this.#mayBeSecond(session, ctx, call, verdict)) {
           return this.#park(session, ctx, call, 'payment', `The same purchase was made a moment ago, and it is not known how it ended. ${MAYBE_BOUGHT}`, fingerprint);
         }
       }
@@ -480,6 +497,7 @@ export class GodMode {
       if (verdict.do === 'go' && verdict.approved) {
         const approved = this.#approvedFor(session, ctx.threadId);
         if (approved === undefined || approved[1] !== context.approved) continue;
+        if (allowed && this.#o.store?.takeAllowed(session.data.id, fingerprint ?? '') !== true) continue;
         return this.#buyApproved(session, ctx, call, approved);
       }
       if (verdict.do === 'go' && ((verdict.spend !== undefined && !allowed && cents(verdict.spend.amount) > this.#leftCents(session)) || (verdict.pass && this.#openPass(session, verdict.paid) === undefined))) continue;
@@ -510,9 +528,10 @@ export class GodMode {
     if (total.currency.toUpperCase() !== session.data.currency || !Number.isFinite(total.amount) || total.amount < 0) return 'currency';
     if (cents(total.amount) > this.#leftCents(session)) return 'over_cap';
     // The same purchase, and nobody knows how the first one ended: the person decides.
-    const same = JSON.stringify([threadId, cents(total.amount)]);
-    if (this.#o.store?.isBuying(session.data.id, same) === true) return 'off';
     const seller = total.seller?.replace(/\s+/g, ' ').trim();
+    const same = keptOf(cents(total.amount), session.data.currency);
+    const elsewhere = new Set([...session.counted].flatMap(([id, chat]) => (chat === threadId ? [] : [id])));
+    if (this.#o.store?.isBuying(session.data.id, same, elsewhere) === true || this.#isBuying(session, this.#payment({ amount: total.amount, currency: session.data.currency }, seller ? [seller] : []))) return 'off';
     const entry = this.#count(session, threadId, total.amount, seller ? `A purchase in the browser from ${seller}` : 'A purchase in the browser', same);
     session.passes.push({ until: this.#now() + GOD_PASS_MS, entryId: entry, sum: { amount: total.amount, currency: session.data.currency, ...(seller && { seller }) } });
     return 'ok';
@@ -550,15 +569,15 @@ export class GodMode {
     if (verdict.do === 'go' && verdict.pass) {
       const pass = this.#openPass(session, verdict.paid);
       session.passes = session.passes.filter((p) => p !== pass);
-      session.buying.set(key, { entryId: pass?.entryId ?? null, payment: null });
+      session.buying.set(key, { entryIds: ids(pass?.entryId), payment: pass === undefined ? null : this.#paymentFor(pass.sum) });
       return { action: 'allow', pass: true };
     }
     if (allowed && verdict.do === 'park' && verdict.buys !== undefined) return this.#buyAllowed(session, ctx, call, verdict.buys);
     // The person allowed a purchase that the cap or its currency would have kept.
     const spend = verdict.do === 'go' ? verdict.spend : allowed && verdict.do === 'park' && verdict.kind === 'payment' ? this.#readable(session, call) : undefined;
     if (spend === undefined) return { action: 'allow' };
-    const payment = paymentOf(call, spend);
-    session.buying.set(key, { entryId: this.#count(session, ctx.threadId, spend.amount, text, payment.what), payment });
+    const payment = this.#payment(spend, payeesOf(call.input));
+    session.buying.set(key, { entryIds: ids(this.#count(session, ctx.threadId, spend.amount, text, keptOf(cents(spend.amount), spend.currency))), payment });
     return { action: 'allow', spend };
   }
 
@@ -567,9 +586,8 @@ export class GodMode {
     session.approved.delete(chat);
     const { amount } = purchase;
     const { currency } = session.data;
-    const payment = paymentOf(call, purchase);
-    const entryId = this.#count(session, ctx.threadId, amount, `from ${purchase.seller}, ${stepText(call)}`, payment.what, purchase.currency);
-    session.buying.set(callKey(ctx.runId, ctx.toolCallId), { entryId, payment });
+    const entryId = this.#count(session, ctx.threadId, amount, `from ${purchase.seller}, ${stepText(call)}`, keptOf(cents(amount), purchase.currency), purchase.currency);
+    session.buying.set(callKey(ctx.runId, ctx.toolCallId), { entryIds: ids(entryId), payment: this.#paymentFor(purchase, made.amount) });
     return purchase.currency === currency ? { action: 'allow', spend: { amount, currency } } : { action: 'allow', pass: true };
   }
 
@@ -581,8 +599,8 @@ export class GodMode {
     session.passes = session.passes.filter((p) => p !== pass);
     // What the page asks for on top of the sum that was counted.
     const more = costs - purchase.amount;
-    const entryId = more > 0 ? this.#count(session, ctx.threadId, more, stepText(call), paymentOf(call, { amount: more, currency: purchase.currency }).what) : (pass?.entryId ?? null);
-    session.buying.set(callKey(ctx.runId, ctx.toolCallId), { entryId, payment: null });
+    const added = more > 0 ? this.#count(session, ctx.threadId, more, stepText(call), keptOf(cents(costs), purchase.currency)) : null;
+    session.buying.set(callKey(ctx.runId, ctx.toolCallId), { entryIds: [...ids(pass?.entryId), ...ids(added)], payment: this.#paymentFor(purchase, costs) });
     return { action: 'allow', pass: true };
   }
 
@@ -650,7 +668,8 @@ export class GodMode {
       reader: at?.reader ?? { read: () => Promise.resolve({ problem: 'missing' }), real: () => Promise.resolve(null) },
       left: this.#leftCents(session) / 100,
       currency: session.data.currency,
-      passes: session.passes.filter((pass) => pass.until > this.#now()).map((pass) => pass.sum),
+      // One that may have been paid already gives way to what the person approved since.
+      passes: session.passes.filter((pass) => pass.until > this.#now() && !(approved && this.#isBuying(session, this.#paymentFor(pass.sum)))).map((pass) => pass.sum),
       ...(approved && { approved }),
       paymentReady: this.#paymentReady(),
     };
@@ -669,7 +688,7 @@ export class GodMode {
     return fresh;
   }
 
-  #openPass(session: Session, paid?: Sum): Session['passes'][number] | undefined {
+  #openPass(session: Session, paid?: OpenPurchase): Session['passes'][number] | undefined {
     const now = this.#now();
     return session.passes.find((pass) => pass.until > now && (paid === undefined || pass.sum === paid));
   }
@@ -704,14 +723,38 @@ export class GodMode {
     }
     this.#audit(session, `purchase: ${amount} ${currency} of ${cap} ${capCurrency}`);
     const entry = this.#add(session, threadId, { kind: 'bought', text: `${amount} ${currency}: ${text}`, ...(fingerprint !== null && { fingerprint }) });
-    if (entry !== undefined) session.counted.add(entry.id);
+    if (entry !== undefined) session.counted.set(entry.id, threadId);
     this.#o.onChange?.();
     return entry?.id ?? null;
   }
 
-  /** The same payment is under way, or nobody knows how it ended. Of one from before a restart, only the tool and the sum are known. */
-  #isBuying(session: Session, payment: Payment): boolean {
-    return openPayments(session).some((one) => samePayment(one, payment)) || this.#o.store?.isBuying(session.data.id, payment.what, session.counted) === true;
+  #payment({ amount, currency }: { readonly amount: number; readonly currency: string }, payees: readonly string[]): Payment {
+    return { sums: [cents(amount)], currency, payees: payees.map(payeeOf).filter((one) => one !== ''), at: this.#now() };
+  }
+
+  /** The payment of a purchase in the browser, with what its page asked for. */
+  #paymentFor(purchase: OpenPurchase, costs = purchase.amount): Payment {
+    const payment = this.#payment(purchase, purchase.seller === undefined ? [] : [purchase.seller]);
+    return { ...payment, sums: [...new Set([...payment.sums, cents(costs)])] };
+  }
+
+  /** The same payment is under way, or nobody knows how it ended, whichever tool or page made it. Of one from before a restart, only the sum is known. `since`: only one that began after this. */
+  #isBuying(session: Session, payment: Payment, since = -Infinity): boolean {
+    if (openPayments(session).some((one) => one.at > since && samePayment(one, payment))) return true;
+    return since === -Infinity && payment.sums.some((sum) => this.#o.store?.isBuying(session.data.id, keptOf(sum, payment.currency), new Set(session.counted.keys())) === true);
+  }
+
+  /** This step would pay what may have been paid already. */
+  #mayBeSecond(session: Session, ctx: GodCallContext, call: ApprovalCall, verdict: Extract<StepJudgement['verdict'], { do: 'go' }>): boolean {
+    if (verdict.spend !== undefined) return this.#isBuying(session, this.#payment(verdict.spend, payeesOf(call.input)));
+    if (verdict.pass) {
+      const pass = this.#openPass(session, verdict.paid);
+      return pass !== undefined && this.#isBuying(session, this.#paymentFor(pass.sum));
+    }
+    if (!verdict.approved) return false;
+    // The person who said yes knew of every payment before that.
+    const approved = this.#approvedFor(session, ctx.threadId);
+    return approved !== undefined && this.#isBuying(session, this.#paymentFor(approved[1]), (session.approved.get(approved[0])?.until ?? 0) - GOD_PASS_MS);
   }
 
   #settleBuying(session: Session, key: string, ok: boolean): void {
@@ -720,9 +763,11 @@ export class GodMode {
     session.buying.delete(key);
     if (!ok && purchase.payment !== null) session.unknown.push(purchase.payment);
     const { store } = this.#o;
-    if (purchase.entryId === null || store === undefined) return;
-    if (ok) store.bought(purchase.entryId);
-    else for (const entry of store.loseSight(session.data.id, purchase.entryId)) this.#unsure(session, entry);
+    if (store === undefined) return;
+    for (const entryId of purchase.entryIds) {
+      if (ok) store.bought(entryId);
+      else for (const entry of store.loseSight(session.data.id, entryId)) this.#unsure(session, entry);
+    }
   }
 
   #unsure(session: Session, bought: StoredGodEntry): void {
@@ -853,7 +898,7 @@ function fresh(data: GodSession): Session {
     approved: new Map(),
     buying: new Map(),
     unknown: [],
-    counted: new Set(),
+    counted: new Map(),
     sentBack: new Map(),
     recorded: false,
     over: new AbortController(),

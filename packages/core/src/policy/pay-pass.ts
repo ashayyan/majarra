@@ -103,16 +103,26 @@ function paidTo(input: unknown, sum: number): string[] | null {
   return known(input, false, 0) ? named : null;
 }
 
+/** A name or an address of somebody who is paid, written one way. */
+export const payeeOf = (said: string): string => siteOf(said) ?? nameOf(said);
+
+/** Surely two sellers: two addresses with no part in common, or two names of which none is in the other. A name and an address can be of one. */
+export function otherPayee(a: string, b: string): boolean {
+  if (a.includes('.') !== b.includes('.')) return false;
+  return a.includes('.') ? a !== b && !a.endsWith(`.${b}`) && !b.endsWith(`.${a}`) : !a.includes(b) && !b.includes(a);
+}
+
 /** Who a call says is paid, as far as its fields are named for it, each written one way. */
 export function payeesOf(input: unknown): readonly string[] {
   const named = new Set<string>();
   const walk = (value: unknown, payee: boolean, depth: number): void => {
     if (depth > DEPTH_MAX) return;
-    if (typeof value === 'string' && payee && value.trim() !== '') named.add(siteOf(value) ?? nameOf(value));
+    if (typeof value === 'string' && payee && value.trim() !== '') named.add(payeeOf(value));
     else if (Array.isArray(value)) for (const one of value) walk(one, payee, depth + 1);
     else if (isRecord(value)) for (const [name, one] of Object.entries(value)) walk(one, PAID_TO.test(norm(name)) || (payee && /^(name|url|website|domain|id)$/.test(norm(name))), depth + 1);
   };
   walk(unpacked(input), false, 0);
+  named.delete('');
   return [...named].sort();
 }
 

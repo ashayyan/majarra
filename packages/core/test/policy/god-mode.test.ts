@@ -610,11 +610,61 @@ describe('what a step gets', () => {
       expect(await kit.says(chat, checkout({ amount: 900, idempotency_key: 'k2' }))).toBe('park');
     });
 
-    it('holds up no other payment: another sum, seller or tool, or the same one after it went through', async () => {
+    it('holds up no other payment: another sum or another seller', async () => {
       kit.god.toolEnded('run', 'first', false);
       expect(await kit.says(chat, checkout({ amount: 901 }))).toBe('allow');
       expect(await kit.says(chat, checkout({ amount: 900, merchant: 'other.example' }))).toBe('allow');
-      expect(await kit.says(chat, checkout({ amount: 900 }, 'mcp__majarra__flowers__checkout'))).toBe('allow');
+    });
+
+    it.each(['shop__pay', 'shop__create_payment', 'flowers__checkout', 'bank__send_money'])('is not made again through %s', async (tool) => {
+      kit.god.toolEnded('run', 'first', false);
+      expect(await kit.says(chat, checkout({ amount: 900 }, `mcp__majarra__${tool}`))).toBe('park');
+      // Without a seller, the sum is enough.
+      expect(await kit.says(chat, call(`mcp__majarra__${tool}`, { amount: 900, currency: 'SAR' }))).toBe('park');
+      expect(sessions()[0]?.spent).toBe(900);
+    });
+
+    it('goes once more when the person allows it', async () => {
+      kit.god.toolEnded('run', 'first', false);
+      const again = checkout({ amount: 900 }, 'mcp__majarra__shop__pay');
+      expect(await kit.says(chat, again)).toBe('park');
+      kit.store.answer(kit.store.pending(sessions()[0]?.id ?? '').at(-1)?.id ?? '', 'allow');
+      expect(await kit.says(chat, again)).toBe('allow');
+      expect(await kit.says(chat, again)).toBe('park');
+    });
+
+    it('is not made again in the browser, and neither is one of the browser through an app', async () => {
+      const total = { amount: 900, currency: 'SAR', seller: 'shop.example' };
+      const page = 'https://shop.example/checkout';
+      kit.god.toolEnded('run', 'first', false);
+      expect(kit.god.purchase(chat, null, total)).toBe('off');
+      expect(kit.god.purchase(chat, null, { amount: 900, currency: 'SAR' })).toBe('off');
+      kit.start({ buttonAt: () => Promise.resolve({ label: 'Pay SAR 700.00', type: 'button', action: '', method: '', card: false, page, totals: ['Total\nSAR 700.00'] }) });
+      kit.on(chat, { cap: 5000 });
+      expect(kit.god.purchase(chat, null, { ...total, amount: 700 })).toBe('ok');
+      expect((await kit.god.judge(kit.ctx(chat, { toolCallId: 'press' }), call('mcp__majarra__web_browser__click', { target: '#pay' }))).action).toBe('allow');
+      kit.god.toolEnded('run', 'press', false);
+      expect(await kit.says(chat, checkout({ amount: 700 }))).toBe('park');
+      expect(await kit.says(chat, checkout({ amount: 700, merchant: 'other.example' }))).toBe('allow');
+      expect(sessions()[0]?.spent).toBe(1400);
+    });
+
+    it('holds a purchase that was counted or approved before its end was lost, and not one approved after', async () => {
+      const page = 'https://shop.example/checkout';
+      kit.start({ buttonAt: () => Promise.resolve({ label: 'Pay SAR 700.00', type: 'button', action: '', method: '', card: false, page, totals: ['Total\nSAR 700.00'] }) });
+      const press = call('mcp__majarra__web_browser__click', { target: '#pay' });
+      const lost = async (id: string): Promise<void> => {
+        kit.now += 1000;
+        expect((await kit.god.judge(kit.ctx(chat, { toolCallId: id }), checkout({ amount: 700, idempotency_key: id }))).action).toBe('allow');
+        kit.god.toolEnded('run', id, false);
+        kit.now += 1000;
+      };
+      kit.on(chat, { cap: 5000 });
+      expect(kit.god.purchase(chat, null, { amount: 700, currency: 'SAR', seller: 'shop.example' })).toBe('ok');
+      await lost('one');
+      expect(await kit.says(chat, press)).toBe('park');
+      kit.god.approved(chat, { amount: 700, currency: 'SAR', seller: 'shop.example' });
+      expect(await kit.says(chat, press)).toBe('allow');
     });
 
     it('that went through can be made again', async () => {
