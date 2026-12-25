@@ -23,7 +23,6 @@ export const bash = (command: string): ApprovalCall => call('Bash', { command })
 export const pay = (amount: number, currency = 'SAR'): ApprovalCall => call('mcp__majarra__shop__checkout', { amount, currency });
 
 export class GodKit {
-  readonly db: DatabaseSync = openDatabase(':memory:');
   readonly threads: ThreadStore;
   readonly bots: BotStore;
   readonly store: GodStore;
@@ -40,7 +39,10 @@ export class GodKit {
   god: GodMode;
   #calls = 0;
 
-  constructor(readonly extra: Partial<GodModeOptions> = {}) {
+  constructor(
+    readonly extra: Partial<GodModeOptions> = {},
+    readonly db: DatabaseSync = openDatabase(':memory:'),
+  ) {
     runMigrations(this.db);
     this.threads = new ThreadStore(this.db);
     this.bots = new BotStore(this.db);

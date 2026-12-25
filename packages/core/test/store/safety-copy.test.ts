@@ -8,6 +8,7 @@ import {
   SafetyCopyDamagedError,
   SafetyCopyFailedError,
   SchemaTooNewError,
+  ThreadStore,
   copyBeforeMigrating,
   currentVersion,
   finishOpening,
@@ -74,6 +75,25 @@ describe('the copy before an update', () => {
     expect(everyRow(copy)).toEqual(everyRow(before));
     copy.close();
     before.close();
+  });
+
+  it('the app of any version since then finds its own data, whole, in the copy of the update that left it behind', () => {
+    for (const { version: older } of MIGRATIONS.filter((m) => m.version >= 58 && m.version < known)) {
+      const app = MIGRATIONS.filter((m) => m.version <= older);
+      const { dir, file } = v58Folder();
+      const db = openDatabase(file);
+      runMigrations(db, app);
+      const before = everyRow(db);
+      db.close();
+      const updated = openMigrated(file);
+      expect(updated.paused).toBeNull();
+      expect(() => runMigrations(updated.db, app)).toThrow(SchemaTooNewError);
+      updated.db.close();
+      const copy = openDatabase(join(dir, `majarra.before-update.v${older}.db`));
+      expect(runMigrations(copy, app)).toEqual([]);
+      expect(everyRow(copy)).toEqual(before);
+      copy.close();
+    }
   });
 
   it('search in the copy still points at the right messages', () => {
@@ -212,6 +232,17 @@ describe('the copy before an update', () => {
     expect(texts(join(dir, COPY))).toEqual(['Hello', 'Hi']);
     expect(texts(join(dir, 'majarra.before-update.v58.2.db'))).toEqual(['Hello', 'Hi', 'A month later']);
     expect(listSafetyCopies(file).map((c) => c.file)).toEqual([join(dir, 'majarra.before-update.v58.2.db'), join(dir, COPY)]);
+  });
+
+  it('a chat erased for good stays in the copy from before that, as the delete question says', () => {
+    const { dir, file } = v58Folder();
+    const { db } = openMigrated(file);
+    const threads = new ThreadStore(db);
+    threads.markDeleted('t2', { forgetFacts: false });
+    threads.erase('t2');
+    expect(threads.summary('t2')).toBeNull();
+    db.close();
+    expect(read(join(dir, COPY), "SELECT title FROM thread WHERE id = 't2'")).toEqual([{ title: 'Second' }]);
   });
 
   it('keeps the three newest', () => {

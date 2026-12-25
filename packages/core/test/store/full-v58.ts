@@ -1,6 +1,6 @@
 import { MIGRATIONS, migrateDown, openDatabase, runMigrations } from '../../src/store/index.js';
 
-/** A database as the app before migration 59 left it, with rows in every table that 59 to 64 touch. */
+/** A database as the app before migration 59 left it, with rows in every table that the later migrations touch. */
 export type Db = ReturnType<typeof openDatabase>;
 export const AT = '2026-12-24T10:00:00.000Z';
 
@@ -28,7 +28,7 @@ export function fullV58(): Db {
 }
 
 export const up = (db: Db, version: number): number[] => runMigrations(db, upTo(version));
-export const down = (db: Db, version: number): number[] => migrateDown(db, version, upTo(64));
+export const down = (db: Db, version: number): number[] => migrateDown(db, version);
 export const rows = (db: Db, sql: string): unknown[] => db.prepare(sql).all().map((r) => ({ ...r }));
 export const count = (db: Db, table: string): number => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 export const brokenLinks = (db: Db): unknown[] => db.prepare('PRAGMA foreign_key_check').all();

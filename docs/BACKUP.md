@@ -41,8 +41,10 @@ cannot go back to the older version with your data.
 
 **"Your data was last used by a newer Majarra."** You opened an older Majarra. Choose **Open the copy**
 to use your data as it was before the update, or **Quit** and install the newer Majarra. When you open the
-copy, all routines and goals in it are paused, so nothing runs twice. Turn on again what you need.
-Messages that waited to be sent stay in their chat until you send them. What you did in the newer Majarra stays in `majarra.newer-<date>.db`.
+copy, all routines and goals in it are paused and God mode is off, so nothing runs twice. Turn on again what you
+need. A goal asks you how to go on, also one that waited for an app to be connected.
+Messages that waited to be sent stay in their chat until you send them.
+Chats you had deleted before the update stay deleted. What you did in the newer Majarra stays in `majarra.newer-<date>.db`.
 
 ## Going back by hand
 

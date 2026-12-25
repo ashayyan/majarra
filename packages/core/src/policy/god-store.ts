@@ -214,7 +214,7 @@ function toEntry(r: EntryRow): StoredGodEntry {
   };
 }
 
-const NOT_KNOWN = 'It is not known whether this went through.';
+export const NOT_KNOWN = 'It is not known whether this went through.';
 const TEXT_MAX = 300;
 const ABOUT_MAX = 200;
 const ANSWER_MAX = 2000;

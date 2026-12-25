@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import type { EngineErrorCode, EngineEvent, EngineEventBody, EngineInput, RunEventPayload } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { EvidenceChecker, type EvidenceCheckerOptions } from '../../src/jobs/evidence.js';
@@ -78,7 +79,7 @@ class Player implements EngineAdapter {
 const ITEM = "SELECT g.job_id, g.position FROM run r JOIN goal_run g ON g.run_id = r.id WHERE r.thread_id = ? AND r.status = 'running' ORDER BY r.rowid DESC LIMIT 1";
 
 export class JobKit {
-  readonly god = new GodKit();
+  readonly god: GodKit;
   readonly work = mkdtempSync(path.join(tmpdir(), 'majarra-god-job-'));
   readonly pushed: RunEventPayload[] = [];
   readonly slept: number[] = [];
@@ -90,7 +91,8 @@ export class JobKit {
   /** What a pause does; by default it is over at once. */
   sleep: (ms: number) => Promise<void> = () => Promise.resolve();
 
-  constructor(play: Play, readonly options: Partial<JobRunnerOptions> = {}, readonly evidence: Partial<EvidenceCheckerOptions> = {}) {
+  constructor(play: Play, readonly options: Partial<JobRunnerOptions> = {}, readonly evidence: Partial<EvidenceCheckerOptions> = {}, from?: { readonly db: DatabaseSync; readonly chat: string }) {
+    this.god = new GodKit({}, from?.db);
     Object.defineProperty(this.god, 'now', { get: () => Date.now() });
     const { db } = this.god;
     const family = new ChatFamily(db);
@@ -103,7 +105,7 @@ export class JobKit {
         return null;
       },
     });
-    this.chat = this.god.chat('Launch');
+    this.chat = from?.chat ?? this.god.chat('Launch');
     this.player = new Player(play);
     this.orchestrator = new Orchestrator({ db, threads: this.god.threads, engine: this.player, onEvent: (p) => this.pushed.push(p), godMode: this.god.god });
     this.runner = this.start();

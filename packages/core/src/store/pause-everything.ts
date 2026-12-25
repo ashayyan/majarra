@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { NOT_KNOWN } from '../policy/god-store.js';
 import { setMark } from './file-marks.js';
 import { holdQueued } from './queued-messages.js';
 
@@ -39,13 +40,22 @@ export function pauseEverything(db: DatabaseSync, now: () => Date = () => new Da
     if (has('goal_job', 'held')) {
       jobs = run("UPDATE goal_job SET held = 'restored', updated_at = ? WHERE status IN ('planning', 'running', 'blocked') AND held IS NOT 'restored'", at);
     } else if (has('goal_job', 'block_json')) {
-      // A goal that waits for the person already does nothing by itself, and its own question must stay.
+      // A goal that waits for the person's answer does nothing by itself, and its own question must stay.
       // An answer that no turn has used yet stays too: `JobStore.answer` adds it to the next one.
       const block = JSON.stringify({ kind: 'decision', question: GOAL_QUESTION });
       jobs = run("UPDATE goal_job SET status = 'blocked', block_json = ?, updated_at = ? WHERE status IN ('planning', 'running')", block, at);
+      // These go on without an answer, once an app is connected or God mode is on. What the steps wait for stays under the question.
+      jobs += run(
+        `UPDATE goal_job SET block_json = json_set(block_json, '$.kind', 'decision', '$.question', ?), updated_at = ?
+         WHERE status = 'blocked' AND json_extract(block_json, '$.kind') IN ('parked', 'god_over')`,
+        GOAL_QUESTION,
+        at,
+      );
     }
     // The seal no longer fits, and an ended session needs none.
     if (has('god_session', 'status', 'ended')) run("UPDATE god_session SET status = 'ended', ended = 'app_closed', ended_at = ? WHERE status <> 'ended'", at);
+    // Whether a purchase that was under way went through is known to nobody now.
+    if (has('god_entry', 'fingerprint', 'why')) run("UPDATE god_entry SET why = ? WHERE kind = 'bought' AND fingerprint IS NOT NULL AND why IS NULL", NOT_KNOWN);
     if (has('routine_trigger', 'enabled')) run('UPDATE routine_trigger SET enabled = 0');
     // A hook runs only as the person confirmed it, so without that it is off.
     if (has('hook', 'confirmed_hash')) run('UPDATE hook SET confirmed_hash = NULL');

@@ -461,15 +461,16 @@ export class JobStore {
     return this.get(id)?.items.find((i) => i.position === position)?.attempts ?? 0;
   }
 
+  /** An answer that no turn was given yet stays: `answer` adds it to the next one. */
   block(id: string, block: JobBlock): void {
     this.#db
-      .prepare("UPDATE goal_job SET status = 'blocked', block_json = ?, answer = NULL, updated_at = ? WHERE id = ?")
+      .prepare("UPDATE goal_job SET status = 'blocked', block_json = ?, updated_at = ? WHERE id = ?")
       .run(JSON.stringify(jobBlockSchema.parse(block)), this.#stamp(), id);
   }
 
   /**
    * The person's reply to a block: the job goes back to work, a failed item gets a fresh try. An
-   * earlier answer is there only when a copy was opened before a turn used it; it goes along.
+   * earlier answer is there only when the job was stopped before a turn used it; it goes along.
    */
   answer(id: string, text: string, options: { readonly budgetUsd?: number | null } = {}): void {
     const at = this.#stamp();
