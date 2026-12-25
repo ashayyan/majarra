@@ -537,9 +537,20 @@ again; a key is held back wherever the app keeps the person's words, also in wha
 (`paste-gate-fields.test.ts` goes over every text field of every request); a step that waits says so after the chat is
 opened again; an archived chat that waits keeps its name; headings that are years or months stay on top of a sort.
 
-Left open: a pay button with no price waits when the page's total cannot be read (an estimate, a total inside a frame, a
-shop that is not in English or Arabic), and it was tried on hand-written pages, not on a live shop; a purchase within the
-cap is not tied to its seller; when the person allows a payment over a connected app while an approved purchase is open,
+Fixed after the fourth review (2026-12-25), each with a test: a pay button, also one that names the approved sum, opens
+only on a page whose total is read as a person sees it and agrees, with nothing on it that costs more or comes again; the
+page is looked at once more at the moment of the click; a payment call that repeats, is split or names other money is
+never counted for less than it may take; a purchase belongs to its seller, and the report names both; an unused yes ends
+with Stop, the kill switch and the end of the time; ordinary checkouts go through without a question
+(`pay-ordinary.test.ts`, `pay-page.test.ts`, `pay-generated.test.ts`); no key reaches the disk from a team, a model
+name, a server, a variable or an Always allow rule; a step that waits for its turn says "Not started"; words not sent
+yet stay in their chat while the app runs.
+
+Left open: a pay button waits when the page's total cannot be read (an estimate, a sum with no word such as Total beside
+it, a total inside a frame, a shop that is not in English or Arabic), and it was tried on hand-written pages, not on a
+live shop; a total drawn as a picture with no words, or hidden under something the mouse goes through, is not seen; a
+counted purchase that names no seller waits once; a team draft with a key in it is gone after the app closes; a sort
+says nothing when a first row holds two amounts that look like years in a row (2000, 2001); when the person allows a payment over a connected app while an approved purchase is open,
 that purchase stays open; words that were saved with a key before this fix keep it; a message sent from the phone page is
 not checked for a key; why a queued message was held back is forgotten when the app closes; ended God mode sessions and
 their reports are never deleted.
