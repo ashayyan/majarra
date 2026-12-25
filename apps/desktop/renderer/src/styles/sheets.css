@@ -775,6 +775,10 @@
     padding-block-end: 8px;
   }
 
+  .sv-why {
+    text-align: start;
+  }
+
   .sv-at {
     inline-size: 76px;
   }

@@ -225,6 +225,24 @@ for (const width of [1280, 360]) {
   });
 }
 
+for (const width of [1280, 360]) {
+  test(`${String(width)}px: a formula without a result says why under the sheet, and the sheet keeps its place`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const strange = { t: '#NAME?', k: 'e', f: 'SUMM(B2:B4)', x: { word: 'SUMM', kind: 'function', like: 'SUM' } };
+    await sheetsApp(page, (channel) => (channel === 'sheets.rows' ? { rev: SAMPLE_BOOK.rev, total: 2, rows: [{ n: 1, cells: [{ t: '7', k: 'n' }, strange] }] } : undefined));
+    await openLibrary(page);
+    await page.getByRole('button', { name: /^Budget\.xlsx/ }).click();
+    await expect(cell(page, 1, 1)).toHaveText('7');
+    const before = await box(cell(page, 1, 1));
+    await cell(page, 1, 2).click();
+    const why = page.getByText('Majarra does not know the function SUMM. Did you mean SUM?', { exact: true }).last();
+    await expect(why).toBeInViewport({ ratio: 1 });
+    expect(await why.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await box(cell(page, 1, 1))).toEqual(before);
+    await expectNoAxeViolations(page, `a formula without a result at ${String(width)}`);
+  });
+}
+
 test.describe('50,000 rows', () => {
   const ROWS = 50_000;
   test.beforeEach(async ({ page }) => {
