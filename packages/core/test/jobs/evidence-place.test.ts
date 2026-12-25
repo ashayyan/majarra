@@ -12,7 +12,7 @@ import { createEvidencePlaces } from '../../src/jobs/evidence-place.js';
 import { createScriptChecks } from '../../src/jobs/script-checks.js';
 import { MachineExec } from '../../src/machines/machine-exec.js';
 import { hand, rows } from '../sheets/helpers.js';
-import { onThisComputer } from '../machines/on-this-computer.js';
+import { asThere, onThisComputer } from '../machines/on-this-computer.js';
 
 const ID = '44444444-4444-4444-8444-444444444444';
 let pc: string;
@@ -21,7 +21,7 @@ let server: string;
 let checker: EvidenceChecker;
 beforeEach(() => {
   [pc, copy, server] = ['pc', 'copy', 'server'].map((name) => mkdtempSync(path.join(tmpdir(), `majarra-${name}-`))) as [string, string, string];
-  const machine: Machine = { id: ID, name: 'Server', createdAt: '2026-12-24', kind: 'docker', container: 'web', context: null, workdir: server };
+  const machine: Machine = { id: ID, name: 'Server', createdAt: '2026-12-24', kind: 'docker', container: 'web', context: null, workdir: asThere(server) };
   const exec = new MachineExec({ machine: (id) => (id === ID ? machine : undefined), spawn: onThisComputer() });
   checker = new EvidenceChecker({
     workspaceDirs: [pc],
@@ -35,7 +35,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  for (const dir of [pc, copy, server]) rmSync(dir, { recursive: true, force: true });
+  for (const dir of [pc, copy, server]) rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 const check = (threadId: string, evidence: Evidence, context?: CheckContext, signal?: AbortSignal) =>
   checker.check(evidence, { threadId, ...(context && { context }), ...(signal && { signal }) });
@@ -69,7 +69,7 @@ describe('a chat that works on another computer', () => {
     writeFileSync(path.join(server, 'empty.md'), '');
     mkdirSync(path.join(server, 'folder'));
     expect(await check('server', file("it's done.md"))).toEqual({ ok: true, detail: "it's done.md exists (4 bytes)" });
-    expect(await check('server', file(path.join(server, "it's done.md")))).toMatchObject({ ok: true });
+    expect(await check('server', file(`${asThere(server)}/it's done.md`))).toMatchObject({ ok: true });
     expect(await check('server', file('empty.md'))).toEqual({ ok: false, detail: 'empty.md is empty' });
     expect(await check('server', file('folder'))).toEqual({ ok: false, detail: 'folder is not a file' });
     expect(await check('server', file('../../etc/hostname'))).toEqual({ ok: false, detail: '../../etc/hostname is outside the workspace' });
@@ -123,7 +123,7 @@ describe('a chat that works on another computer', () => {
       workspaceDirs: [pc],
       placeFor: createEvidencePlaces({
         folderOf: () => pc,
-        machineOf: () => ({ id: ID, name: 'Server', createdAt: '', kind: 'docker', container: 'web', context: null, workdir: server }),
+        machineOf: () => ({ id: ID, name: 'Server', createdAt: '', kind: 'docker', container: 'web', context: null, workdir: asThere(server) }),
         exec: new MachineExec({ machine: () => undefined }),
       }),
     });

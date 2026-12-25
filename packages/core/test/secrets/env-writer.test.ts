@@ -10,7 +10,7 @@ import { createParkForPerson, type ParkAsk } from '../../src/jobs/god-job.js';
 import { MachineExec } from '../../src/machines/machine-exec.js';
 import { SecretEnvTools, withSecretTools, type SecretEnvToolsOptions } from '../../src/secrets/env-writer.js';
 import { DONE, JobKit, fence } from '../jobs/job-god-kit.js';
-import { onThisComputer } from '../machines/on-this-computer.js';
+import { asThere, onThisComputer } from '../machines/on-this-computer.js';
 
 const KEY = 'not-a-real-key-VALUE-0123456789x';
 const TOOL = 'secrets__write_env';
@@ -28,7 +28,9 @@ beforeEach(() => {
   writeFileSync(path.join(folder, '.gitignore'), 'node_modules\n.env*\n!.env.example\n');
   saved = new Map([['stripe.key', KEY]]);
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+/** Who may read the file. Windows keeps that with the folder, not in these bits. */
+const rights = (file: string, bits: number): number | null => (process.platform === 'win32' ? null : statSync(path.join(folder, file)).mode & bits);
 
 const vault = { has: (l: string) => saved.has(l), get: (l: string) => saved.get(l) ?? null };
 const make = (over: Partial<SecretEnvToolsOptions> = {}) =>
@@ -37,22 +39,23 @@ const write = (tools: SecretEnvTools, file: string, values: Record<string, unkno
 const text = (file: string) => readFileSync(path.join(folder, file), 'utf8');
 
 /** The same rules on this PC and on another computer. */
-const places: [string, () => SecretEnvTools][] = [
-  ['on this PC', () => make()],
+const places: [string, () => SecretEnvTools, (file: string) => string][] = [
+  ['on this PC', () => make(), (file) => file],
   [
     'on a connected computer',
     () => {
-      const machine: Machine = { id: ID, name: 'Server', createdAt: '2026-12-24', kind: 'docker', container: 'web', context: null, workdir: folder };
+      const machine: Machine = { id: ID, name: 'Server', createdAt: '2026-12-24', kind: 'docker', container: 'web', context: null, workdir: asThere(folder) };
       return make({ folderOf: () => path.join(root, 'elsewhere'), machineOf: () => machine, exec: new MachineExec({ machine: () => machine, spawn: onThisComputer() }) });
     },
+    asThere,
   ],
 ];
-describe.each(places)('%s', (_, tools) => {
+describe.each(places)('%s', (_, tools, named) => {
   it('writes saved secrets and plain settings, and answers with names only', async () => {
     const said = await write(tools(), '.env', { STRIPE_KEY: { saved: 'stripe.key' }, PORT: { value: '3000' }, TITLE: { value: 'My sky $app' }, PEM: { value: 'a\r\nb' } });
     expect(said).toEqual({ text: 'Wrote .env: added STRIPE_KEY, PORT, TITLE, PEM. The values are not shown to you.', isError: false });
     expect(text('.env')).toBe(`STRIPE_KEY=${KEY}\nPORT=3000\nTITLE='My sky $app'\nPEM="a\\nb"\n`);
-    expect(statSync(path.join(folder, '.env')).mode & 0o077).toBe(0);
+    expect(rights('.env', 0o077) ?? 0).toBe(0);
     expect(readdirSync(folder).sort()).toEqual(['.env', '.git', '.gitignore']);
   });
 
@@ -61,14 +64,14 @@ describe.each(places)('%s', (_, tools) => {
     const said = await write(tools(), '.env.local', { STRIPE_KEY: { saved: 'stripe.key' }, PORT: { value: '5' }, NEW: { value: '' } });
     expect(said.text).toBe('Wrote .env.local: added NEW; replaced STRIPE_KEY, PORT. The values are not shown to you.');
     expect(text('.env.local')).toBe(`# mine\nSTRIPE_KEY=${KEY}\nPORT=5\nKEEP='x y'\nNEW=\n`);
-    expect(statSync(path.join(folder, '.env.local')).mode & 0o777).toBe(0o640);
+    expect(rights('.env.local', 0o777) ?? 0o640).toBe(0o640);
   });
 
   it('a path outside the folder is refused', async () => {
     mkdirSync(path.join(root, 'other'));
     symlinkSync(path.join(root, 'other'), path.join(folder, 'out'));
     symlinkSync(path.join(root, 'other', 'notes'), path.join(folder, '.env.link'));
-    for (const file of ['../.env', '../other/.env', path.join(root, '.env'), 'out/.env', '.env.link']) {
+    for (const file of ['../.env', '../other/.env', named(path.join(root, '.env')), 'out/.env', '.env.link']) {
       const said = await write(tools(), file, { A: { saved: 'stripe.key' } });
       expect(said.isError, file).toBe(true);
       expect(said.text, file).toMatch(/inside this chat's folder|link to another place/);
