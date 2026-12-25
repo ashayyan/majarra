@@ -114,8 +114,9 @@ export type RunEvent = Envelope &
 /**
  * One tool call of a run (UX-3 tool rows). running: the latest step and the run is still on it.
  * done: a later event arrived, or the run completed. stopped: the run was cancelled or failed on it.
+ * notStarted: asked for together with a step before it that waits for the person.
  */
-export type ToolState = 'running' | 'done' | 'stopped';
+export type ToolState = 'running' | 'done' | 'stopped' | 'notStarted';
 
 export interface ToolEntry {
   /** The engine's tool call id; for a stored tool row, its tool run id. */
@@ -136,6 +137,8 @@ export interface ToolEntry {
   unanswered?: boolean;
   /** Stored rows: the run that is on it now, and the id its events and its question name it by. */
   live?: { runId: string; toolCallId: string };
+  /** Stored rows of a run at work: this one was allowed already. */
+  allowed?: true;
 }
 
 /**
@@ -233,6 +236,8 @@ export interface RunState {
   /** Events that arrived ahead of their turn, keyed by seq. */
   pending: ReadonlyMap<number, RunEvent>;
   tools: readonly ToolEntry[];
+  /** The steps it named since its last words, in the order it named them: what it asked for at once. */
+  named?: readonly string[];
   /** Sum of the run's usage events; null until one arrives. */
   usage: { tokens: number; costUsd: number | null; costEstimated?: true } | null;
   /** P11-F4: output tokens summed from the run's usage events. */
@@ -492,7 +497,7 @@ function finish(
 ): ChatState {
   const id = run.runId ?? end.runId;
   const completed = end.type === 'result' && end.status === 'completed';
-  const tools = run.tools.map((t) => (t.state === 'running' ? { ...t, state: completed ? 'done' : 'stopped' } : t)) as ToolEntry[];
+  const tools = run.tools.map((t) => (isOpen(t) ? { ...t, state: completed ? 'done' : 'stopped' } : t)) as ToolEntry[];
   const meta = measured(run, end, at);
   const reply: ChatMessage = {
     id,
@@ -574,17 +579,42 @@ function startWaiting(state: ChatState, localId: string, text: string, at: numbe
   };
 }
 
-/** Every tool call before the latest event is past; a gate for the running tool keeps it running. */
-function stepTools(tools: readonly ToolEntry[], e: RunEvent): readonly ToolEntry[] {
+/** Not over yet: at work, or not begun. */
+const isOpen = (t: ToolEntry): boolean => t.state === 'running' || t.state === 'notStarted';
+
+/** What the run named at once, after this event. */
+function namedAfter(named: readonly string[], e: RunEvent): readonly string[] {
+  if (e.type === 'tool_call') return [...named.filter((id) => id !== e.toolCallId), e.toolCallId];
+  return e.type === 'text_delta' ? [] : named;
+}
+
+/** The steps named together with the one this event asks about, after it: none of them has begun, but for one with a question of its own. */
+function notBegun(named: readonly string[], e: RunEvent, approvals: readonly ApprovalEntry[]): ReadonlySet<string> {
+  if (e.type !== 'approval_request' || !named.includes(e.toolCallId)) return new Set();
+  return new Set(named.slice(named.indexOf(e.toolCallId) + 1).filter((id) => !approvals.some((a) => a.runId === e.runId && a.toolCallId === id)));
+}
+
+/** How a step stands once the run asks about a step: this one, one after it that has not begun, or one that is past. */
+const stateAtAsk = (t: ToolEntry, is: 'asked' | 'later' | 'past'): ToolState => (t.state === 'stopped' ? t.state : is === 'asked' ? 'running' : is === 'later' ? 'notStarted' : 'done');
+
+/** Every tool call before the latest event is past, but the one a question is about and the ones named after it. */
+function stepTools(tools: readonly ToolEntry[], e: RunEvent, later: ReadonlySet<string>): readonly ToolEntry[] {
   if (e.type === 'tool_refused') {
     return tools.map((t) => (t.toolCallId === e.toolCallId ? { ...t, state: 'stopped' as const, denied: true, ...(e.never && { never: e.never }) } : t));
   }
-  const keep = e.type === 'approval_request' ? e.toolCallId : null;
-  const past = tools.some((t) => t.state === 'running' && t.toolCallId !== keep)
-    ? tools.map((t) => (t.state === 'running' && t.toolCallId !== keep ? { ...t, state: 'done' as const } : t))
-    : tools;
+  if (e.type === 'approval_request') {
+    return changed(tools, (t) => stateAtAsk(t, t.toolCallId === e.toolCallId ? 'asked' : later.has(t.toolCallId) ? 'later' : 'past'));
+  }
+  // What a call used says nothing about the ones that wait for their turn.
+  const past = changed(tools, (t) => (t.state === 'running' || (t.state === 'notStarted' && e.type !== 'usage') ? 'done' : t.state));
   if (e.type !== 'tool_call' || past.some((t) => t.toolCallId === e.toolCallId)) return past;
   return [...past, { toolCallId: e.toolCallId, name: e.name, input: e.input, state: 'running' }];
+}
+
+/** The rows with their new states; the same list when none changed. */
+function changed(tools: readonly ToolEntry[], stateOf: (t: ToolEntry, at: number) => ToolState): readonly ToolEntry[] {
+  const next = tools.map((t, i) => (stateOf(t, i) === t.state ? t : { ...t, state: stateOf(t, i) }));
+  return next.every((t, i) => t === tools[i]) ? tools : next;
 }
 
 /** Whether a stored row is this step of the run at work. */
@@ -595,14 +625,25 @@ function stepStored(messages: readonly ChatMessage[], e: RunEvent): readonly Cha
   const at = messages.findLastIndex((m) => m.role === 'assistant');
   const reply = messages[at];
   if (!reply?.tools?.some((t) => t.live?.runId === e.runId)) return messages;
+  if (e.type === 'approval_request') return askedStored(messages, e);
   const over = e.type === 'error' || (e.type === 'result' && e.status !== 'completed');
   const tools = reply.tools.map((t): ToolEntry => {
     if (t.live?.runId !== e.runId) return t;
     if (e.type === 'tool_refused') return t.live.toolCallId === e.toolCallId ? { ...t, state: 'stopped', denied: true, ...(e.never && { never: e.never }) } : t;
-    if (t.state !== 'running' || (e.type === 'approval_request' && e.toolCallId === t.live.toolCallId)) return t;
+    if (!isOpen(t) || (e.type === 'usage' && t.state === 'notStarted')) return t;
     return { ...t, state: over ? 'stopped' : 'done' };
   });
   return tools.every((t, i) => t === reply.tools?.[i]) ? messages : messages.map((m, i) => (i === at ? { ...reply, tools } : m));
+}
+
+/** Main's rows of a run that asks about one of its steps: the ones after it have not begun, but for one that was allowed. */
+function askedStored(messages: readonly ChatMessage[], asked: { readonly runId: string; readonly toolCallId: string }): readonly ChatMessage[] {
+  return messages.map((m) => {
+    const at = m.tools?.findIndex((t) => isStep(t, asked.runId, asked.toolCallId)) ?? -1;
+    if (!m.tools || at < 0) return m;
+    const tools = changed(m.tools, (t, i) => (t.live?.runId !== asked.runId ? t.state : stateAtAsk(t, i === at ? 'asked' : i > at && !t.allowed ? 'later' : 'past')));
+    return tools === m.tools ? m : { ...m, tools };
+  });
 }
 
 function addUsage(usage: RunState['usage'], e: RunEvent): RunState['usage'] {
@@ -695,7 +736,9 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
     pending.delete(next.nextSeq);
     state = { ...state, messages: stepStored(state.messages, e) };
     if (e.type === 'result' || e.type === 'error') return finish(state, next, e, approvals, at, activity);
-    activity = stepActivity(activity, e, at);
+    const named = namedAfter(next.named ?? [], e);
+    const later = notBegun(named, e, approvals);
+    activity = stepActivity(activity, e, at, later);
     // Any event after a gate means the run is past it.
     approvals = passGates(approvals, runId, e.type === 'approval_request' ? e.approvalId : undefined);
     if (e.type === 'approval_request' && !approvals.some((a) => a.approvalId === e.approvalId)) {
@@ -723,7 +766,8 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
       ...(midText && e.type === 'usage' && { midText }),
       nextSeq: next.nextSeq + 1,
       text: e.type !== 'text_delta' ? next.text : midText ? `… ${e.text.trimStart()}` : next.text + e.text,
-      tools: stepTools(next.tools, e),
+      tools: stepTools(next.tools, e, later),
+      named,
       usage: addUsage(next.usage, e),
       outputTokens: e.type === 'usage' ? next.outputTokens + e.outputTokens : next.outputTokens,
       firstTextAt: next.firstTextAt === null && e.type === 'text_delta' && e.text.length > 0 && at !== undefined ? at : next.firstTextAt,
@@ -780,7 +824,7 @@ function restore(state: ChatState, pending: readonly Question[]): ChatState {
     notes: [],
   };
   const activity = state.run ? state.activity : resumedActivity(last.runId, last);
-  return { ...state, approvals, run, activity };
+  return { ...state, messages: fresh.reduce(askedStored, state.messages), approvals, run, activity };
 }
 
 function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry) => ApprovalEntry): ChatState {

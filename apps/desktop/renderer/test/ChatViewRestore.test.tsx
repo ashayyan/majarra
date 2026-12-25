@@ -5,6 +5,7 @@ import { ChatView } from '../src/chat/ChatView';
 import { listPendingApprovals } from '../src/chat/api';
 import type { BridgeChannel, MajarraBridge, ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge, type MockStoredTool } from '../src/mockBridge';
+import { fillTemplate } from '../src/galaxy/model';
 import en from '../src/i18n/en.json';
 import { askOf, recordOf, yesTo } from './helpers';
 
@@ -200,6 +201,32 @@ describe('a chat with words before the step that waits', () => {
     await emit({ type: 'text_delta', seq: 9, text: 'There it is.' });
     expect(steps()).toEqual([`Ran a command dir ${en.stepApproved}`]);
     expect(screen.queryByRole('region', RECORD('approvalApproved'))).toBeNull();
+  });
+
+  const TWO: readonly MockStoredTool[] = [
+    { name: 'shell', input: { command: 'dir A' }, status: 'pending', live: LIVE },
+    { name: 'shell', input: { command: 'dir B' }, status: 'pending', live: { runId: 'run-1', toolCallId: 'tc-b' } },
+  ];
+  const openRows = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: new RegExp(fillTemplate(en.stepsCount, { n: '2' })) }));
+    return steps();
+  };
+
+  it('a step asked for at the same time has not started until the one that waits is answered and the next is asked', async () => {
+    const { card, emit, user } = await openWaiting(TWO);
+    // The one line says the step it waits on, not the one after it.
+    expect(screen.getByRole('button', { name: /dir A/ })).toHaveTextContent(en.toolWaiting);
+    expect(await openRows(user)).toEqual([`Wants to run this command dir A ${en.toolWaiting}`, `A command dir B ${en.toolNotStarted}`]);
+    await settle(400);
+    await user.click(within(card).getByRole('button', { name: yesTo('shell') }));
+    await waitFor(() => expect(steps()).toEqual([`Running a command dir A ${en.toolRunning}`, `A command dir B ${en.toolNotStarted}`]));
+    await emit({ type: 'approval_request', seq: 9, approvalId: 'ap-2', toolCallId: 'tc-b', tool: 'shell', summary: 'dir B', risk: 'high' });
+    expect(steps()).toEqual([`Ran a command dir A ${en.stepApproved}`, `Wants to run this command dir B ${en.toolWaiting}`]);
+  });
+
+  it('a step that was allowed already is not said to wait for its turn', async () => {
+    const { user } = await openWaiting([TWO[0] as MockStoredTool, { ...(TWO[1] as MockStoredTool), status: 'approved' }]);
+    expect((await openRows(user))[1]).toBe(`Ran a command dir B ${en.toolDone}`);
   });
 
   it('says that it was refused, once', async () => {

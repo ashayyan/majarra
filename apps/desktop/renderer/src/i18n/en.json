@@ -303,6 +303,7 @@
   "toolInput": "Sent to the tool",
   "toolRunning": "Running",
   "toolDone": "Done",
+  "toolNotStarted": "Not started",
   "toolWaiting": "Needs you",
   "toolWants": "Wants to {act}",
   "toolWantsRun": "Wants to run {command}",

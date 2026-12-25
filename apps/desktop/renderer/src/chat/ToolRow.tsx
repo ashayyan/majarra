@@ -10,12 +10,13 @@ import { toolInputText, toolKind, toolTarget } from './tools';
 import { toolUnrun, toolWants, toolWords } from './toolWords';
 import type { Printed, ToolDetails } from './toolDetails';
 
-/** What a tool row says about its step. All but running, done and stopped are the answer to its question. */
-export type ToolStatus = 'running' | 'done' | 'waiting' | 'allowed' | 'denied' | 'never' | 'expired' | 'stopped';
+/** What a tool row says about its step. All but running, done, not started and stopped are the answer to its question. */
+export type ToolStatus = 'running' | 'done' | 'notStarted' | 'waiting' | 'allowed' | 'denied' | 'never' | 'expired' | 'stopped';
 
 const STATUS_COPY: Record<ToolStatus, MessageKey> = {
   running: 'toolRunning',
   done: 'toolDone',
+  notStarted: 'toolNotStarted',
   waiting: 'toolWaiting',
   allowed: 'stepApproved',
   denied: 'toolDenied',
@@ -44,7 +45,7 @@ interface ToolRowProps {
 function stepWords(name: string, status: ToolStatus): string {
   if (status === 'waiting') return toolWants(name);
   if (status === 'done' || status === 'allowed') return toolWords(name, 'did');
-  return status === 'denied' || status === 'never' || status === 'expired' ? toolUnrun(name) : toolWords(name, 'doing');
+  return status === 'denied' || status === 'never' || status === 'expired' || status === 'notStarted' ? toolUnrun(name) : toolWords(name, 'doing');
 }
 
 /** A step on one line: what it does, to what, and how it stands when that is not simply done. */

@@ -213,6 +213,7 @@ function readStoredTool(v: unknown): ToolEntry | null {
     ...(never && { never }),
     ...(v.status === 'denied' && v.unanswered === true && { unanswered: true }),
     ...(live && { live }),
+    ...(live && v.status === 'approved' && { allowed: true }),
   };
 }
 

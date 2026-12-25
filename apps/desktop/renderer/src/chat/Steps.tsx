@@ -70,9 +70,8 @@ export function Steps({ tools, runId, approvals, details, ms }: StepsProps) {
   );
   if (tools.length < 2) return rows;
 
-  const now = tools.at(-1) as ToolEntry;
-  const status = toolStatus(now, runId, approvals);
-  const under = status === 'running' || status === 'waiting';
+  // The step it is on: of several asked for at once, the ones after it have not begun.
+  const now = tools.findLast((x) => ['running', 'waiting'].includes(toolStatus(x, runId, approvals)));
   const unrun = tools.filter((x) => ['denied', 'never', 'expired'].includes(toolStatus(x, runId, approvals))).length;
   const count = String(tools.length);
   const said = ms !== undefined ? fillTemplate(t('stepsWorked'), { time: formatLatency(ms), n: count }) : fillTemplate(t('stepsCount'), { n: count });
@@ -83,7 +82,7 @@ export function Steps({ tools, runId, approvals, details, ms }: StepsProps) {
   return (
     <div className="steps" data-open={open || undefined}>
       <button type="button" className="steps-head" aria-expanded={open} aria-controls={id} onClick={toggle}>
-        {under && <ToolLine name={now.name} input={now.input} status={status} target={now.target} still={still} />}
+        {now && <ToolLine name={now.name} input={now.input} status={toolStatus(now, runId, approvals)} target={now.target} still={still} />}
         <span className="steps-count">
           {said}
           {/* A no is not hidden in the list. */}
