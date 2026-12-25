@@ -83,6 +83,27 @@ for (const width of [1280, 360]) {
       await expect.poll(() => sent('plan.approve').map((p) => p.text)).toEqual(['1. Only the home page']);
     });
 
+    test('a long line that waits is cut short, and can be changed and removed', async ({ page }) => {
+      await chatApp(page, { reply: 'manual' });
+      await openChat(page, TALK);
+      await box(page).fill('Build it');
+      await box(page).press('Enter');
+      const long = `Then ${'read every page of the report and '.repeat(12)}stop`;
+      for (const text of [long, 'x'.repeat(300)]) {
+        await box(page).fill(text);
+        await box(page).press('Enter');
+      }
+      const list = page.getByTestId('chat-queue');
+      await expect(list.getByRole('listitem')).toHaveCount(2);
+      await noSideways(page);
+      for (const button of await list.getByRole('button').all()) {
+        const at = await button.boundingBox();
+        expect(at && at.x >= 0 && at.x + at.width <= width, JSON.stringify(at)).toBe(true);
+      }
+      await list.getByRole('button', { name: fill(en.chatQueueRemoveOne, { text: long.slice(0, 60) }) }).click();
+      await expect(list.getByRole('listitem')).toHaveCount(1);
+    });
+
     test('a question on the side is answered beside the chat, which stays as it is', async ({ page }) => {
       const { sent } = await chatApp(page);
       await openChat(page, TALK);

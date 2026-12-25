@@ -226,15 +226,17 @@
   gap: var(--s-2);
 }
 
-/* P7-B1: messages written while the bot answers, each sent after the reply before it ends. */
+/* P7-B1: messages written while the bot answers, each sent after the reply before it ends. One long line is cut short at the width there is; without this the column grows to hold it. */
 .chat-waiting {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-2);
   padding-block-end: var(--s-2);
 }
 
 .chat-waiting ol {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-2);
   margin: 0;
   padding: 0;
@@ -404,7 +406,7 @@
 }
 
 .tool-status[data-status='allowed'],
-.tool-status[data-status='expired'] {
+.tool-status:is([data-status='expired'], [data-status='notStarted']) {
   color: var(--mute);
   font-weight: 400;
 }
