@@ -529,10 +529,20 @@ God mode on again keeps the steps that wait, and its door opens the report while
 bot, a routine and a chat's title too; Sort keeps to its own list; a first message, goal or plan that is refused leaves
 no empty chat.
 
-Left open: a pay button with no price waits when the page's total cannot be read (an estimate, a total inside a frame);
-memory facts, board notes and a team's role texts are not checked for a pasted key; a title that was saved with a key
-before this fix keeps it; why a queued message was held back is forgotten when the app closes; ended God mode sessions
-and their reports are never deleted.
+Fixed after the third review (2026-12-25), each with a test: a payment counts how many things are bought, wherever the
+number stands; a pay button opens only when Majarra knows every word on it, and one with no price only when the total
+that the page shows is no more than the purchase; an Allow once on a button holds for the words, the site and the total
+the person saw, and uses the purchase up; a step that was allowed and has not run comes along when God mode is turned on
+again; a key is held back wherever the app keeps the person's words, also in what is written while a bot works
+(`paste-gate-fields.test.ts` goes over every text field of every request); a step that waits says so after the chat is
+opened again; an archived chat that waits keeps its name; headings that are years or months stay on top of a sort.
+
+Left open: a pay button with no price waits when the page's total cannot be read (an estimate, a total inside a frame, a
+shop that is not in English or Arabic), and it was tried on hand-written pages, not on a live shop; a purchase within the
+cap is not tied to its seller; when the person allows a payment over a connected app while an approved purchase is open,
+that purchase stays open; words that were saved with a key before this fix keep it; a message sent from the phone page is
+not checked for a key; why a queued message was held back is forgotten when the app closes; ended God mode sessions and
+their reports are never deleted.
 
 ---
 
