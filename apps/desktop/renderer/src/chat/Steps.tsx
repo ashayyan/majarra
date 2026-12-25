@@ -15,10 +15,13 @@ import { ToolLine, ToolRow, type ToolStatus } from './ToolRow';
  * The question is one of the same run: another run's steps may have the same ids.
  */
 export function toolStatus(tool: ToolEntry, runId: string | null | undefined, approvals: readonly ApprovalEntry[]): ToolStatus {
-  if (tool.denied) return tool.never ? 'never' : 'denied';
-  const gate = approvals.find((a) => a.runId === runId && a.toolCallId === tool.toolCallId);
+  if (tool.never) return 'never';
+  const [askedBy, id] = tool.live ? [tool.live.runId, tool.live.toolCallId] : [runId, tool.toolCallId];
+  const gate = approvals.find((a) => a.runId === askedBy && a.toolCallId === id);
   if (gate?.status === 'denied' || gate?.status === 'expired') return gate.status;
-  if (tool.state === 'running' && (gate?.status === 'pending' || gate?.status === 'sending')) return 'waiting';
+  if (tool.denied) return tool.unanswered ? 'expired' : 'denied';
+  // One of several steps asked for at once waits as well, though the bot named others after it.
+  if (tool.state !== 'stopped' && (gate?.status === 'pending' || gate?.status === 'sending')) return 'waiting';
   return tool.state === 'done' && gate?.status === 'approved' ? 'allowed' : tool.state;
 }
 
@@ -59,7 +62,7 @@ export function Steps({ tools, runId, approvals, details, ms }: StepsProps) {
             never={tool.never}
             storedId={tool.storedId}
             details={details}
-            detailKey={stepKey(runId, tool.toolCallId)}
+            detailKey={tool.live ? stepKey(tool.live.runId, tool.live.toolCallId) : stepKey(runId, tool.toolCallId)}
           />
         </li>
       ))}

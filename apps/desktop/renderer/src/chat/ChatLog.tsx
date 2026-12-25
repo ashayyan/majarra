@@ -5,7 +5,7 @@ import { LineIcon } from '../icons/LineIcon';
 import { Message } from '../messages/Message';
 import { useMessageTools } from '../messages/messageTools';
 import { SpeakerTag, type Speaker } from '../rooms/RoomSky';
-import type { ApprovalEntry, ChatMessage, ChatState, ReplyMeta, ToolEntry } from './chatState';
+import { isStep, type ApprovalEntry, type ChatMessage, type ChatState, type ReplyMeta, type ToolEntry } from './chatState';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isClarifyTool } from './clarify';
 import { LiveSpeed } from './LiveSpeed';
@@ -107,6 +107,7 @@ const waitsForPerson = (a: ApprovalEntry) => a.status === 'pending' || a.status 
 function stepShown(state: ChatState, a: ApprovalEntry): boolean {
   const stored = (tools: readonly ToolEntry[] | undefined) => tools?.some((x) => x.storedId !== undefined && x.name === a.tool) ?? false;
   const has = (tools: readonly ToolEntry[] | undefined) => stored(tools) || (tools?.some((x) => x.toolCallId === a.toolCallId) ?? false);
+  if (state.messages.some((m) => m.tools?.some((x) => isStep(x, a.runId, a.toolCallId)))) return true;
   if (state.run?.runId === a.runId) return has(state.run.tools);
   const reply = state.messages.find((m) => m.role === 'assistant' && m.id === a.runId);
   if (reply) return has(reply.tools);

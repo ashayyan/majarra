@@ -464,6 +464,10 @@ export interface MockStoredTool {
   status?: 'pending' | 'approved' | 'denied' | 'done' | 'error';
   /** The Never rule that stopped it. */
   never?: { ruleId: string | null };
+  /** Its run is at work now, and knows the step by these. */
+  live?: { runId: string; toolCallId: string };
+  /** Denied because nobody answered. */
+  unanswered?: true;
 }
 
 interface StoredTool extends MockStoredTool {
@@ -1299,7 +1303,7 @@ function messageView(m: StoredMessage) {
   if (!tools || tools.length === 0) return { ...rest };
   return {
     ...rest,
-    tools: tools.map((t) => ({ id: t.id, name: t.name, target: toolTarget(t.input), status: t.status ?? 'done', ...(t.never && { never: t.never }) })),
+    tools: tools.map((t) => ({ id: t.id, name: t.name, target: toolTarget(t.input), status: t.status ?? 'done', ...(t.never && { never: t.never }), ...(t.live && { live: t.live }), ...(t.unanswered && { unanswered: t.unanswered }) })),
   };
 }
 

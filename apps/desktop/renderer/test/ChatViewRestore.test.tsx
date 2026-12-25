@@ -3,10 +3,10 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import { listPendingApprovals } from '../src/chat/api';
-import type { MajarraBridge, ThreadSummary } from '../src/bridge';
-import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import type { BridgeChannel, MajarraBridge, ThreadSummary } from '../src/bridge';
+import { createMockBridge, SAMPLE_THREADS, type MockBridge, type MockStoredTool } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
-import { askOf, recordOf } from './helpers';
+import { askOf, recordOf, yesTo } from './helpers';
 
 // P1-F2c: pending approval cards come back after a thread switch or reload, and the two #35
 // MINORs (card anchor when its run left no reply; focus after a failed decision).
@@ -169,4 +169,70 @@ describe('#35 MINORs', () => {
       'aria-disabled',
     );
   });
+});
+
+describe('a chat with words before the step that waits', () => {
+  const LIVE = { runId: 'run-1', toolCallId: 'tc-shell' };
+  const ASKS = { approvalId: 'ap-1', ...LIVE, tool: 'shell', summary: 'dir', risk: 'high' };
+  /** Opened while the bot waits: main has the first words, with the step under them. */
+  async function openWaiting(steps: readonly MockStoredTool[] = [{ name: 'shell', input: { command: 'dir' }, status: 'pending', live: LIVE }]) {
+    const messages = { [THREAD.id]: [{ role: 'user' as const, text: 'look' }, { role: 'assistant' as const, text: 'I will look.', tools: steps }] };
+    const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', messages });
+    const invoke = ((channel: BridgeChannel, payload: unknown) =>
+      channel === 'approval.listPending' ? Promise.resolve({ ok: true, data: { approvals: [ASKS] } }) : mock.invoke(channel, payload as never)) as MajarraBridge['invoke'];
+    const view = render(<ChatView bridge={Object.create(mock, { invoke: { value: invoke } }) as MajarraBridge} threadId={THREAD.id} />);
+    const card = await screen.findByRole('region', CARD);
+    const emit = async (event: Record<string, unknown>) => {
+      act(() => mock.emit({ threadId: THREAD.id, event: { runId: LIVE.runId, ...event } }));
+      await settle(30);
+    };
+    return { card, emit, user: userEvent.setup(), view };
+  }
+  const steps = () => within(screen.getByRole('list', { name: en.toolsLabel })).getAllByRole('button').map((b) => b.textContent?.replace(/\s+/g, ' ').trim());
+
+  it('says that the step needs the person, then how it went, in the one row', async () => {
+    const { card, emit, user } = await openWaiting();
+    expect(steps()).toEqual([`Wants to run this command dir ${en.toolWaiting}`]);
+    expect(screen.queryByText(en.toolStopped)).toBeNull();
+    await settle(400); // past the card's key guard
+    await user.click(within(card).getByRole('button', { name: yesTo('shell') }));
+    await waitFor(() => expect(steps()).toEqual([expect.stringMatching(/^Running a command dir/)]));
+    await emit({ type: 'text_delta', seq: 9, text: 'There it is.' });
+    expect(steps()).toEqual([`Ran a command dir ${en.stepApproved}`]);
+    expect(screen.queryByRole('region', RECORD('approvalApproved'))).toBeNull();
+  });
+
+  it('says that it was refused, once', async () => {
+    const { card, emit, user } = await openWaiting();
+    await settle(400);
+    await user.click(within(card).getByRole('button', { name: en.approvalDeny }));
+    await emit({ type: 'text_delta', seq: 9, text: 'Then I will not.' });
+    expect(steps()).toEqual([expect.stringContaining(en.toolDenied)]);
+    expect(screen.queryByRole('region', RECORD('approvalDenied'))).toBeNull();
+  });
+
+  it('says that nobody answered when the run went on without the person', async () => {
+    const { emit } = await openWaiting();
+    await emit({ type: 'text_delta', seq: 9, text: 'No answer came.' });
+    expect(steps()).toEqual([expect.stringContaining(en.stepExpired)]);
+  });
+});
+
+it('a step a rule stopped after the chat was opened says so in its row', async () => {
+  const live = { runId: 'run-1', toolCallId: 'c1' };
+  const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', messages: { [THREAD.id]: [{ role: 'user', text: 'go' }, { role: 'assistant', text: 'I will.', tools: [{ name: 'Bash', input: { command: 'dir' }, status: 'pending', live }] }] } });
+  render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+  await screen.findByText('I will.');
+  act(() => bridge.emit({ threadId: THREAD.id, event: { runId: 'run-1', type: 'tool_refused', seq: 5, toolCallId: 'c1', never: { ruleId: null } } }));
+  expect(await screen.findByText(en.toolNever)).toBeInTheDocument();
+});
+
+it('a step the bot is on when the chat is opened is shown once', async () => {
+  const tool = { toolCallId: 'c7', name: 'Bash', input: { command: 'pnpm build' } };
+  const tools: MockStoredTool[] = [{ name: 'Bash', input: tool.input, status: 'approved', live: { runId: 'run-9', toolCallId: 'c7' } }];
+  const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', messages: { [THREAD.id]: [{ role: 'user', text: 'build' }, { role: 'assistant', text: 'I will build.', tools }] } });
+  render(<ChatView bridge={bridge} threadId={THREAD.id} liveRun={{ runId: 'run-9', threadId: THREAD.id, botId: null, doing: 'tool', act: 'running', line: 'pnpm build', tool, since: Date.now() }} />);
+  await screen.findByText('I will build.');
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Running a command'));
+  expect(screen.getAllByText('pnpm build')).toHaveLength(1);
 });

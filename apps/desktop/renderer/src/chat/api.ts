@@ -187,13 +187,21 @@ export interface HistoryPage {
 
 const TOOL_RUN_STATUSES = ['pending', 'approved', 'denied', 'done', 'error'];
 
+/** Which run is on a step now: undefined when none is, null when off-shape. */
+function readLive(v: unknown): ToolEntry['live'] | null {
+  if (v === undefined) return undefined;
+  return isRecord(v) && isId(v.runId) && isId(v.toolCallId) ? { runId: v.runId, toolCallId: v.toolCallId } : null;
+}
+
 /** A stored tool row from a history page: name, target and status; the input is fetched on open. */
 function readStoredTool(v: unknown): ToolEntry | null {
   if (!isRecord(v) || !isId(v.id) || !isText(v.name) || !TOOL_RUN_STATUSES.includes(v.status as string)) return null;
   if (v.target !== null && !isText(v.target)) return null;
   const never = v.status === 'denied' ? readNeverStop(v.never) : null;
+  const live = readLive(v.live);
+  if (live === null) return null;
   // done and approved (the engine reported no end) ran; error and pending (never decided) did not finish.
-  const state = v.status === 'done' || v.status === 'approved' ? 'done' : 'stopped';
+  const state = v.status === 'done' || v.status === 'approved' || live ? 'done' : 'stopped';
   return {
     toolCallId: v.id,
     name: v.name,
@@ -203,7 +211,16 @@ function readStoredTool(v: unknown): ToolEntry | null {
     target: v.target,
     ...(v.status === 'denied' && { denied: true }),
     ...(never && { never }),
+    ...(v.status === 'denied' && v.unanswered === true && { unanswered: true }),
+    ...(live && { live }),
   };
+}
+
+/** A reply's stored steps: the run at work is on the last of those that are not over. */
+function readStoredTools(rows: readonly unknown[]): (ToolEntry | null)[] {
+  const tools = rows.map(readStoredTool);
+  const at = tools.length - 1;
+  return tools[at]?.live ? tools.with(at, { ...(tools[at] as ToolEntry), state: 'running' }) : tools;
 }
 
 /** Why a stored reply came from elsewhere, or null when absent or off-shape. */
@@ -240,7 +257,7 @@ export async function getThread(
     if (m.role === 'user' && m.fromBot === true) message.fromBot = true;
     if (m.role === 'assistant' && m.tools !== undefined) {
       if (!Array.isArray(m.tools)) return { ok: false, code: 'BAD_RESPONSE' };
-      const tools = (m.tools as unknown[]).map(readStoredTool);
+      const tools = readStoredTools(m.tools);
       if (tools.some((t) => t === null)) return { ok: false, code: 'BAD_RESPONSE' };
       if (tools.length > 0) message.tools = tools as ToolEntry[];
     }

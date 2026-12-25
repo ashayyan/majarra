@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ToolEntry } from '../src/chat/chatState';
 import { MessageActions } from '../src/chat/MessageActions';
-import { Steps } from '../src/chat/Steps';
+import { Steps, toolStatus } from '../src/chat/Steps';
 import { createToolDetails } from '../src/chat/toolDetails';
 import en from '../src/i18n/en.json';
 import { one, readSrc } from './helpers';
@@ -39,6 +39,21 @@ describe('the steps of a reply', () => {
     show([tool(1, stopped)]);
     expect(screen.getByText(en.toolNever)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: en.toolNeverOpen })).toBeNull();
+  });
+
+  it('a stored step that waits says so, by the question of its own run, whatever came after it', () => {
+    const asks = { runId: 'r1', approvalId: 'a1', toolCallId: 'c1', tool: 'Bash', summary: 'dir', risk: 'high', failures: 0, passed: false, promptId: null, restored: true } as const;
+    const stored = (over: Partial<ToolEntry> = {}) => tool(1, { storedId: 't1', live: { runId: 'r1', toolCallId: 'c1' }, state: 'done', ...over });
+    // The reply it is under goes by the message's id, not the run's.
+    expect(toolStatus(stored(), 'message-1', [{ ...asks, status: 'pending' }])).toBe('waiting');
+    expect(toolStatus(stored({ state: 'running' }), 'message-1', [{ ...asks, status: 'sending' }])).toBe('waiting');
+    expect(toolStatus(stored({ state: 'running' }), 'message-1', [{ ...asks, status: 'approved' }])).toBe('running');
+    expect(toolStatus(stored(), 'message-1', [{ ...asks, status: 'approved' }])).toBe('allowed');
+    expect(toolStatus(stored(), 'message-1', [{ ...asks, status: 'denied' }])).toBe('denied');
+    expect(toolStatus(stored(), 'message-1', [{ ...asks, runId: 'r2', status: 'pending' }])).toBe('done');
+    // Its run is over: a question that is still on the page is not one any more.
+    expect(toolStatus(stored({ state: 'stopped' }), 'message-1', [{ ...asks, status: 'pending' }])).toBe('stopped');
+    expect(toolStatus(tool(1, { state: 'stopped', denied: true, unanswered: true }), null, [])).toBe('expired');
   });
 
   it('open and close from the keyboard, each step in words', async () => {

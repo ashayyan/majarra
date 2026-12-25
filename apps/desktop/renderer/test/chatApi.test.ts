@@ -98,6 +98,21 @@ describe('thread calls', () => {
     expect(await getThread(bridgeAnswering({ ok: true, data: bad }).bridge, TID)).toEqual({ ok: false, code: 'BAD_RESPONSE' });
   });
 
+  it('getThread knows a step that is still at work from one whose run is over, and a no from no answer', async () => {
+    const step = async (row: Record<string, unknown>) => {
+      const messages = [{ id: 'm2', role: 'assistant', text: 'ok', tools: [{ id: 'first', name: 'Read', target: null, status: 'pending', ...(row.live !== undefined && { live: { runId: 'r1', toolCallId: 'c0' } }) }, { id: 'tr1', name: 'Bash', target: 'dir', ...row }] }];
+      const r = await getThread(bridgeAnswering({ ok: true, data: { id: TID, title: 't', messages } }).bridge, TID);
+      return r.ok ? r.thread.messages[0]?.tools : r;
+    };
+    const live = { runId: 'r1', toolCallId: 'c1' };
+    // The last live step is the one the run is on; what came before it is over.
+    expect(await step({ status: 'pending', live })).toMatchObject([{ state: 'done' }, { state: 'running', live, storedId: 'tr1' }]);
+    expect(await step({ status: 'approved', live })).toMatchObject([{ state: 'done' }, { state: 'running', live }]);
+    expect(await step({ status: 'pending' })).toMatchObject([{ state: 'stopped' }, { state: 'stopped' }]);
+    expect(await step({ status: 'denied', unanswered: true })).toMatchObject([{ state: 'stopped' }, { state: 'stopped', unanswered: true }]);
+    expect(await step({ status: 'pending', live: { runId: 3 } })).toEqual({ ok: false, code: 'BAD_RESPONSE' });
+  });
+
   it('getThread reads the code a failed newest run left, and drops one it does not know (run-error-messages)', async () => {
     const at = '2026-12-10T10:00:00.000Z';
     const base = { id: TID, title: 't', createdAt: at, updatedAt: at, messages: [] };

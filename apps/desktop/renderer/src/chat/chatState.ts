@@ -132,6 +132,10 @@ export interface ToolEntry {
   denied?: boolean;
   /** Set when a Never rule refused it. */
   never?: NeverStop;
+  /** Refused because nobody answered, not by a no. */
+  unanswered?: boolean;
+  /** Stored rows: the run that is on it now, and the id its events and its question name it by. */
+  live?: { runId: string; toolCallId: string };
 }
 
 /**
@@ -583,6 +587,24 @@ function stepTools(tools: readonly ToolEntry[], e: RunEvent): readonly ToolEntry
   return [...past, { toolCallId: e.toolCallId, name: e.name, input: e.input, state: 'running' }];
 }
 
+/** Whether a stored row is this step of the run at work. */
+export const isStep = (t: ToolEntry, runId: string, toolCallId: string): boolean => t.live?.runId === runId && t.live.toolCallId === toolCallId;
+
+/** The words main stored of a run at work, with their steps, go on with the run as the ones that stream do. */
+function stepStored(messages: readonly ChatMessage[], e: RunEvent): readonly ChatMessage[] {
+  const at = messages.findLastIndex((m) => m.role === 'assistant');
+  const reply = messages[at];
+  if (!reply?.tools?.some((t) => t.live?.runId === e.runId)) return messages;
+  const over = e.type === 'error' || (e.type === 'result' && e.status !== 'completed');
+  const tools = reply.tools.map((t): ToolEntry => {
+    if (t.live?.runId !== e.runId) return t;
+    if (e.type === 'tool_refused') return t.live.toolCallId === e.toolCallId ? { ...t, state: 'stopped', denied: true, ...(e.never && { never: e.never }) } : t;
+    if (t.state !== 'running' || (e.type === 'approval_request' && e.toolCallId === t.live.toolCallId)) return t;
+    return { ...t, state: over ? 'stopped' : 'done' };
+  });
+  return tools.every((t, i) => t === reply.tools?.[i]) ? messages : messages.map((m, i) => (i === at ? { ...reply, tools } : m));
+}
+
 function addUsage(usage: RunState['usage'], e: RunEvent): RunState['usage'] {
   if (e.type !== 'usage') return usage;
   const tokens = (usage?.tokens ?? 0) + e.inputTokens + e.outputTokens;
@@ -671,6 +693,7 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
   let activity = state.activity ?? startActivity(runId, undefined);
   for (let e = pending.get(next.nextSeq); e; e = pending.get(next.nextSeq)) {
     pending.delete(next.nextSeq);
+    state = { ...state, messages: stepStored(state.messages, e) };
     if (e.type === 'result' || e.type === 'error') return finish(state, next, e, approvals, at, activity);
     activity = stepActivity(activity, e, at);
     // Any event after a gate means the run is past it.
@@ -878,7 +901,9 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       }
       if (!tool) return next;
       const steps = [{ ...(first as ActivityStep), id: tool.toolCallId, kind: 'tool' as const, tool }];
-      return { ...next, run: { ...run, tools: [{ ...tool, state: 'running' }] }, activity: { ...activity, steps } };
+      // Main's own row of this step gives way to the one that follows the run.
+      const messages = next.messages.map((m) => (m.tools?.some((x) => isStep(x, runId, tool.toolCallId)) ? { ...m, tools: m.tools.filter((x) => !isStep(x, runId, tool.toolCallId)) } : m));
+      return { ...next, messages, run: { ...run, tools: [{ ...tool, state: 'running' }] }, activity: { ...activity, steps } };
     }
     case 'lost':
       if (state.run?.runId !== action.runId || !state.run.partial) return state;
