@@ -40,6 +40,17 @@
   border-inline-start: 1px solid var(--line);
 }
 
+.team-line-role {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  margin: 3px;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--mute);
+}
+
 /* ---------- The list ---------- */
 
 .team-own,

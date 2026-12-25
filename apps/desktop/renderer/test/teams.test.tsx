@@ -7,6 +7,7 @@ import { appCommands } from '../src/palette/appCommands';
 import { filterCommands } from '../src/palette/fuzzy';
 import { MORE_PLACES } from '../src/shell/sidePlaces';
 import { createMockBridge, SAMPLE_BOTS } from '../src/mockBridge';
+import { TeamLine } from '../src/teams/TeamLine';
 import { TeamScreen } from '../src/teams/TeamScreen';
 import { estimateText } from '../src/teams/TeamRuns';
 import { draftOf, effortLevels, newRole, parseCap, readRun, readTeam, rolesOf, settled, teamProblems, withEngine, withKind, type TeamRoleDraft } from '../src/teams/model';
@@ -467,6 +468,14 @@ describe('trying and using a team', () => {
 });
 
 describe('the list of teams', () => {
+  it('draws a planet only for a role that a bot plays, and what the role does for the rest', () => {
+    const bot = SAMPLE_BOTS[1] as BotSummary;
+    const roles = [newRole([], 'planner', 'claude', null), { ...newRole([], 'reviewer', 'codex', null), botId: bot.id }, { ...newRole([], 'builder', 'claude', null), botId: 'a bot that is gone' }];
+    const { container } = render(<TeamLine roles={roles} bots={SAMPLE_BOTS} />);
+    expect(container.querySelectorAll('.team-line-role')).toHaveLength(2);
+    expect([...container.querySelectorAll('.planet')].map((p) => p.getAttribute('data-color'))).toEqual([bot.avatar]);
+  });
+
   it('delete asks first, and Escape only backs out of the question', async () => {
     const { invoke, user } = setup();
     await user.click(await screen.findByRole('button', { name: 'Build and check' }));

@@ -97,7 +97,7 @@ export function TeamList({ bridge, bots, teams, failed, onRetry, parked, onDrop,
     stepsOf<ModelTeamView['roles'][number] | TeamDraft['roles'][number]>(draft.roles)
       .map((step) => step.map((r) => roleName(t, r)).join(` ${t('teamLineAnd')} `))
       .join(t('teamLineThen'));
-  const line = (draft: Pick<ModelTeamView, 'roles' | 'botId'> | TeamDraft): ReactNode => <TeamLine roles={draft.roles} botId={draft.botId} bots={bots} />;
+  const line = (draft: Pick<ModelTeamView, 'roles'> | TeamDraft): ReactNode => <TeamLine roles={draft.roles} bots={bots} />;
   const nameOf = (draft: TeamDraft): string => draft.name.trim() || t('teamNew');
   const about = (draft: Pick<ModelTeamView, 'roles'> | TeamDraft): string => {
     const helper = sidekickOf(draft.roles as TeamDraft['roles']);
