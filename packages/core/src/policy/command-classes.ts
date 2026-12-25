@@ -187,7 +187,11 @@ define(
     `-aBb=c:CdDeEfF:gHk:klLmn:No:p:P:qrS:t:TuU:u:wxW --unit: --user-unit: --user --system --boot= --since: --until: --lines: --no-pager --pager-end --follow --output: --priority: --grep: --case-sensitive= --reverse --catalog --all
      --dmesg --identifier: --list-boots --disk-usage --no-hostname --no-tail --quiet --utc --merge --field: --fields --level: --facility: --human --ctime --decode --time-format: --color= --kernel --verify --clear --read-clear --rotate
      --vacuum-size: --vacuum-time: --vacuum-files: --flush --sync`,
-    (o, { name }) => [(name === 'dmesg' && o.has('C', 'c', 'clear', 'read-clear', 'D', 'E', 'n')) || o.has('rotate', 'vacuum-size', 'vacuum-time', 'vacuum-files', 'flush') ? is('admin') : go],
+    (o, { name }) => {
+      const kernel = name === 'dmesg';
+      if (o.has('vacuum-size', 'vacuum-time', 'vacuum-files') || (kernel && o.has('C', 'c', 'clear', 'read-clear'))) return [is('data', 'This deletes the logs of the computer, which cannot be put back.')];
+      return [o.has('rotate', 'flush') || (kernel && o.has('D', 'E', 'n')) ? is('admin') : go];
+    },
   ),
 );
 define('hostnamectl timedatectl localectl', ({ args }) => [/^(|status|show|show-timesync|timesync-status|list-\\S+|hostname)$/.test(lower(plainArgs(args)[0])) && plainArgs(args).length < 2 ? go : is('admin')]);

@@ -162,7 +162,7 @@ const ROWS: readonly Row[] = [
     row: 16,
     what: 'data that is gone for good',
     says: ['park', 'park', 'park', 'park'],
-    bash: ['docker compose down -v', 'docker volume rm data', 'docker system prune -af', 'psql -c "DROP TABLE users"', 'terraform destroy -auto-approve', 'kubectl delete ns prod', 'gh repo delete me/x --yes', 'aws s3 rb s3://b --force', 'redis-cli flushall', 'npx prisma migrate reset --force'],
+    bash: ['docker compose down -v', 'docker volume rm data', 'docker system prune -af', 'psql -c "DROP TABLE users"', 'terraform destroy -auto-approve', 'kubectl delete ns prod', 'gh repo delete me/x --yes', 'aws s3 rb s3://b --force', 'redis-cli flushall', 'journalctl --vacuum-time=1s', 'dmesg -C', 'npx prisma migrate reset --force'],
     powershell: ['docker compose down -v', 'terraform destroy', 'kubectl delete pod x', 'gh repo delete me/x --yes'],
   },
   {
