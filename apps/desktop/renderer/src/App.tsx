@@ -39,6 +39,7 @@ import { MemoryPanel, Onboarding } from './screens';
 import { UpdateNotice } from './settings/UpdateNotice';
 import { NoticeTray } from './shell/NoticeTray';
 import { useNeedsYou, type NeedsYou } from './shell/needsYou';
+import { useAwayChats } from './shell/useAwayChats';
 import { planInUse, usePlans } from './shell/planUse';
 import type { SettingsGroup } from './settings/SettingsScreen';
 import type { SettingsSpot } from './settings/shownPart';
@@ -143,7 +144,8 @@ export function App({
   useArrivals(bridge, nav, liveBots, team.botsFailed);
 
   // P2-F1: who is working or waiting, live from run.event; the galaxy prop still lends the dev page's demo states.
-  const sky = useSkyLive(bridge, threads);
+  const away = useAwayChats(CHAT_READY ? bridge : null, threads, reloadKey);
+  const sky = useSkyLive(bridge, threads, away);
   // A run in a chat the list does not have: its message brought it back from the archive, or it was
   // made elsewhere. The list is read again now, once per run, and not only when the run ends.
   const lookedFor = useRef(new Set<string>());
@@ -153,7 +155,7 @@ export function App({
     strangers.forEach((r) => lookedFor.current.add(r.runId));
     refreshList();
   }, [sky.runs, threads]);
-  const { needs, planRunning, helpers } = useNeedsYou(bridge, threads, sky.runs);
+  const { needs, planRunning, helpers } = useNeedsYou(bridge, threads, sky.runs, away);
   const bots: readonly BotView[] = useMemo(
     () =>
       liveBots
@@ -265,7 +267,7 @@ export function App({
     refreshList();
   };
   const openThreadId = (threadId: string) => {
-    const thread = threads.find((x) => x.id === threadId);
+    const thread = threads.find((x) => x.id === threadId) ?? away.find((x) => x.id === threadId);
     if (thread) nav.openThread(thread, false);
     else nav.open({ threadId });
   };

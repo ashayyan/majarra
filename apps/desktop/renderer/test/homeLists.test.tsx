@@ -129,4 +129,15 @@ describe('helpers at work', () => {
     act(() => tell(job({ status: 'done' })));
     expect([...result.current.helpers]).toEqual([]);
   });
+
+  it('a goal that stopped in an archived chat still waits, under the name of its chat', async () => {
+    const block = { kind: 'decision', question: 'Which logo?' };
+    const job = { id: 'j', threadId: 'a1', goal: 'Site', status: 'blocked', budgetUsd: null, block, items: [], spentUsd: 0, spentEstimated: false, usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 1 }, createdAt: inHours(0), updatedAt: inHours(0), helpers: [] };
+    const invoke = vi.fn((_: string, p: { threadId?: string }) => Promise.resolve({ ok: true, data: p.threadId === 'a1' ? job : null }));
+    const bridge = { channels: [], invoke } as unknown as MajarraBridge;
+    const chat = (id: string, title: string): ThreadSummary => ({ id, title, createdAt: '', updatedAt: '', botId: 'b1' });
+    const [threads, away, runs] = [[chat('t1', 'Site')], [chat('a1', 'The bakery')], [] as never[]];
+    const { result } = renderHook(() => useNeedsYou(bridge, threads, runs, away));
+    await waitFor(() => expect(result.current.needs).toMatchObject([{ threadId: 'a1', chat: 'The bakery', botId: 'b1', line: 'Which logo?' }]));
+  });
 });

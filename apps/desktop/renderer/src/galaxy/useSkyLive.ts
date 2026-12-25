@@ -9,6 +9,8 @@ import { askLine, NO_RUNS, runsReducer, type LiveRun } from '../shell/liveRuns';
 /** Chats asked for waiting approvals when the app opens, most recent first. */
 const PENDING_THREADS = 20;
 
+const NONE_AWAY: readonly ThreadSummary[] = [];
+
 export interface SkyLiveView {
   states: ReadonlyMap<string, BotState>;
   /** Comets in flight, oldest first; each leaves after COMET_MS. */
@@ -23,14 +25,15 @@ export interface SkyLiveView {
  * Live bot states for the galaxy (P2-F1) and the rail, from run.event. One subscription for the
  * app's life, whatever is on screen. On the first thread list it asks main once which chats still
  * have an approval waiting, so a card left open before a reload still says it needs the person.
+ * `away`: the chats that are not in the list (useAwayChats); a bot can wait in one of them too.
  */
-export function useSkyLive(bridge: MajarraBridge | null, threads: readonly ThreadSummary[]): SkyLiveView {
+export function useSkyLive(bridge: MajarraBridge | null, threads: readonly ThreadSummary[], away: readonly ThreadSummary[] = NONE_AWAY): SkyLiveView {
   const [live, dispatch] = useReducer(skyReducer, EMPTY_SKY);
   const [now, note] = useReducer(runsReducer, NO_RUNS);
   const botOf = useRef(new Map<string, string>());
   useLayoutEffect(() => {
-    botOf.current = new Map(threads.flatMap((t) => (t.botId ? [[t.id, t.botId] as const] : [])));
-  }, [threads]);
+    botOf.current = new Map([...threads, ...away].flatMap((t) => (t.botId ? [[t.id, t.botId] as const] : [])));
+  }, [threads, away]);
 
   useEffect(() => {
     if (!bridge?.onRunEvent) return;
@@ -72,14 +75,13 @@ export function useSkyLive(bridge: MajarraBridge | null, threads: readonly Threa
   });
   useEffect(() => (bridge ? onAuditAppended(bridge, onAnswer) : undefined), [bridge]);
 
-  // Asked once: the thread list re-reads after every run, the answer must not be thrown away then.
-  const asked = useRef(false);
-  useEffect(() => {
-    if (!bridge || asked.current || threads.length === 0) return;
-    asked.current = true;
+  // Each list is asked once: it is read again after every run, the answer must not be thrown away then.
+  const asked = useRef({ threads: false, away: false });
+  const askPending = useEffectEvent((chats: readonly ThreadSummary[]) => {
+    if (!bridge) return;
     const at = Date.now();
     void Promise.all(
-      threads.slice(0, PENDING_THREADS).map(async (t) =>
+      chats.slice(0, PENDING_THREADS).map(async (t) =>
         (await listPendingApprovals(bridge, t.id)).map((a) => ({ runId: a.runId, threadId: t.id, botId: t.botId ?? null, line: askLine(a.tool, a.summary), at })),
       ),
     ).then((lists) => {
@@ -89,7 +91,15 @@ export function useSkyLive(bridge: MajarraBridge | null, threads: readonly Threa
       note({ type: 'pending', items });
       dispatch({ type: 'pending', items: items.flatMap((i) => (i.botId === null ? [] : [{ runId: i.runId, threadId: i.threadId, botId: i.botId }])) });
     });
-  }, [bridge, threads]);
+  });
+  useEffect(() => {
+    if (!bridge) return;
+    for (const [list, chats] of [['threads', threads], ['away', away]] as const) {
+      if (asked.current[list] || chats.length === 0) continue;
+      asked.current[list] = true;
+      askPending(chats);
+    }
+  }, [bridge, threads, away]);
 
   // Each comet leaves after its flight; a timer per comet, nothing ticking otherwise.
   const { handoffs } = live;
