@@ -66,6 +66,12 @@ describe('job alerts (P11-B2)', () => {
     expect(long.endsWith('…')).toBe(true);
   });
 
+  it('leaves out a key that was sent as it is: a notification can sit on a lock screen', () => {
+    const key = ['gh', 'p_'].join('') + 'a1B2'.repeat(9);
+    expect(alertGoal(`Push with ${key} today`)).toBe('Push with [key] today');
+    expect(jobAlert(view({ goal: `Push with ${key}`, status: 'done' }))?.title).toBe('Push with [key]');
+  });
+
   it('keys a moment by the block, so a new question is a new moment', () => {
     expect(alertKey(view())).toBeNull();
     expect(alertKey(blocked('decision', 'A?'))).not.toBe(alertKey(blocked('decision', 'B?')));

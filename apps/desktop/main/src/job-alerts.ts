@@ -1,3 +1,4 @@
+import { withoutPastedSecrets } from '@majarra/core';
 import { isSkipped, type JobView } from '@majarra/shared';
 
 /**
@@ -50,7 +51,7 @@ const REASONS: Readonly<Record<NonNullable<JobView['block']>['kind'], string>> =
 
 /** The goal on one line, cut to ALERT_GOAL_MAX characters. */
 export function alertGoal(goal: string): string {
-  const line = goal.replace(/\s+/g, ' ').trim();
+  const line = withoutPastedSecrets(goal).replace(/\s+/g, ' ').trim();
   const chars = [...line];
   return chars.length <= ALERT_GOAL_MAX ? line : `${chars.slice(0, ALERT_GOAL_MAX - 1).join('').trimEnd()}…`;
 }
