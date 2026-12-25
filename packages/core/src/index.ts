@@ -329,7 +329,8 @@ export {
   type GodModeOptions,
 } from './policy/god-mode.js';
 export { GOD_AWAY_MAX_MS } from './policy/god-restart.js';
-export { PAGE_TEXT_MAX, pageMoney } from './policy/page-total.js';
+export { NOT_CHOSEN, OTHER_BUTTON } from './policy/page-line.js';
+export { PAGE_TEXT_MAX, pageMoney, stillSays } from './policy/page-total.js';
 export { createGodMode, type GodModeDeps } from './policy/god-wiring.js';
 export { surelyReads, type KnownHints } from './policy/plan-mode.js';
 export { withPlanGate, type PlanGateOptions } from './mcp/plan-gate.js';

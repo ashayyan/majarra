@@ -1,7 +1,7 @@
 import type { ButtonInfo } from '../browser/field-guard.js';
 import { godScan, type ApprovalCall } from './approval-policy.js';
 import { GO, park, says, type OpenPurchase, type StepContext, type StepJudgement } from './god-verdict.js';
-import { totalsFit } from './page-total.js';
+import { stillSays, totalsFit } from './page-total.js';
 import { isSellersPage, pressing, type Pressing } from './pay-pass.js';
 import { plainSum, pricesIn, worth, type Sum } from './said-sum.js';
 import { isRecord } from './step-commands.js';
@@ -25,26 +25,35 @@ const PAY_WORDS = new RegExp(
   'iu',
 );
 /**
- * What the last button of a purchase can say as well. Alone these words do not pay, so they count
- * only where the page has a total to be paid.
+ * Steps beside a total that do not pay, word by word to the end: a doing word, and what it is done to.
+ * Every other button of a page with a total may be the last one, whatever it says.
  */
-const LAST_WORDS = new RegExp(
-  [
-    String.raw`\b(pay|order|confirm|complete|place|submit|finish|finali[sz]e|proceed|continue|next|book|reserve|send|authori[sz]e|approve|agree|accept|yes|ok|done|go|join|start|get|claim|charge|give|support|settle|swipe|review and)\b`,
-    arabic('تأكيد', 'أكد', 'إتمام', 'أتم', 'إكمال', 'أكمل', 'إرسال', 'أرسل', 'متابعة', 'تابع', 'استمرار', 'استمر', 'موافق', 'أوافق', 'وافق', 'نعم', 'تنفيذ', 'التالي', 'ابدأ', 'للدفع'),
-  ].join('|'),
-  'iu',
-);
-/** Buttons beside a total that change what is bought or lead a step on, and do not pay: the whole of what they say. */
-const NO_LAST = new RegExp(
-  String.raw`^(?:(?:apply|remove|delete|update|edit|change|add|save|cancel|back|close|search|find|filter|sort|select|choose|view|show|hide|see|calculate|estimate|check|sign in|log in|login|sign up|register|create account|clear|undo|copy|print|share|learn|help|resend|send (?:me )?(?:a |the )?code|go back|continue (?:shopping|browsing|editing|to (?:shipping|delivery|address|information|details|review|cart|basket|login|sign in|contact))|next step: \w+|accept (?:all )?cookies|accept all)(?: (?!and pay)[^\n]{0,60})?|[-+−×x<>‹›«»←→]|(?:تطبيق|حذف|تعديل|تحديث|إضافة|حفظ|إلغاء|رجوع|إغلاق|بحث|اختيار|اختر|عرض|تسجيل الدخول|متابعة التسوق|متابعة إلى (?:الشحن|التوصيل|العنوان))(?: [^\n]{0,60})?)$`.replace(/[\u0600-\u06ff]+/g, (word) => plainSum(word)),
-  'iu',
+const STEP = new RegExp(
+  `^(?:${[
+    String.raw`(?:apply|remove|delete|update|edit|change|add|cancel|clear|enter|use|find|search|filter|sort|view|show|hide|see|calculate|estimate|check|copy|print|share|save|select|choose|open|close|undo|expand|collapse)(?: (?:a|an|the|my|your|this|that|these|all|another|new|different|more|less|other|to|from|for|by|in|on|as|it|coupons?|promo|promotion|discount|voucher|gift card|codes?|cart|basket|bag|wish ?list|favou?rites|items?|products?|quantity|qty|address(?:es)?|shipping|delivery|billing|pick ?up|methods?|options?|details|information|info|summary|order summary|order details|size|colou?r|notes?|message|gift message|map|phone|number|email|name|date|time|slot|store|country|city|language|currency|results|help|terms|policy|password))*`,
+    'sign in|log in|login|sign out|log out|back|go back|previous|close|cancel|dismiss|not now|no thanks|undo|menu|open menu|close menu|help|learn more|read more|more info|more information|details|faqs?|contact us|contact support',
+    '(?:continue|keep) (?:shopping|browsing|editing|to (?:shipping|delivery|address|information|details|cart|basket|login|sign in|contact))|return to (?:cart|basket|shop|store|shipping|information)|next step (?:shipping|delivery|address|information)',
+    'accept (?:all )?cookies|accept all|reject all|cookie settings|manage cookies|(?:re)?send (?:me )?(?:a |the )?(?:new )?code',
+    '[-+−×x]',
+    ...[
+      '(?:تطبيق|حذف|إزالة|تعديل|تغيير|تحديث|إضافة|حفظ|إلغاء|بحث|اختيار|اختر|عرض|إدخال|نسخ|مشاركة|تصفية)(?: (?:ال)?(?:كوبون|كود|رمز|خصم|قسيمة|منتج|منتجات|عنوان|شحن|توصيل|سلة|كمية|عنصر|تفاصيل|مقاس|لون|ملاحظة|رسالة|موعد|وقت|تاريخ|طريقة|خيارات|جديد|آخر|كل|إلى|المزيد))*',
+      'رجوع|العودة|إغلاق|لا شكرا|تسجيل الدخول|تسجيل الخروج|القائمة|مساعدة|المزيد|متابعة التسوق|متابعة إلى (?:الشحن|التوصيل|العنوان|السلة)|العودة إلى (?:السلة|المتجر|التسوق)|إعادة إرسال الرمز|إرسال الرمز',
+    ].map((words) => words.replace(/[\u0600-\u06ff]+/g, (word) => plainSum(word))),
+  ].join('|')})$`,
+  'u',
 );
 /** What a link says that only leads to the checkout: nothing is paid there before its own button is pressed. */
 const LEADS_ON = new RegExp(
   `^(?:(?:(?:proceed|go|continue|on) to |secure |view |start )?(?:the |your |my |secure )*(?:check ?-?out|payment|cart|basket|bag)(?: now| securely)?|buy(?: it)?(?: now)?|(?:continue|order|book)(?: now)?|${['إتمام الطلب', 'إتمام الشراء', 'اتمام الدفع', 'المتابعة إلى الدفع', 'متابعة إلى الدفع', 'الدفع', 'اشتر الآن', 'اشتري الآن', 'اطلب الآن', 'السلة', 'عرض السلة', 'الذهاب إلى الدفع', 'الانتقال إلى الدفع'].map(plain).join('|')})(?: ?\\(\\d{1,3}(?: \\p{L}+)?\\))?[ →›»>←‹«]*$`,
   'u',
 );
+/** A cart or a checkout by its address, and nothing that is done there. */
+const TO_CHECKOUT = /^\/(?:[\w-]+\/)*(?:cart|basket|bag|checkouts?)(?:\/(?:index|start|information|cart|onepage))?(?:\.\w{2,5})?\/?$/i;
+const IS_CART = /\/(?:cart|basket|bag)(?:\.\w{2,5})?\/?$/i;
+/** Where something is paid, or a purchase ended. */
+const PAYING_PLACE = /(?:^|[/_.-])(?:check-?outs?|pay|payments?|billing|purchase|orders?|confirm(?:ation)?|complete|review|place|subscribe|donate|bookings?|reserv\w*)(?=[/_.-]|$)/i;
+/** Pages that are only looked at. */
+const TO_LOOK_AT = /^\/(?:[a-z]{2}(?:[-_][a-z]{2})?\/)?(?:$|(?:p|dp|products?|items?|collections?|categor(?:y|ies)|c|brands?|search|help|support|faqs?|terms|privacy|polic(?:y|ies)|pages|about|contact|blog|shop|stores?|cart|basket|bag)(?:[/.]|$))/i;
 /** Where a form that takes money is sent to. */
 const PAY_ADDRESS = /(^|[/_.-])(pay|payments?|checkout|charge|billing|purchase|orders?|subscribe|subscriptions?|donate|donations?|booking|bookings|reservations?|bids?)([/_.?-]|$)/i;
 const POST_WORDS = /\b(send|post|publish|tweet|reply|submit|share|invite)\b/i;
@@ -69,13 +78,15 @@ function whyNot(found: Exclude<Pressing, { readonly says: 'fits' }>, { amount, c
     case 'currency':
       return `The total on this page does not say its currency, so Majarra did not press the button. Look at it in the browser. ${LOOK}`;
     case 'unread':
-      return `A part of this page is a frame or a picture that Majarra cannot read, and it may name another sum. Look at the page. ${LOOK}`;
+      return `A part of this page is a frame, a picture or text drawn in another way, which Majarra cannot read. It may name another sum. Look at the page. ${LOOK}`;
     case 'again':
       return `This page says that it is paid again and again. Look at what it says. ${LOOK}`;
     case 'added':
       return `This page says that something is added to the price. Look at what it says. ${LOOK}`;
     case 'part':
       return `This page says that more is paid another time. Look at what it says. ${LOOK}`;
+    case 'words':
+      return `This page says something about paying that Majarra does not know. Look at what it says. ${LOOK}`;
     case 'each':
       return `This page names a price for one, and no total for all of it. Look at how many there are. ${LOOK}`;
   }
@@ -108,7 +119,10 @@ function paying(button: ButtonInfo | undefined, ctx: StepContext): StepJudgement
   if (last === undefined) return park('payment', NOT_COUNTED);
   const { purchase, here, found } = last;
   const why = [...(here ? [] : [otherSeller(purchase)]), ...(found.says === 'fits' ? [] : [whyNot(found, purchase)])].join(' ');
-  return waits(purchase, costs(button, purchase, found), here || found.says === 'fits' ? why : why.replace(` ${LOOK}`, ''));
+  const cost = costs(button, purchase, found);
+  // Nothing more is counted than what the person was shown.
+  const shown = cost === purchase.amount || why.includes(` ${String(cost)} ${purchase.currency}`) ? '' : ` Allowing it counts ${String(cost)} ${purchase.currency}.`;
+  return waits(purchase, cost, `${here || found.says === 'fits' ? why : why.replace(` ${LOOK}`, '')}${shown}`);
 }
 
 /** What an Allow once counts: a sum that the page or the button surely asks for, and else the sum of the purchase. Never a guess. */
@@ -125,34 +139,41 @@ function costs({ label, totals }: ButtonInfo, purchase: Sum, found: Pressing): n
 function asSeen(button: ButtonInfo, { verdict }: StepJudgement): StepJudgement['hashes'] {
   const page = button.page !== undefined && URL.canParse(button.page) ? new URL(button.page) : null;
   const pays = verdict.do === 'park' && verdict.kind === 'payment';
+  const money = [button.totals?.map(stillSays) ?? null, button.others?.map(({ text, after }) => [stillSays(text), after]) ?? null, button.unread === true, button.digest ?? null];
   // The address of a checkout can be new each time, so there only its site counts.
-  return new Map([['button', JSON.stringify([button.label, page?.origin ?? null, ...(pays ? [button.totals ?? null, button.others ?? null, button.unread === true] : [page?.pathname ?? null])])]]);
+  return new Map([['button', JSON.stringify([button.label, page?.origin ?? null, ...(pays ? money : [page?.pathname ?? null])])]]);
 }
 
 /** The words, with letters that stand apart put together (`P a y`). */
 const spelled = (words: string): string => plain(words).replace(/(?<!\p{L})\p{L}(?: \p{L}){2,}(?!\p{L})/gu, (word) => `${word.replaceAll(' ', '')} `);
 /** It names a price, with its currency. */
 const named = (words: string): boolean => pricesIn(words).some(({ marks }) => marks.length > 0);
-/** Letters of two scripts in one word are made to look like another word. */
-const MIXED = /\p{Script=Latin}[\p{Script=Cyrillic}\p{Script=Greek}]|[\p{Script=Cyrillic}\p{Script=Greek}]\p{Script=Latin}/u;
+/** The page names a total, or cannot be looked at and may have one. */
+const hasTotal = ({ totals }: ButtonInfo): boolean => totals === null || (totals ?? []).some((entry) => pricesIn(entry).some(({ number }) => /[1-9]/.test(number)));
 
 /** A button that may be the last one of a purchase by what stands around it, when its own words do not say so. */
-function lastButton({ label, type, method, totals, card }: ButtonInfo): boolean {
-  if (type === 'link' || type === 'choice') return false;
-  if (named(label)) return true;
-  const lines = label.split('\n').map(spelled).filter((line) => line !== '');
-  if (lines.length > 0 && lines.every((line) => NO_LAST.test(line.trim()))) return false;
-  // A page that could not be looked at may have a total.
-  const total = totals === null || (totals ?? []).some((entry) => pricesIn(entry).some(({ number }) => /[1-9]/.test(number)));
-  return total && (card || (type === 'submit' && method !== 'get') || type === 'image' || MIXED.test(label) || lines.some((line) => LAST_WORDS.test(line)));
+function lastButton(button: ButtonInfo): boolean {
+  if (button.type === 'choice') return false;
+  if (named(button.label)) return true;
+  if (!hasTotal(button)) return false;
+  const lines = button.label.split('\n').map((line) => spelled(line).replace(/(?<=\p{L})[-‑](?=\p{L})/gu, ' ').replace(/[.:…]+$/, '').trim()).filter((line) => line !== '');
+  return lines.length === 0 || !lines.every((line) => STEP.test(line));
 }
 
-/** A plain link to another page of the same site that leads to the checkout. The button that pays is judged there. */
-function leadsOn({ label, type, href, page }: ButtonInfo): boolean {
-  if (type !== 'link' || href === undefined || page === undefined || !URL.canParse(href) || !URL.canParse(page)) return false;
+/**
+ * Where a plain link leads when nothing can be paid on the way: from a page that is no checkout to a
+ * cart or a checkout of the same site, or to a page that is only looked at. The address is opened then
+ * and the link itself never pressed, since a script of the page can hear the press and pay.
+ */
+export function leadsTo({ label, type, href, page }: ButtonInfo): string | null {
+  if (type !== 'link' || href === undefined || page === undefined || !URL.canParse(href) || !URL.canParse(page)) return null;
   const [to, from] = [new URL(href), new URL(page)];
+  if (!/^https?:$/.test(to.protocol) || to.username !== '' || to.password !== '' || to.origin !== from.origin || to.pathname === from.pathname || PAY_ADDRESS.test(to.search)) return null;
   const lines = label.split('\n').map(plain).filter((line) => line !== '');
-  return to.origin === from.origin && /^https?:$/.test(to.protocol) && lines.length > 0 && lines.every((line) => LEADS_ON.test(line));
+  if (lines.length === 0) return null;
+  const onward = TO_CHECKOUT.test(to.pathname) && (IS_CART.test(from.pathname) || !PAYING_PLACE.test(from.pathname)) && lines.every((line) => LEADS_ON.test(line));
+  const aside = TO_LOOK_AT.test(to.pathname) && !PAYING_PLACE.test(to.pathname) && !lines.some((line) => PAY_WORDS.test(spelled(line)));
+  return onward || aside ? to.href : null;
 }
 
 /** The answer for what these words say, or null when they say nothing that matters. */
@@ -183,7 +204,7 @@ export async function browser(call: ApprovalCall, ctx: StepContext): Promise<Ste
 
 /** The same for a button that was read. */
 function pressed(words: readonly string[], button: ButtonInfo, ctx: StepContext): StepJudgement {
-  if (leadsOn(button)) return GO;
+  if (leadsTo(button) !== null) return GO;
   const submits = button.type === 'submit' || button.type === 'image';
   const pays = button.card || (submits && PAY_ADDRESS.test(button.action));
   const judged = meaning([...words, button.label, ...(pays ? ['pay'] : []), ...(submits && button.method !== 'get' ? ['submit'] : [])], ctx, button);

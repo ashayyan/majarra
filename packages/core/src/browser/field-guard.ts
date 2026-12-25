@@ -35,6 +35,8 @@ export interface ButtonInfo {
   readonly others?: readonly OtherLine[];
   /** A part of the page that a person sees cannot be read: a frame of another site, or a drawing. */
   readonly unread?: boolean;
+  /** What the whole text of the page comes to, when it is too much to be read: an answer about it holds only while it is the same. */
+  readonly digest?: string;
   /** Where a plain link leads to, one with no form and no script of its own on it. */
   readonly href?: string;
   /** The address of the page it stands on, from the browser and never from the page. */

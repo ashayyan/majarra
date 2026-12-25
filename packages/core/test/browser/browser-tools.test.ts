@@ -114,6 +114,24 @@ describe('BrowserTools', () => {
     expect(calls.filter((c) => c === 'click #go')).toHaveLength(0);
   });
 
+  it('opens the address of a link that only leads on, and never presses the link', async () => {
+    const { tools, driver, call, calls } = setup();
+    const link = { label: 'Checkout', type: 'link', action: '', method: '', card: false, totals: ['Total: SAR 900.00'], others: [], href: 'https://shop.example/checkout' };
+    let now: typeof link = link;
+    driver.button = async () => now;
+    driver.clickIf = async (t) => calls.push(`press ${t}`) > 0;
+    await call('open', { url: 'https://shop.example/cart' });
+    await tools.button('chat', '#go');
+    expect((await call('click', { target: '#go' })).isError).toBe(false);
+    expect(calls).toEqual(['open https://shop.example/cart', 'open https://shop.example/checkout']);
+    // A link that leads somewhere else by now is not the one that was judged.
+    await call('open', { url: 'https://shop.example/cart' });
+    await tools.button('chat', '#go');
+    now = { ...link, href: 'https://shop.example/basket' };
+    expect(await call('click', { target: '#go' })).toMatchObject({ isError: true, text: expect.stringContaining('changed') });
+    expect(calls.filter((c) => c.startsWith('press') || c.startsWith('click'))).toEqual([]);
+  });
+
   it('does not open a page until a tool is called', async () => {
     const { tools, made } = setup();
     await tools.list();

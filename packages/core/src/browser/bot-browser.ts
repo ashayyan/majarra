@@ -1,3 +1,4 @@
+import { leadsTo } from '../policy/god-browser.js';
 import { BROWSER_TABS_MAX } from '@majarra/shared';
 import { botAddressProblem } from './address-policy.js';
 import { guardedField, type ButtonInfo, type FieldInfo, type GuardedField } from './field-guard.js';
@@ -200,6 +201,14 @@ export class BotBrowser {
     const judged = this.#judged.get(target);
     this.#judged.clear();
     const before = this.#driver.url();
+    const now = judged === undefined ? null : ((await this.#driver.button?.(target)) ?? null);
+    const address = now === null ? null : leadsTo({ ...now, page: before });
+    if (address !== null) {
+      // A link that was judged by where it leads is opened: a script on it never hears a press.
+      if (judged !== this.#exactly(now)) this.#refuse('click', { reason: 'changed' });
+      await this.open(address);
+      return;
+    }
     if (judged === undefined || !this.#driver.clickIf) {
       if (judged !== undefined && judged !== this.#exactly((await this.#driver.button?.(target)) ?? null)) this.#refuse('click', { reason: 'changed' });
       // Control may have moved while the button was read.
