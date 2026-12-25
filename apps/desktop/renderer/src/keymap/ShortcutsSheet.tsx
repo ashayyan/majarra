@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 import { Keys } from '../palette/CommandPalette';
 import { keepTab } from '../states/keepTab';
-import { isSheetToggle, SHEET } from './keymap';
+import { isSheetToggle, SHEET, SHORTCUTS } from './keymap';
+import { useShortcuts } from './overrides';
 import { SLASH_COMMANDS } from '../chat/slash';
 import { CloseButton } from '../states/CloseButton';
 
@@ -15,6 +16,7 @@ import { CloseButton } from '../states/CloseButton';
  */
 export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
   const t = useT();
+  const { own, now } = useShortcuts();
   const titleId = useId();
   const root = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -32,7 +34,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Escape' || isSheetToggle(e.nativeEvent)) {
+    if (e.key === 'Escape' || isSheetToggle(e.nativeEvent, own)) {
       e.preventDefault();
       close();
     } else if (e.key === 'Tab' && !e.ctrlKey) {
@@ -62,12 +64,16 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
                   {t(group.title)}
                 </h3>
                 <ul aria-label={t(group.title)} className="shortcuts-list">
-                  {group.rows.map((row) => (
-                    <li key={row.id} className="shortcuts-row" aria-keyshortcuts={row.shortcut.aria}>
-                      <span className="shortcuts-label">{t(row.label)}</span>
-                      <Keys keys={row.shortcut.keys} />
-                    </li>
-                  ))}
+                  {group.rows.map((row) => {
+                    const shortcut = row.id in SHORTCUTS ? now[row.id as keyof typeof SHORTCUTS] : row.shortcut;
+                    return (
+                      <li key={row.id} className="shortcuts-row" aria-keyshortcuts={shortcut.aria}>
+                        <span className="shortcuts-label">{t(row.label)}</span>
+                        <Keys keys={shortcut.keys} />
+                        {row.id === 'stopAll' && own.stopAll && <Keys keys={own.stopAll.keys} />}
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             ))}

@@ -47,7 +47,7 @@ describe('a question on the side', () => {
     await user.click(screen.getByRole('button', { name: en.chatPlusMenu }));
     await user.click(screen.getByRole('menuitem', { name: new RegExp(en.chatSideOpen) }));
     const box = await question();
-    expect(box).toHaveFocus();
+    await waitFor(() => expect(box).toHaveFocus());
     await user.type(box, 'One{Enter}');
     await screen.findByText(ANSWER);
     await waitFor(() => expect(screen.getByRole('button', { name: en.chatSideAsk })).toBeInTheDocument());

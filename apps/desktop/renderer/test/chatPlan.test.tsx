@@ -166,7 +166,7 @@ describe('the plan', () => {
     const { user, box } = await open(THREAD.id);
     await card();
     await user.click(press(en.chatPlanAsk));
-    expect(box).toHaveFocus();
+    await waitFor(() => expect(box).toHaveFocus());
     expect(screen.getByText(en.chatPlanAskNote)).toBeInTheDocument();
     expect(press(en.chatPlanMode)).toHaveAttribute('aria-pressed', 'true');
   });

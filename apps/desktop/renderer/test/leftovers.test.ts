@@ -84,11 +84,13 @@ const modules = [...reachable().values()];
 const sheets = allSheets();
 const allCss = sheets.map(([, css]) => css).join('\n');
 
+/** The strings of each module. */
+const said = modules.map(({ strings }) => new Set(strings));
+
 /** Said whole, or put together from two strings of one module: `${key}One`. */
 function isRead(key: string): boolean {
-  return modules.some(({ strings }) => {
-    if (strings.includes(key)) return true;
-    const says = new Set(strings);
+  return said.some((says) => {
+    if (says.has(key)) return true;
     for (let cut = 3; cut <= key.length - 2; cut++) {
       if (/[A-Z]/.test(key[cut] ?? '') && says.has(key.slice(0, cut)) && says.has(key.slice(cut))) return true;
     }

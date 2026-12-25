@@ -5,7 +5,7 @@ import type { ToolAct } from '../chat/tools';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
 import { fillTemplate, helperWords, roomMembers, STATE_WORD, type BotView, type RoomView } from '../galaxy/model';
 import { LineIcon } from '../icons/LineIcon';
-import { SHORTCUTS } from '../keymap/keymap';
+import { useShortcuts } from '../keymap/overrides';
 import { Planet } from '../planets/Planet';
 import { Sun } from '../planets/Sun';
 import { botPlanetState } from '../planets/state';
@@ -141,6 +141,7 @@ export function Sidebar(props: SidebarProps) {
 /** The name, search (the palette) and New chat. */
 function SideTop({ onSearch, searchOpen, onNewChat, current, mode, drawerOpen, onStopAll }: SidebarProps) {
   const t = useT();
+  const keys = useShortcuts().now;
   return (
     <div className="side-top">
       <div className="side-brand">
@@ -151,22 +152,22 @@ function SideTop({ onSearch, searchOpen, onNewChat, current, mode, drawerOpen, o
           type="button"
           className="btn btn-icon"
           aria-label={t('railSearch')}
-          title={`${t('railSearch')} (${SHORTCUTS.palette.keys.join('+')})`}
+          title={`${t('railSearch')} (${keys.palette.keys.join('+')})`}
           aria-haspopup="dialog"
           aria-expanded={searchOpen}
-          aria-keyshortcuts={SHORTCUTS.palette.aria}
+          aria-keyshortcuts={keys.palette.aria}
           onClick={onSearch}
         >
           <LineIcon name="search" />
         </button>
       </div>
       {onNewChat && (
-        <button type="button" className="row" aria-current={current === 'home' ? 'page' : undefined} aria-keyshortcuts={SHORTCUTS.newChat.aria} data-new-chat="" onClick={onNewChat}>
+        <button type="button" className="row" aria-current={current === 'home' ? 'page' : undefined} aria-keyshortcuts={keys.newChat.aria} data-new-chat="" onClick={onNewChat}>
           <LineIcon name="plus" />
           {t('chatNew')}
           {/* Said once, by aria-keyshortcuts, so the key cap stays out of the name. */}
           <kbd className="row-end" aria-hidden="true">
-            {SHORTCUTS.newChat.keys.join(' ')}
+            {keys.newChat.keys.join(' ')}
           </kbd>
         </button>
       )}

@@ -15,6 +15,8 @@
  * layout. Plain keys other than Esc are never bound, so typing in a text field is never taken over;
  * Ctrl combos work everywhere.
  *
+ * The person can give an action other keys (overrides.ts): always with Ctrl, never keys that are taken.
+ *
  * Every action only moves, shows or stops. No key here sends a message, pays or approves anything
  * (keymap.test.ts checks every key and modifier mix). A waiting question has two keys of its own,
  * heard by its card and not by this table: Ctrl+Enter allows it once and Esc denies it (approval/ApprovalCard.tsx).
@@ -57,17 +59,59 @@ export interface Shortcut {
   aria: string;
 }
 
-export const SHORTCUTS = {
-  palette: { keys: ['Ctrl', 'K'], aria: 'Control+K' },
-  newChat: { keys: ['Ctrl', 'N'], aria: 'Control+N' },
-  nextThread: { keys: ['Ctrl', 'Tab'], aria: 'Control+Tab' },
-  prevThread: { keys: ['Ctrl', 'Shift', 'Tab'], aria: 'Control+Shift+Tab' },
-  focusComposer: { keys: ['Ctrl', 'L'], aria: 'Control+L' },
-  openChanges: { keys: ['Ctrl', 'Shift', 'G'], aria: 'Control+Shift+G' },
-  shortcuts: { keys: ['Ctrl', '/'], aria: 'Control+/' },
-  stopAll: { keys: ['Ctrl', 'Shift', '.'], aria: 'Control+Shift+Period' },
+/** A shortcut that holds Ctrl: the key by its place on the keyboard, and whether Shift goes with it. */
+export interface AppKey extends Shortcut {
+  code: string;
+  shift: boolean;
+}
+
+/** What is written on the keys that are no letter or digit, and their names for a screen reader where the mark is none. */
+const CAPS: Readonly<Record<string, string>> = {
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  Semicolon: ';',
+  Quote: "'",
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Backquote: '`',
+};
+
+export function appKey(code: string, shift: boolean): AppKey {
+  const cap = CAPS[code] ?? code.replace(/^(?:Key|Digit|Numpad)(?=.)/, '');
+  const mods = shift ? ['Shift'] : [];
+  return { code, shift, keys: ['Ctrl', ...mods, cap], aria: ['Control', ...mods, code === 'Period' ? 'Period' : cap].join('+') };
+}
+
+export const SHORTCUTS = Object.freeze({
+  palette: appKey('KeyK', false),
+  newChat: appKey('KeyN', false),
+  nextThread: appKey('Tab', false),
+  prevThread: appKey('Tab', true),
+  focusComposer: appKey('KeyL', false),
+  openChanges: appKey('KeyG', true),
+  shortcuts: appKey('Slash', false),
+  stopAll: appKey('Period', true),
   cancelRun: { keys: ['Esc'], aria: 'Escape' },
-} as const satisfies Record<string, Shortcut>;
+}) satisfies Readonly<Record<string, Shortcut>>;
+
+/** The actions whose keys the person can change. Esc is not one: it closes and stops everywhere. */
+export type KeyActionName = Exclude<keyof typeof SHORTCUTS, 'cancelRun'>;
+export const APP_KEYS = Object.keys(SHORTCUTS).filter((name): name is KeyActionName => name !== 'cancelRun');
+/** The person's own keys (overrides.ts). Stop all's is a second one. */
+export type OwnKeys = Readonly<Partial<Record<KeyActionName, AppKey>>>;
+
+const ACTION: Readonly<Record<KeyActionName, KeyAction>> = {
+  palette: { type: 'palette' },
+  newChat: { type: 'newChat' },
+  nextThread: { type: 'stepThread', by: 1 },
+  prevThread: { type: 'stepThread', by: -1 },
+  focusComposer: { type: 'focusComposer' },
+  openChanges: { type: 'openChanges' },
+  shortcuts: { type: 'shortcuts' },
+  stopAll: { type: 'stopAll' },
+};
 
 /** The keys a waiting question answers to, while its chat is on show. */
 export const QUESTION_KEYS = {
@@ -85,34 +129,27 @@ export function threadShortcut(index: number): Shortcut | null {
   return { keys: ['Ctrl', digit], aria: `Control+${digit}` };
 }
 
-const DIGIT = /^(?:Digit|Numpad)([1-9])$/;
+/** The digit a key types, 1 to 9: Ctrl with it opens that chat. */
+export function digitOf(code: string): number | null {
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+  return digit ? Number(digit[1]) : null;
+}
 
 const only = (e: KeyLike, mods: { ctrl: boolean; shift: boolean }) =>
   e.ctrlKey === mods.ctrl && e.shiftKey === mods.shift && !e.altKey && !e.metaKey;
 
-export function resolveKey(e: KeyLike, ctx: KeyContext): KeyAction | null {
+export function resolveKey(e: KeyLike, ctx: KeyContext, own: OwnKeys = {}): KeyAction | null {
   if (e.isComposing) return null;
+  const is = (key: AppKey | undefined) => key !== undefined && e.code === key.code && only(e, { ctrl: true, shift: key.shift });
 
-  // The kill switch is never blocked.
-  if (only(e, { ctrl: true, shift: true }) && e.code === 'Period') return { type: 'stopAll' };
+  // The kill switch is never blocked, and its own keys always work.
+  if (is(SHORTCUTS.stopAll) || is(own.stopAll)) return ACTION.stopAll;
   if (ctx.modalOpen) return null;
 
-  if (only(e, { ctrl: true, shift: false })) {
-    if (e.code === 'KeyK') return { type: 'palette' };
-    if (e.code === 'KeyN') return { type: 'newChat' };
-    if (e.code === 'KeyL') return { type: 'focusComposer' };
-    if (e.code === 'Tab') return { type: 'stepThread', by: 1 };
-    if (e.code === 'Slash') return { type: 'shortcuts' };
-    const digit = DIGIT.exec(e.code);
-    if (digit) return { type: 'thread', index: Number(digit[1]) - 1 };
-    return null;
-  }
-
-  if (only(e, { ctrl: true, shift: true })) {
-    if (e.code === 'Tab') return { type: 'stepThread', by: -1 };
-    if (e.code === 'KeyG') return { type: 'openChanges' };
-    return null;
-  }
+  const name = APP_KEYS.find((x) => x !== 'stopAll' && is(own[x] ?? SHORTCUTS[x]));
+  if (name) return ACTION[name];
+  const digit = digitOf(e.code);
+  if (digit !== null && only(e, { ctrl: true, shift: false })) return { type: 'thread', index: digit - 1 };
 
   if (only(e, { ctrl: false, shift: false }) && e.code === 'Escape' && ctx.inThread) return { type: 'cancelRun' };
   return null;
@@ -134,10 +171,8 @@ export const PALETTE_KEYS = {
   close: SHORTCUTS.cancelRun.keys,
 } as const;
 
-/** The sheet's own close key, besides Esc: the same Ctrl+/ that opened it. */
-export function isSheetToggle(e: KeyLike): boolean {
-  return !e.isComposing && only(e, { ctrl: true, shift: false }) && e.code === 'Slash';
-}
+/** The sheet's own close key, besides Esc: the same one that opened it. */
+export const isSheetToggle = (e: KeyLike, own: OwnKeys = {}): boolean => resolveKey(e, { modalOpen: false, inThread: false }, own)?.type === 'shortcuts';
 
 /** One row of the shortcuts sheet. `id` is a SHORTCUTS or QUESTION_KEYS name, or 'thread' for Ctrl+1..9. */
 export interface SheetRow {

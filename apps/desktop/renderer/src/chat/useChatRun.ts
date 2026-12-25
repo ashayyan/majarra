@@ -6,6 +6,8 @@ import { afterNextPaint, createFrameBatch } from './frameBatch';
 import type { LiveRun } from '../shell/liveRuns';
 import type { TeamEffort } from '../teams/model';
 import { listWaiting } from './queue';
+import { onStepOutput } from './essentialsApi';
+import { CHAT_READY } from './ready';
 import { createToolDetails, type ToolDetails } from './toolDetails';
 
 /**
@@ -245,6 +247,14 @@ export function useChatRun(bridge: MajarraBridge | null, threadId: string | null
 
   // Opened tool rows and their fetched inputs, for this view's life (P1.5-F2).
   const details = useMemo(() => (bridge ? createToolDetails((id) => getToolDetail(bridge, id)) : undefined), [bridge]);
+  // What a step prints while it works, for its own row.
+  const printsIn = CHAT_READY ? state.threadId : null;
+  useEffect(() => {
+    if (!bridge || !details || printsIn === null) return undefined;
+    return onStepOutput(bridge, (output) => {
+      if (output.threadId === printsIn) details.hear(output.toolCallId, output.chunk);
+    });
+  }, [bridge, details, printsIn]);
 
   // P7-B1: the thread's waiting messages, once it is open (rooms answer by their own order: no queue).
   const queueThread = bridge && !room && state.load === 'ready' ? state.threadId : null;

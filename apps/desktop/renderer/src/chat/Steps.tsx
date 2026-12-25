@@ -3,8 +3,10 @@ import { useT } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { LineIcon } from '../icons/LineIcon';
 import { useReducedMotion } from '../motion/reducedMotion';
+import { useLocalStore } from '../shell/localStore';
 import type { ApprovalEntry, ToolEntry } from './chatState';
 import { formatLatency } from './replyMeta';
+import { stepsShown } from './stepsShown';
 import type { ToolDetails } from './toolDetails';
 import { ToolLine, ToolRow, type ToolStatus } from './ToolRow';
 
@@ -36,7 +38,9 @@ export function Steps({ tools, approvals, details, ms }: StepsProps) {
   const still = useReducedMotion();
   // Kept with the view's opened rows: the log takes far rows off the page and puts them back.
   const key = `steps-${tools[0]?.toolCallId ?? ''}`;
-  const [open, setOpen] = useState(() => details?.isOpen(key) ?? false);
+  const full = useLocalStore(stepsShown) === 'full';
+  const [chosen, setChosen] = useState(() => details?.isOpen(key));
+  const open = chosen ?? full;
   const label = t('toolsLabel');
   const rows = (
     <ul className="tool-list" aria-label={label}>
@@ -65,7 +69,7 @@ export function Steps({ tools, approvals, details, ms }: StepsProps) {
   const said = ms !== undefined ? fillTemplate(t('stepsWorked'), { time: formatLatency(ms), n: count }) : fillTemplate(t('stepsCount'), { n: count });
   const toggle = () => {
     details?.setOpen(key, !open);
-    setOpen(!open);
+    setChosen(!open);
   };
   return (
     <div className="steps" data-open={open || undefined}>

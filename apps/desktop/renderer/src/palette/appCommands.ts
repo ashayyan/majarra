@@ -1,7 +1,8 @@
 import type { BotSummary, RoomSummary, RoutineSummary, ThreadSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { translate, type MessageKey } from '../i18n';
-import { SHORTCUTS, THREAD_KEYS, threadShortcut } from '../keymap/keymap';
+import { THREAD_KEYS, threadShortcut } from '../keymap/keymap';
+import { shortcutsNow } from '../keymap/overrides';
 import type { PaletteCommand } from './CommandPalette';
 
 export interface AppCommandInput {
@@ -82,6 +83,7 @@ const named = (label: MessageKey, alt?: MessageKey) => ({ label: translate(label
 /** What the palette offers (UX-5). */
 export function appCommands(input: AppCommandInput): PaletteCommand[] {
   const commands: PaletteCommand[] = [];
+  const keys = shortcutsNow();
 
   if (input.canChat) {
     commands.push(
@@ -90,7 +92,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
         group: 'create',
         icon: 'new',
         ...named('chatNew'),
-        shortcut: SHORTCUTS.newChat,
+        shortcut: keys.newChat,
         run: input.newChat,
       },
       {
@@ -98,7 +100,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
         group: 'go',
         icon: 'composer',
         ...named('cmdFocusComposer'),
-        shortcut: SHORTCUTS.focusComposer,
+        shortcut: keys.focusComposer,
         run: input.focusComposer,
       },
     );
@@ -265,7 +267,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       group: 'actions',
       icon: 'keys',
       ...named('cmdShortcuts', 'cmdShortcutsAlt'),
-      shortcut: SHORTCUTS.shortcuts,
+      shortcut: keys.shortcuts,
       run: input.openShortcuts,
     });
   }
@@ -289,7 +291,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     icon: 'stop',
     tone: 'ember',
     ...named('stopAll'),
-    shortcut: SHORTCUTS.stopAll,
+    shortcut: keys.stopAll,
     run: input.stopAll,
   });
 

@@ -23,6 +23,7 @@ import { KeysSection } from './KeysSection';
 import { PictureMakerSection } from './PictureMakerSection';
 import { ReadAloudSection } from './ReadAloudSection';
 import { ResearchKeySection } from './ResearchKeySection';
+import { StepsSection } from './StepsSection';
 import { CHAT_READY } from '../chat/ready';
 import { NeverRulesSection } from '../godmode/NeverRulesSection';
 import { PastSessionsSection } from '../godmode/PastSessionsSection';
@@ -133,7 +134,8 @@ export function SettingsScreen({
             {t('settingsReduceMotionHint')}
           </p>
         </section>
-        {CHAT_READY && <KeysSection bridge={bridge} />}
+        {CHAT_READY && <KeysSection />}
+        {CHAT_READY && <StepsSection />}
         {CHAT_READY && <ArchivedChats bridge={bridge} />}
         <BackgroundSection bridge={bridge} />
         <UpdatesSection bridge={bridge} />

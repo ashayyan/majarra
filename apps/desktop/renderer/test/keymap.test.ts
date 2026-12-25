@@ -121,9 +121,9 @@ describe('keymap: no stealing plain keys from text inputs', () => {
 
 describe('keymap: shortcut labels come from the same table', () => {
   it('names each shortcut for aria-keyshortcuts and shows Latin key caps', () => {
-    expect(SHORTCUTS.palette).toEqual({ keys: ['Ctrl', 'K'], aria: 'Control+K' });
-    expect(SHORTCUTS.newChat).toEqual({ keys: ['Ctrl', 'N'], aria: 'Control+N' });
-    expect(SHORTCUTS.stopAll).toEqual({ keys: ['Ctrl', 'Shift', '.'], aria: 'Control+Shift+Period' });
+    expect(SHORTCUTS.palette).toEqual({ code: 'KeyK', shift: false, keys: ['Ctrl', 'K'], aria: 'Control+K' });
+    expect(SHORTCUTS.newChat).toEqual({ code: 'KeyN', shift: false, keys: ['Ctrl', 'N'], aria: 'Control+N' });
+    expect(SHORTCUTS.stopAll).toEqual({ code: 'Period', shift: true, keys: ['Ctrl', 'Shift', '.'], aria: 'Control+Shift+Period' });
     expect(SHORTCUTS.cancelRun).toEqual({ keys: ['Esc'], aria: 'Escape' });
     expect(threadShortcut(0)).toEqual({ keys: ['Ctrl', '1'], aria: 'Control+1' });
     expect(threadShortcut(8)).toEqual({ keys: ['Ctrl', '9'], aria: 'Control+9' });
@@ -171,11 +171,11 @@ describe('keymap P7-F3: the rest of the keyboard-first set', () => {
   });
 
   it('the new shortcuts have labels from the same table', () => {
-    expect(SHORTCUTS.focusComposer).toEqual({ keys: ['Ctrl', 'L'], aria: 'Control+L' });
-    expect(SHORTCUTS.nextThread).toEqual({ keys: ['Ctrl', 'Tab'], aria: 'Control+Tab' });
-    expect(SHORTCUTS.prevThread).toEqual({ keys: ['Ctrl', 'Shift', 'Tab'], aria: 'Control+Shift+Tab' });
-    expect(SHORTCUTS.openChanges).toEqual({ keys: ['Ctrl', 'Shift', 'G'], aria: 'Control+Shift+G' });
-    expect(SHORTCUTS.shortcuts).toEqual({ keys: ['Ctrl', '/'], aria: 'Control+/' });
+    expect(SHORTCUTS.focusComposer).toEqual({ code: 'KeyL', shift: false, keys: ['Ctrl', 'L'], aria: 'Control+L' });
+    expect(SHORTCUTS.nextThread).toEqual({ code: 'Tab', shift: false, keys: ['Ctrl', 'Tab'], aria: 'Control+Tab' });
+    expect(SHORTCUTS.prevThread).toEqual({ code: 'Tab', shift: true, keys: ['Ctrl', 'Shift', 'Tab'], aria: 'Control+Shift+Tab' });
+    expect(SHORTCUTS.openChanges).toEqual({ code: 'KeyG', shift: true, keys: ['Ctrl', 'Shift', 'G'], aria: 'Control+Shift+G' });
+    expect(SHORTCUTS.shortcuts).toEqual({ code: 'Slash', shift: false, keys: ['Ctrl', '/'], aria: 'Control+/' });
   });
 });
 

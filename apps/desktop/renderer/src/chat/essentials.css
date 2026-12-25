@@ -474,3 +474,64 @@
 .chat-room-said:empty {
   display: none;
 }
+
+/* ---------- The keyboard shortcuts, in Settings ---------- */
+
+.keys-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keys-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  min-block-size: 44px;
+  padding-block: 5px;
+}
+
+.keys-row + .keys-row {
+  border-block-start: 1px solid var(--line);
+}
+
+.keys-name {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.keys-caps {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+.keys-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-1);
+  min-inline-size: 92px;
+}
+
+.keys-ask {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.keys-ask .field {
+  text-align: start;
+}
+
+.keys-refused {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--bad);
+  font: 400 var(--t-ui)/20px var(--font);
+}

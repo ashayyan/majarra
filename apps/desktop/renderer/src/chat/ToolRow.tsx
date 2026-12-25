@@ -1,10 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { useReducedMotion } from '../motion/reducedMotion';
+import { useLocalStore } from '../shell/localStore';
+import { stepsShown } from './stepsShown';
 import { toolInputText, toolKind, toolTarget } from './tools';
 import { toolUnrun, toolWants, toolWords } from './toolWords';
-import type { ToolDetails } from './toolDetails';
+import type { Printed, ToolDetails } from './toolDetails';
 
 /** What a tool row says about its step. All but running, done and stopped are the answer to its question. */
 export type ToolStatus = 'running' | 'done' | 'waiting' | 'allowed' | 'denied' | 'expired' | 'stopped';
@@ -63,6 +65,39 @@ export function ToolLine({ name, input, status, target, still }: { name: string;
   );
 }
 
+const deaf = () => () => undefined;
+
+/** What a step prints, as it comes. It follows its end until the person scrolls up, and again once they are back there. */
+function PrintedOutput({ printed }: { printed: Printed }) {
+  const t = useT();
+  const id = useId();
+  const box = useRef<HTMLPreElement>(null);
+  const follows = useRef(true);
+  useLayoutEffect(() => {
+    if (follows.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [printed]);
+  return (
+    <>
+      <p id={id} className="tool-detail-label">
+        {t(printed.cut ? 'toolPrintsLast' : 'toolPrints')}
+      </p>
+      <pre
+        ref={box}
+        role="region"
+        aria-labelledby={id}
+        tabIndex={0}
+        translate="no"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          follows.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+        }}
+      >
+        {printed.text}
+      </pre>
+    </>
+  );
+}
+
 type Loaded = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; text: string };
 
 /**
@@ -75,7 +110,10 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
   const t = useT();
   const panelId = useId();
   const key = detailKey ?? storedId;
-  const [open, setOpen] = useState(() => (key && details ? details.isOpen(key) : false));
+  const full = useLocalStore(stepsShown) === 'full';
+  const printed = useSyncExternalStore(details?.subscribe ?? deaf, () => (detailKey === undefined ? undefined : details?.printed(detailKey)));
+  const [chosen, setChosen] = useState(() => (key ? details?.isOpen(key) : undefined));
+  const open = chosen ?? (full && printed !== undefined && status === 'running');
   const [loaded, setLoaded] = useState<Loaded>(() => {
     const have = storedId && details ? details.read(storedId) : undefined;
     return have === undefined ? { state: 'loading' } : { state: 'ready', text: have };
@@ -98,13 +136,13 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
     };
   }, [needsFetch, storedId, details]);
 
-  const expandable = storedId ? true : input !== undefined && toolInputText(input) !== '';
+  const expandable = storedId || printed ? true : input !== undefined && toolInputText(input) !== '';
 
   const toggle = () => {
     const next = !open;
     if (key && details) details.setOpen(key, next);
     if (next && loaded.state === 'failed') setLoaded({ state: 'loading' });
-    setOpen(next);
+    setChosen(next);
   };
 
   const line = <ToolLine name={name} input={input} status={status} target={storedId ? (storedTarget ?? null) : undefined} still={still} />;
@@ -154,6 +192,7 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
         aria-busy={open && storedId !== undefined && loaded.state === 'loading'}
       >
         {body}
+        {open && printed && <PrintedOutput printed={printed} />}
       </div>
     </div>
   );
