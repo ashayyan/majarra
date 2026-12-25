@@ -51,6 +51,8 @@ export function createOrchestra(deps: OrchestraDeps): OrchestraForIpc {
       return changed(found(threads.setTeam(threadId, teamId)));
     },
     check(ask) {
+      // The paste gate has read them, and let them through.
+      if ('words' in ask) return { ok: true, problems: [] };
       const { roles } = 'draft' in ask ? ask.draft : found(teams.get(ask.teamId));
       const problems = checkTeam(roles, { unattended: ask.unattended });
       return { ok: problems.every((p) => p.backup !== null), problems };

@@ -6,6 +6,7 @@ import type { MajarraBridge, PendingApproval } from '../bridge';
 import { createThread } from '../chat/api';
 import { deleteChat } from '../chat/essentialsApi';
 import type { TeamDraft as TeamPayload } from '../featureRequests';
+import { HELD } from '../godmode/HeldKey';
 import { startJob } from '../jobs/api';
 import { readLive, type TeamLiveView } from './live';
 import { readEstimate, readRun, readTeam, type ModelTeamView, type TeamDraft, type TeamEstimateView, type TeamRoleView, type TeamRunView } from './model';
@@ -69,6 +70,12 @@ function readRefusals(d: unknown): RoleRefusal[] | null {
 /** Which roles of a draft may not work; `unattended`: with nobody there. A draft with no name yet is checked all the same. */
 export const checkDraft = (bridge: MajarraBridge, draft: TeamDraft, roles: TeamRoleView[], unattended: boolean): Promise<TeamResult<RoleRefusal[]>> =>
   call(bridge, 'team.check', { draft: payloadOf(draft.name.trim() === '' ? { ...draft, name: '-' } : draft, roles), unattended }, readRefusals);
+
+/** Whether the words of a draft may stay on the disk of this computer: main says no when they hold a key. Null: it could not say. */
+export async function mayKeepWords(bridge: MajarraBridge, words: string): Promise<boolean | null> {
+  const answer = await call(bridge, 'team.check', { words }, readRefusals);
+  return answer.ok ? true : answer.code === HELD ? false : null;
+}
 
 export const checkTeam = (bridge: MajarraBridge, teamId: string, unattended: boolean): Promise<TeamResult<RoleRefusal[]>> => call(bridge, 'team.check', { teamId, unattended }, readRefusals);
 

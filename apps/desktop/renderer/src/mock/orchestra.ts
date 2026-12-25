@@ -190,6 +190,7 @@ export const createOrchestraMock: MockPackage = ({ threads, bots, push }) => {
       case 'team.live':
         return answer({ live: liveIn(String(p.threadId)) });
       case 'team.check': {
+        if (typeof p.words === 'string') return answer({ ok: true, problems: [] });
         const draft = p.draft === undefined ? undefined : readTeam({ ...fields(p.draft), id: 'draft', updatedAt: '' });
         const roles = (draft === undefined ? teamOf(p.teamId) : draft)?.roles;
         if (!roles) return refuse(draft === undefined ? 'NOT_FOUND' : 'INVALID_PAYLOAD');

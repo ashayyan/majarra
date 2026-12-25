@@ -122,7 +122,7 @@ export interface FeatureBridgeRequests {
   /** The team a chat works with; null turns it off. Resolves the chat. */
   'thread.setTeam': { threadId: string; teamId: string | null };
   /** Which roles may not work, and the backup that may. Resolves { ok, problems }. */
-  'team.check': { teamId: string; unattended: boolean } | { draft: TeamDraft; unattended: boolean };
+  'team.check': { teamId: string; unattended: boolean } | { draft: TeamDraft; unattended: boolean } | { words: string };
   /** Resolves { live } (null: no team and no helpers). */
   'team.live': { threadId: string };
   /** Resolves { runId }. */

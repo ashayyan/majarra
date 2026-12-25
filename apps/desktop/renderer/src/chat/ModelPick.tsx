@@ -6,6 +6,7 @@ import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { useLocalStore } from '../shell/localStore';
+import { mayKeepWords } from '../teams/api';
 import { isModelName } from '../teams/model';
 import type { UsageEngineView } from '../usage/api';
 import { RunCostLine } from '../usage/RunCostLine';
@@ -36,6 +37,10 @@ export function ModelPick({ ref, bridge, botId, choice, costs, onPick }: ModelPi
   const levels = levelsOf(choice, forBot);
   const engine = engineOf(choice, forBot);
   const onTop = engine !== null && kept.some((k) => sameModel(k, choice, false));
+  /** The name goes on the disk of this computer: main first says that it holds no key. */
+  const toggleTop = async (model: ModelChoice) => {
+    if (onTop || (await mayKeepWords(bridge, model.model))) keepModel(model, !onTop);
+  };
 
   return (
     <PickMenu
@@ -84,7 +89,7 @@ export function ModelPick({ ref, bridge, botId, choice, costs, onPick }: ModelPi
           )}
           <div role="separator" className="plus-sep" />
           {engine !== null && (
-            <button type="button" role="menuitemcheckbox" aria-checked={onTop} tabIndex={-1} className="row" onClick={() => keepModel({ ...choice, engine }, !onTop)}>
+            <button type="button" role="menuitemcheckbox" aria-checked={onTop} tabIndex={-1} className="row" onClick={() => void toggleTop({ ...choice, engine })}>
               {fillTemplate(t('chatModelKeep'), { model: modelWords(choice, forBot) })}
               {onTop && <LineIcon name="check" size={16} className="row-end pick-on" />}
             </button>

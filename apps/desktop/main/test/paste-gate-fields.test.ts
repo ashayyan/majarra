@@ -8,7 +8,8 @@ import { IPC_CHANNELS, ipcRequestSchemas, type IpcChannel } from '@majarra/share
 import { guardRequest } from '../src/paste-gate.js';
 
 /** Short, so it fits into a name too. Put together here: written out it would look like a real one. */
-const WORDS = `a ${['AK', 'IA'].join('')}${'Z7Q2'.repeat(4)}`;
+const KEY = `${['AK', 'IA'].join('')}${'Z7Q2'.repeat(4)}`;
+const WORDS = `a ${KEY}`;
 
 /** What the test reads of a zod schema. */
 interface Def {
@@ -55,7 +56,8 @@ function blank({ _zod: { def } }: Schema): unknown {
 function spots(schema: Schema): Spot[] {
   const { def } = schema._zod;
   const under = (child: Schema, at: string, put: (value: unknown) => unknown): Spot[] => spots(child).map(({ path, value }) => ({ path: `${at}${path}`, value: put(value) }));
-  if (def.type === 'string') return schema.safeParse(WORDS).success ? [{ path: '', value: WORDS }] : [];
+  // A field that takes no space, such as the name of a model, can still take the key alone.
+  if (def.type === 'string') return [WORDS, KEY].filter((value) => schema.safeParse(value).success).slice(0, 1).map((value) => ({ path: '', value }));
   if (def.type === 'pipe' || INSIDE.has(def.type)) return spots(inner(def));
   if (CLOSED.has(def.type)) return [];
   switch (def.type) {
@@ -121,7 +123,6 @@ const OPEN: Readonly<Record<string, string>> = {
   'localMcp.preview.command': CHECKED,
   'localMcp.preview.args[]': CHECKED,
   'localMcp.preview.cwd': 'a folder',
-  'machine.add.draft.workdir': 'a folder',
   'team.estimate.roles[]': ONLY_READ,
   'team.check.draft.': ONLY_READ,
   'routine.parseSchedule.text': ONLY_READ,

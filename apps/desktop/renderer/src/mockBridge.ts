@@ -1308,9 +1308,9 @@ function messageView(m: StoredMessage) {
 }
 
 /** What the person can send words on, and the shape of a key the mock holds them back for. */
-const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'thread.queue.edit', 'job.start', 'job.answer', 'godMode.answer', 'attach.text', 'askBar.ask', 'thread.create', 'thread.rename', 'routine.create', 'routine.update', 'bot.create', 'bot.update', 'bot.draft', 'skills.draft', 'plan.save', 'prompt.save', 'memory.add', 'memory.update', 'learn.keep', 'team.save', 'room.create', 'room.update', 'board.create', 'board.rename', 'board.keep', 'board.change', 'accounts.add', 'accounts.update', 'usage.setPlanPrice', 'machine.add', 'connection.connect', 'localMcp.preview', 'settings.addAskRule', 'settings.addNeverRule', 'worktree.commit', 'worktree.ask']);
+const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'thread.queue.edit', 'job.start', 'job.answer', 'godMode.answer', 'attach.text', 'askBar.ask', 'thread.create', 'thread.rename', 'routine.create', 'routine.update', 'bot.create', 'bot.update', 'bot.draft', 'skills.draft', 'plan.save', 'prompt.save', 'memory.add', 'memory.update', 'learn.keep', 'team.save', 'team.run', 'team.check', 'room.create', 'room.update', 'board.create', 'board.rename', 'board.keep', 'board.change', 'accounts.add', 'accounts.update', 'usage.setPlanPrice', 'machine.add', 'connection.connect', 'localMcp.preview', 'localMcp.pasteEnv', 'thread.setModel', 'apiProviders.setModel', 'settings.addAskRule', 'settings.addNeverRule', 'worktree.commit', 'worktree.ask']);
 /** Where main reads one field: the words of a chat become its name without the key, an address may need one, and arguments have a sentence of their own. */
-const READ_ALONE: Readonly<Record<string, string>> = { 'thread.rename': 'title', 'connection.connect': 'name', 'localMcp.preview': 'name' };
+const READ_ALONE: Readonly<Record<string, readonly string[]>> = { 'thread.rename': ['title'], 'connection.connect': ['name'], 'localMcp.preview': ['name', 'envNames'] };
 const fieldsOf = (request: unknown): Record<string, unknown> => (request ?? {}) as Record<string, unknown>;
 const holdsKey = (said: unknown): boolean => {
   if (typeof said === 'string') return /\bghp_[A-Za-z0-9]{36}\b/.test(said);
@@ -2218,7 +2218,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     if (typeof failure === 'string') return { ok: false, error: { code: failure, message: 'Request failed' } };
     if (failure) return { ok: false, error: { ...failure, message: 'Request failed' } };
     // Main reads the person's words for keys; the mock knows one shape of them.
-    if (KEY_CHANNELS.has(channel) && !hasSecretOk(request) && holdsKey(READ_ALONE[channel] === undefined ? request : fieldsOf(request)[READ_ALONE[channel]])) return { ok: false, error: { code: 'SECRET_IN_TEXT', message: 'Request failed' } };
+    if (KEY_CHANNELS.has(channel) && !hasSecretOk(request) && holdsKey(READ_ALONE[channel]?.map((field) => fieldsOf(request)[field]) ?? request)) return { ok: false, error: { code: 'SECRET_IN_TEXT', message: 'Request failed' } };
     const payload = hasSecretOk(request) ? Object.fromEntries(Object.entries(request).filter(([key]) => key !== 'secretOk')) : request;
     for (const ask of packages) {
       const answer = ask(channel, payload);

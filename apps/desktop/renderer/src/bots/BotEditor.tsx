@@ -324,13 +324,13 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
       const result = await updateBot(bridge, { botId: bot.id, ...patch, ...said });
       setBusy(false);
       if (result.ok) return finish({ kind: 'saved', bot: result.value });
-      return failed(result.code);
+      return failed(result.code, secretOk);
     }
     setBusy(true);
     const result = await createBot(bridge, { ...createPayload(draft), ...said });
     setBusy(false);
     if (result.ok) return finish({ kind: 'created', bot: result.value });
-    failed(result.code);
+    failed(result.code, secretOk);
   };
 
   /** P12-B10: fill the form from the person's words. Nothing is created until they press Create. */
@@ -356,7 +356,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     focusOn('name');
   };
 
-  const failed = (code: string) => {
+  const failed = (code: string, secretOk: boolean) => {
     if (code === 'BOT_NAME_TAKEN') {
       setTakenName(draft.name.trim());
       focusOn('name');
@@ -365,7 +365,9 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     } else if (code === 'BOT_LIMIT') {
       setNote('botsFull');
     } else if (code === HELD) {
-      setHeld('save');
+      // A yes covers the words, never the name of a model.
+      if (secretOk) setNote('keyOutToSave');
+      else setHeld('save');
     } else {
       setNote('botSaveError');
     }

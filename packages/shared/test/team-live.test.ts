@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { orchestraRequestSchemas, parseTeamUpdatedPayload, replyWhySchema, teamLiveSchema, type TeamLive } from '../src/team-live.js';
+import { orchestraRequestSchemas, parseTeamUpdatedPayload, replyWhySchema, teamLiveSchema, TEAM_WORDS_MAX, type TeamLive } from '../src/team-live.js';
+import { TEAM_NAME_MAX, TEAM_PART_MAX, TEAM_ROLE_LABEL_MAX, TEAM_ROLES_MAX } from '../src/model-team.js';
 import { ID, checkChannels, checkPush } from './channel-table.js';
 
 const role = { id: 'a1', kind: 'builder', label: 'Builder', part: null, botId: null, engine: 'claude', model: null, effort: null, stage: 0, reviews: null, backups: [], capUsd: null, minutes: null };
@@ -41,4 +42,14 @@ describe('why a reply came from another model', () => {
     expect(replyWhySchema.safeParse({ code: 'backup', detail: 'Claude Code was at its limit' }).success).toBe(true);
     expect(replyWhySchema.safeParse({ code: 'mood', detail: '' }).success).toBe(false);
   });
+});
+
+it('the words of a draft go to the check alone, and no more than a whole team holds', () => {
+  const check = orchestraRequestSchemas['team.check'];
+  expect(check.safeParse({ words: 'Deploy' }).success).toBe(true);
+  expect(check.safeParse({ words: 'Deploy', teamId: ID }).success).toBe(false);
+  expect(check.safeParse({ words: 'x'.repeat(TEAM_WORDS_MAX + 1) }).success).toBe(false);
+  // Twelve roles with everything filled in, as they began and as they are.
+  const role = TEAM_ROLE_LABEL_MAX + TEAM_PART_MAX + 5 * 100 + 200;
+  expect(2 * (TEAM_NAME_MAX + 100 + TEAM_ROLES_MAX * role)).toBeLessThan(TEAM_WORDS_MAX);
 });

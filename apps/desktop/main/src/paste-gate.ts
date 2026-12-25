@@ -52,19 +52,30 @@ type Tile = Pick<IpcRequest<'board.keep'>['tiles'][number], 'name' | 'content'>;
 /** What the person writes on a board: names, notes and the words of a diagram. A bot's tables, numbers and pages stand in its chat already. */
 const onBoard = (tile: Tile | IpcRequest<'board.change'>['changes'][number]): string => {
   const content = 'content' in tile ? tile.content : undefined;
-  const words = content?.kind === 'note' ? [content.text] : content?.kind === 'diagram' ? [...content.nodes.flatMap(({ label, group }) => [label, group]), ...content.links.map(({ label }) => label)] : [];
+  const words = content?.kind === 'note' ? [content.text] : content?.kind === 'diagram' ? [...content.nodes.flatMap(({ label, group }) => [label, group]), ...content.links.flatMap(({ label, from, to }) => [label, from, to])] : [];
   return all('name' in tile ? tile.name : undefined, ...words);
 };
 const name = (request: { readonly name?: Words }): Words => request.name;
 const account = ({ label, planName }: { readonly label?: Words; readonly planName?: Words | null }): Words => all(label, planName);
+/** The models a bot or a role of a team works with. */
+const models = (by: { readonly model?: Words | null; readonly lightModel?: Words | null; readonly fallbacks?: readonly { readonly model?: Words | null }[] | undefined; readonly backups?: readonly { readonly model?: Words | null }[] }): string =>
+  all(by.model, by.lightModel, ...[...(by.fallbacks ?? []), ...(by.backups ?? [])].map(({ model }) => model));
 const rule = ({ scope }: IpcRequest<'settings.addNeverRule'>): Words => scope.value;
 
 /**
  * Where a key has no place, so there is no "as it is": a name stands in every list, a skill is read
  * by every bot, a saved prompt is sent again and again, and a commit goes where others read it. A
- * plan with a key in it waits as it was; the person's yes belongs to its approval.
+ * plan with a key in it waits as it was; the person's yes belongs to its approval. The name of a model,
+ * a container or a variable is no place for one either, also where the words beside it may hold one.
  */
-const NEVER: { readonly [C in Exclude<IpcChannel, Held>]?: (request: IpcRequest<C>) => Words } = {
+const NEVER: { readonly [C in IpcChannel]?: (request: IpcRequest<C>) => Words } = {
+  'thread.create': ({ model }) => model ?? undefined,
+  'thread.setModel': ({ model }) => model ?? undefined,
+  'bot.create': models,
+  'bot.update': models,
+  'team.save': ({ roles }) => all(...roles.map(models)),
+  // Words of a draft that the window wants to keep on this computer: they are held against the same rules as a save.
+  'team.check': (request) => ('words' in request ? request.words : undefined),
   'thread.rename': (request: IpcRequest<'thread.rename'>): Words => request.title,
   'skills.draft': ({ title, instructions }: IpcRequest<'skills.draft'>): Words => all(title, instructions),
   'plan.save': text,
@@ -78,16 +89,16 @@ const NEVER: { readonly [C in Exclude<IpcChannel, Held>]?: (request: IpcRequest<
   'accounts.add': account,
   'accounts.update': account,
   'usage.setPlanPrice': account,
-  'machine.add': ({ draft }) => draft.name,
+  'machine.add': ({ draft }) => all(...Object.values(draft).filter((value) => typeof value === 'string')),
   'connection.connect': name,
-  'localMcp.preview': name,
+  'localMcp.preview': (request) => all(request.name, ...request.envNames),
+  'localMcp.pasteEnv': name,
+  'apiProviders.setModel': ({ model }) => model,
   'settings.addAskRule': rule,
   'settings.addNeverRule': rule,
   'worktree.commit': ({ message }) => message,
   'worktree.ask': (request) => ('title' in request ? all(request.title, request.body) : undefined),
 };
-
-const READS: Partial<Record<IpcChannel, unknown>> = { ...WORDS, ...NEVER };
 
 /** Throws when the words hold something shaped like a secret, unless the person said to send them as they are. */
 export function guardWords(words: string, secretOk?: true): void {
@@ -98,9 +109,9 @@ export function guardWords(words: string, secretOk?: true): void {
 
 /** Looks at a request before its handler runs. */
 export function guardRequest<C extends IpcChannel>(channel: C, request: IpcRequest<C>): void {
-  const wordsOf = (READS as Partial<Record<IpcChannel, (request: IpcRequest<C>) => Words>>)[channel];
-  const words = wordsOf?.(request);
-  if (words !== undefined) guardWords(words, (request as { readonly secretOk?: true }).secretOk);
+  const read = (from: object): string => (from as Partial<Record<IpcChannel, (request: IpcRequest<C>) => Words>>)[channel]?.(request) ?? '';
+  guardWords(read(NEVER));
+  guardWords(read(WORDS), (request as { readonly secretOk?: true }).secretOk);
 }
 
 /** The longest name a chat gets from its first message, as the window cuts it. */

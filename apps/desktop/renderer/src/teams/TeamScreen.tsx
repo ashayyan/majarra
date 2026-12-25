@@ -66,7 +66,7 @@ export function TeamScreen({ bridge, bots, onClose, onStarted, onAddBot }: TeamS
     return !saved || JSON.stringify(draftOf(saved)) !== JSON.stringify(now);
   };
   const unsaved = desks.filter((d) => d.history.past.length > 0 && isDirty(d.history));
-  useEffect(() => keepDesks(unsaved));
+  useEffect(() => keepDesks(bridge, unsaved));
 
   const show = (key: string, draft: TeamDraft) => {
     setDropped(null);

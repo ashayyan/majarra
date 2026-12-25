@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import { AS_SET, choiceWords, keepModel, keptModels, levelsOf, modelOptions, type ModelChoice } from '../src/chat/modelChoice';
+import { ModelPick } from '../src/chat/ModelPick';
 import { BOT_ENGINE_CHOICES, type BotEngineChoice, type MajarraBridge, type ThreadSummary } from '../src/bridge';
 import { engineName } from '../src/bots/engineNames';
-import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { readEngineFacts, type EngineFacts } from '../src/teams/engineFacts';
 import en from '../src/i18n/en.json';
 
@@ -166,5 +167,22 @@ describe('what the picker offers', () => {
     expect(keptModels.get()).toEqual([{ engine: 'codex', model: 'ok', effort: null }]);
     keepModel({ engine: 'codex', model: 'ok', effort: 'high' }, false);
     expect(keptModels.get()).toEqual([]);
+  });
+});
+
+describe('a key in the place of a model name', () => {
+  const KEY = ['gh', 'p_'].join('') + 'a1B2'.repeat(9);
+  it('is not kept on top, where it would stand on the disk', async () => {
+    const user = userEvent.setup();
+    const bridge = createMockBridge({ bots: SAMPLE_BOTS });
+    const pick = (model: string) => <ModelPick bridge={bridge} botId={null} choice={{ engine: 'codex', model, effort: null }} onPick={() => undefined} />;
+    const view = render(pick(KEY));
+    await user.click(modelChip());
+    await user.click(screen.getByRole('menuitemcheckbox'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(JSON.stringify({ ...localStorage })).not.toContain(KEY);
+    view.rerender(pick('gpt-5'));
+    await user.click(screen.getByRole('menuitemcheckbox'));
+    await waitFor(() => expect(JSON.stringify({ ...localStorage })).toContain('gpt-5'));
   });
 });

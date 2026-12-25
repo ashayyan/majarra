@@ -50,12 +50,17 @@ export const teamLiveSchema = z.strictObject({
 });
 export type TeamLive = z.output<typeof teamLiveSchema>;
 
+/** The names and parts of a whole team, as it began and as it is, fit in this. */
+export const TEAM_WORDS_MAX = 50_000;
+
 export const orchestraRequestSchemas = {
   // The team a chat works with; null turns it off.
   'thread.setTeam': z.strictObject({ threadId: z.uuid(), teamId: z.uuid().nullable() }),
   'team.check': z.union([
     z.strictObject({ teamId: z.uuid(), unattended: z.boolean() }),
     z.strictObject({ draft: teamDraftSchema, unattended: z.boolean() }),
+    // The words of a draft that is not saved: refused with SECRET_IN_TEXT when they hold a key.
+    z.strictObject({ words: z.string().max(TEAM_WORDS_MAX) }),
   ]),
   'team.live': z.strictObject({ threadId: z.uuid() }),
   'team.continue': z.strictObject({ teamRunId: z.uuid() }),

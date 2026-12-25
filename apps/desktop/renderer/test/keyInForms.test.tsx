@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { AccountsSection } from '../src/accounts/AccountsSection';
 import { OfferedApprovalCard } from '../src/approval/OfferedApprovalCard';
 import { YesRulesSection } from '../src/approval/YesRulesSection';
+import { BotEditor } from '../src/bots/BotEditor';
 import { BoardsScreen } from '../src/boards/BoardsScreen';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { CodePanel, useWorktree } from '../src/code/CodePanel';
@@ -129,6 +130,39 @@ describe('words a bot reads: move the key to the vault, or save them as they are
   });
 });
 
+describe('a new team that is used at once, with a key in it', () => {
+  const begin = async (name: string, message: string) => {
+    const all = bridgeOf();
+    const onStarted = vi.fn();
+    render(<TeamScreen bridge={all.bridge} bots={SAMPLE_BOTS} onClose={() => undefined} onStarted={onStarted} />);
+    await press(all.user, en.teamNew);
+    write(await screen.findByRole('textbox', { name: en.teamName }), name);
+    write(screen.getByRole('textbox', { name: en.teamGoal }), message);
+    await press(all.user, en.teamRun);
+    return { ...all, onStarted };
+  };
+
+  it('is saved once when the message goes as it is', async () => {
+    const { user, calls, onStarted } = await begin('Launch crew', WORDS);
+    await press(user, await screen.findByText(en.teamGoalSecret).then(() => en.teamGoalSecretOk));
+    await waitFor(() => expect(onStarted).toHaveBeenCalled());
+    expect(calls('team.save')).toHaveLength(1);
+    const ids = calls('team.run').map((p) => p.teamId);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(1);
+  });
+
+  it('is saved once when both the team and the message go as they are', async () => {
+    const { user, calls, onStarted } = await begin(KEY, WORDS);
+    await user.click(await screen.findByRole('button', { name: en.keySaveAsIs }));
+    await user.click(await screen.findByRole('button', { name: en.teamGoalSecretOk }));
+    await waitFor(() => expect(onStarted).toHaveBeenCalled());
+    // The first was refused.
+    expect(calls('team.save').map((p) => p.secretOk)).toEqual([undefined, true]);
+    expect(new Set(calls('team.run').map((p) => p.teamId)).size).toBe(1);
+  });
+});
+
 describe('a name or a note: the reason, and nothing is saved', () => {
   it('a room', async () => {
     const { bridge, user } = bridgeOf();
@@ -157,6 +191,26 @@ describe('a name or a note: the reason, and nothing is saved', () => {
     await press(user, en.accAddButton);
     expect(await screen.findByText(en.keyOutToSave)).toBeInTheDocument();
     expect(screen.queryByText(en.accSaveFailed)).toBeNull();
+  });
+
+  it('a bot and a team, when the yes to the words does not cover the name of a model', async () => {
+    const { bridge, user, calls } = bridgeOf({ fail: { 'bot.update': HELD, 'team.save': HELD } });
+    const view = render(<BotEditor bridge={bridge} bot={SAMPLE_BOTS[0] ?? null} bots={SAMPLE_BOTS} onDone={() => undefined} onClose={() => undefined} />);
+    write(screen.getByRole('textbox', { name: en.botNameLabel }), 'Deployer');
+    await press(user, en.botSave);
+    await user.click(await screen.findByRole('button', { name: en.keySaveAsIs }));
+    expect(await screen.findByText(en.keyOutToSave)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: en.keySaveAsIs })).toBeNull();
+    expect(calls('bot.update').map((p) => p.secretOk)).toEqual([undefined, true]);
+    view.unmount();
+
+    render(<TeamScreen bridge={bridge} bots={SAMPLE_BOTS} onClose={() => undefined} onStarted={() => undefined} />);
+    await press(user, en.teamNew);
+    write(await screen.findByRole('textbox', { name: en.teamName }), 'Launch');
+    await press(user, en.teamSave);
+    await user.click(await screen.findByRole('button', { name: en.keySaveAsIs }));
+    expect(await screen.findByText(en.keyOutToSave)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: en.keySaveAsIs })).toBeNull();
   });
 
   it('a machine', async () => {

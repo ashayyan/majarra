@@ -31,6 +31,7 @@ const ERROR_WORDS: Record<string, MessageKey> = {
   API_PROVIDER_CLIPBOARD_EMPTY: 'modelApiErrClipboardEmpty',
   API_PROVIDER_KEY_SHAPE: 'modelApiErrKeyShape',
   API_PROVIDER_VAULT_CLOSED: 'connErrNoVault',
+  SECRET_IN_TEXT: 'keyOutToSave',
   SECRET_STORE_UNAVAILABLE: 'connErrNoVault',
 };
 

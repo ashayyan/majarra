@@ -1,6 +1,6 @@
 /** A team that was not saved is still there after the app was closed, and the person can throw it away. */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import en from '../src/i18n/en.json';
 import { SAMPLE_TEAM } from '../src/mock/orchestra';
@@ -82,5 +82,48 @@ describe('a team that is not saved yet', () => {
     start();
     await waitFor(() => expect(screen.getByRole('button', { name: SAMPLE_TEAM.name })).toBeInTheDocument());
     expect(waiting()).toBeNull();
+  });
+
+  describe('with a key in it', () => {
+    const KEY = ['gh', 'p_'].join('') + 'a1B2'.repeat(9);
+    const onDisk = () => JSON.stringify(Object.values({ ...localStorage }));
+    const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    it('is never on the disk, and stays while the app runs', async () => {
+      const { user } = await draftOne('Deploy');
+      await waitFor(() => expect(onDisk()).toContain('Deploy'));
+      await user.click(nameField());
+      await user.paste(` ${KEY}`);
+      await waitFor(() => expect(onDisk()).not.toContain('Deploy'));
+      expect(onDisk()).not.toContain(KEY.slice(0, 12));
+      await user.keyboard('{Escape}');
+      expect(await goOn(`Deploy ${KEY}`)).toBeInTheDocument();
+      await settled();
+      expect(onDisk()).not.toContain(KEY.slice(0, 12));
+    });
+
+    it('is not taken for the words before it, also when main answers late', async () => {
+      const bridge = createMockBridge({ bots: SAMPLE_BOTS, delayMs: { 'team.check': 10 } });
+      const user = userEvent.setup();
+      render(<TeamScreen bridge={bridge} bots={SAMPLE_BOTS} onClose={vi.fn()} onStarted={vi.fn()} />);
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+      await user.click(await screen.findByRole('button', { name: en.teamNew }));
+      fireEvent.change(nameField(), { target: { value: 'Deploy' } });
+      fireEvent.change(nameField(), { target: { value: `Deploy ${KEY}` } });
+      await settled();
+      await settled();
+      expect(setItem.mock.calls.filter(([, value]) => value.includes(KEY))).toEqual([]);
+      expect(onDisk()).not.toContain(KEY);
+      setItem.mockRestore();
+    });
+
+    it('is on the disk again once the key is out', async () => {
+      const { user } = await draftOne('Deploy');
+      fireEvent.change(nameField(), { target: { value: `Deploy ${KEY}` } });
+      await waitFor(() => expect(onDisk()).not.toContain('Deploy'));
+      await user.clear(nameField());
+      await user.type(nameField(), 'Launch');
+      await waitFor(() => expect(onDisk()).toContain('Launch'));
+    });
   });
 });

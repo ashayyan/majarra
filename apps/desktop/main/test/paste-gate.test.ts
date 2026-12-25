@@ -11,6 +11,8 @@ const WORDS = `Deploy it with ${KEY}`;
 /** The same in a short name, and alone in a shorter one. */
 const SHORT = `Key ${KEY}`;
 const BARE = KEY;
+/** With letters, digits and underscores only, as the name of a variable takes. */
+const TOKEN = `${['gh', 'p_'].join('')}${'aB3dE5fG7h'.repeat(4)}`.slice(0, 40);
 
 const ROLE = { id: 'a', kind: 'custom', label: 'Writer', part: 'Write it', engine: 'claude', model: null, effort: null, botId: null, stage: 0, reviews: null, backups: [], capUsd: null, minutes: null };
 const TEAM = { name: 'Shop', style: 'work', quick: false, asks: 1, botId: ID };
@@ -90,6 +92,25 @@ const ALSO: readonly (readonly [string, object])[] = [
   ['board.change', { boardId: ID, changes: [{ op: 'content', tileId: ID, contentRev: 1, content: { ...DIAGRAM, links: [{ from: 'a', to: 'b', label: WORDS }] } }] }],
 ];
 
+const MACHINE = { kind: 'docker', name: 'Box', container: 'box', context: null, workdir: '/srv' };
+/** A place for a name of a model, a container or a variable: "as it is" does not go round these, also where the words beside them may hold a key. */
+const NAMES_ONLY: readonly (readonly [string, object])[] = [
+  ['thread.create', { title: 'Deploy', model: BARE }],
+  ['thread.setModel', { threadId: ID, model: BARE }],
+  ['bot.create', { name: 'Deployer', avatar: 'sky', model: BARE }],
+  ['bot.create', { name: 'Deployer', avatar: 'sky', lightModel: BARE }],
+  ['bot.update', { botId: ID, model: BARE }],
+  ['bot.update', { botId: ID, fallbacks: [{ engine: 'claude', model: BARE }] }],
+  ['team.save', { ...TEAM, roles: [{ ...ROLE, model: BARE }] }],
+  ['team.save', { ...TEAM, roles: [{ ...ROLE, backups: [{ engine: 'codex', model: BARE }] }] }],
+  ['team.check', { words: WORDS }],
+  ['apiProviders.setModel', { id: 'openai', model: BARE }],
+  ['machine.add', { draft: { ...MACHINE, container: BARE } }],
+  ['machine.add', { draft: { ...MACHINE, workdir: `/srv/${BARE}` } }],
+  ['localMcp.preview', { name: 'Notes', command: 'node', args: [], envNames: ['API_KEY', TOKEN], cwd: null }],
+  ['localMcp.pasteEnv', { id: 'local-0123456789ab', name: TOKEN }],
+];
+
 function app() {
   const handler = vi.fn<(payload: unknown) => Promise<unknown>>(() => Promise.resolve('sent'));
   const onError = vi.fn();
@@ -125,6 +146,15 @@ describe('the paste gate', () => {
     expect((await dispatch(channel, { ...payload, secretOk: true })).ok).toBe(false);
     expect(handler).not.toHaveBeenCalled();
     await expect(dispatch(channel, JSON.parse(JSON.stringify(payload).replace(KEY, 'care')))).resolves.toEqual({ ok: true, data: 'sent' });
+  });
+
+  it.each(NAMES_ONLY)('holds a key in the place of a name, whatever the person says: %s %o', async (channel, payload) => {
+    const { handler, dispatch } = app();
+    expect(ipcRequestSchemas[channel as IpcChannel].safeParse(payload).success).toBe(true);
+    await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'SECRET_IN_TEXT' } });
+    expect((await dispatch(channel, { ...payload, secretOk: true })).ok).toBe(false);
+    expect(handler).not.toHaveBeenCalled();
+    await expect(dispatch(channel, JSON.parse(JSON.stringify(payload).replace(BARE, 'care').replace(TOKEN, 'CARE')))).resolves.toEqual({ ok: true, data: 'sent' });
   });
 
   it.each(ALSO)('reads every place with words: %s %o', async (channel, payload) => {

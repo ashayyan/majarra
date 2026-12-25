@@ -135,6 +135,7 @@ const REFUSED: Readonly<Record<string, MessageKey>> = {
   ENGINE_NOT_CONNECTED: 'chatModelNotConnected',
   ENGINE_NOT_ALLOWED: 'chatModelNotAllowed',
   CHAT_NOT_ALLOWED: 'chatModelNotHere',
+  SECRET_IN_TEXT: 'keyOutToSave',
 };
 /** Why main did not take a pick, and what the chat stays on. */
 export function refusedWords(code: string, asked: ModelChoice, now: ModelChoice, forBot: boolean): string {

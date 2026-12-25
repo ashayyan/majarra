@@ -227,7 +227,9 @@ export function TeamEditor({ bridge, bots, history, step, dirty, saved, onBack, 
   const fail = (code: string, fallback: MessageKey) => setSay({ words: t(ERROR_TEXT[code] ?? fallback), bad: true });
 
   /** The team holds a key: the person takes it out, or says to save it as it is. */
-  const holdsKey = (asIs: () => void) => setSay({ words: t('teamSecret'), bad: true, action: { label: t('keySaveAsIs'), run: asIs } });
+  const holdsKey = (asIs: () => void, said?: true) =>
+    // A yes covers the words, never the name of a model.
+    setSay(said ? { words: t('keyOutToSave'), bad: true } : { words: t('teamSecret'), bad: true, action: { label: t('keySaveAsIs'), run: asIs } });
 
   /** Which role main refuses, and why. */
   const refusal = async (): Promise<string> => {
@@ -250,7 +252,7 @@ export function TeamEditor({ bridge, bots, history, step, dirty, saved, onBack, 
     const answer = await saveTeam(bridge, draft, roles, secretOk);
     if (!alive.current) return null;
     if (!answer.ok) {
-      if (answer.code === HELD) holdsKey(asIs);
+      if (answer.code === HELD) holdsKey(asIs, secretOk);
       else if (answer.code !== 'ENGINE_NOT_ALLOWED') fail(answer.code, 'teamErrorSave');
       else {
         const words = await refusal();
@@ -281,16 +283,22 @@ export function TeamEditor({ bridge, bots, history, step, dirty, saved, onBack, 
     }
     setDoing(how);
     setSay(null);
-    const team = await persist(() => void start(how, secretOk, true), teamOk);
+    const team = await persist(() => void latest.current(how, secretOk, true), teamOk);
     if (!alive.current) return;
     if (!team) return setDoing(false);
     const started = await (how === 'message' ? runTeam(bridge, team.id, goal, secretOk) : how === 'goal' ? startTeamGoal(bridge, team, goal, secretOk) : openTeamChat(bridge, team));
     if (!alive.current) return;
     setDoing(false);
     if (started.ok) return onStarted(typeof started.value === 'string' ? [started.value] : started.value.threadIds);
-    if (started.code === HELD) setSay({ words: t('teamGoalSecret'), bad: true, action: { label: t('teamGoalSecretOk'), run: () => void start(how, true) } });
+    if (started.code === HELD) setSay({ words: t('teamGoalSecret'), bad: true, action: { label: t('teamGoalSecretOk'), run: () => void latest.current(how, true) } });
     else fail(started.code, 'teamErrorRun');
   };
+
+  /** "Send it as it is" comes later: it goes with the team and the words as they are then. */
+  const latest = useRef(start);
+  useEffect(() => {
+    latest.current = start;
+  });
 
   // ---------- What else can be done with it ----------
 
@@ -329,7 +337,7 @@ export function TeamEditor({ bridge, bots, history, step, dirty, saved, onBack, 
     if (nextRoles === null) return;
     const answer = await saveTeam(bridge, next, nextRoles, secretOk);
     if (!alive.current) return;
-    if (!answer.ok && answer.code === HELD) return holdsKey(() => void raiseCap(roleId, cap, true));
+    if (!answer.ok && answer.code === HELD) return holdsKey(() => void raiseCap(roleId, cap, true), secretOk);
     if (!answer.ok) return fail(answer.code, 'teamErrorSave');
     step({ do: 'saved', from: next, to: draftOf(answer.value) });
     onSaved(answer.value);
