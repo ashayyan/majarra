@@ -141,6 +141,7 @@ import {
   endCutShortRuns,
   FolderSnapshots,
   MachineCopies,
+  pruneRegistryKeys,
   MachineExec,
   SecretEnvTools,
   withSecretTools,
@@ -821,6 +822,7 @@ if (!app.requestSingleInstanceLock()) {
     const godStartedPc = new Set<string>();
     let syncGodPc = (): void => undefined;
     const godFolder = path.join(app.getPath('userData'), 'god-mode');
+    const godSettings = path.join(godFolder, 'settings');
     const snapshots = new FolderSnapshots({ root: path.join(godFolder, 'copies') });
     const machineCopies = new MachineCopies({ exec: machineExec });
     const godSeal = await godSealKey(secrets).catch(() => {
@@ -836,7 +838,7 @@ if (!app.requestSingleInstanceLock()) {
       exec: machineExec,
       machineCopies,
       snapshots,
-      settingsFolder: path.join(godFolder, 'settings'),
+      settingsFolder: godSettings,
       folderOf,
       home: app.getPath('home'),
       temp: [app.getPath('temp')],
@@ -1767,7 +1769,7 @@ if (!app.requestSingleInstanceLock()) {
       godMode.beat();
       library.beat();
     }, 60_000).unref();
-    const pruneCopies = (): void => void snapshots.prune(GOD_COPIES_KEPT_MS).catch(() => log({ event: 'god-mode-prune-failed' }));
+    const pruneCopies = (): void => void Promise.all([snapshots.prune(GOD_COPIES_KEPT_MS), pruneRegistryKeys(godSettings, GOD_COPIES_KEPT_MS)]).catch(() => log({ event: 'god-mode-prune-failed' }));
     pruneCopies();
     loopInterval(pruneCopies, 24 * 3_600_000).unref();
     const deletes = createChatDelete({

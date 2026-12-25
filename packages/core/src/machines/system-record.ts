@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { lstat, mkdir, readdir, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { MachineExec } from './machine-exec.js';
 
@@ -454,4 +454,15 @@ export async function exportRegistryKeys(keys: readonly string[], folder: string
     if ((await run('reg.exe', ['export', key, kept, '/y'])) === 0) out.push({ key, kept });
   }
   return out;
+}
+
+/** Deletes the settings kept longer ago than this: `root` holds a folder for each session, and that one for each step. */
+export async function pruneRegistryKeys(root: string, olderThanMs: number, now: number = Date.now()): Promise<void> {
+  const foldersOf = async (dir: string): Promise<string[]> =>
+    (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory()).map((e) => path.join(dir, e.name));
+  for (const session of await foldersOf(root)) {
+    for (const step of await foldersOf(session)) if ((await lstat(step)).mtimeMs < now - olderThanMs) await rm(step, { recursive: true, force: true });
+    // Goes only when it is empty.
+    await rmdir(session).catch(() => undefined);
+  }
 }

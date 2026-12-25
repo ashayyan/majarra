@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { Machine } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MachineExec } from '../../src/machines/machine-exec.js';
-import { MachineCopies, exportRegistryKeys, type MachineCopy } from '../../src/machines/system-record.js';
+import { MachineCopies, exportRegistryKeys, pruneRegistryKeys, type MachineCopy } from '../../src/machines/system-record.js';
 import { onThisComputer } from './on-this-computer.js';
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
@@ -270,6 +270,31 @@ it("copies the person's registry keys on this PC to files", async () => {
       { key: 'hkcu\\environment', kept: path.join(root, 'keys', '1.reg') },
       { key: 'hkcu\\a" & del x', kept: path.join(root, 'keys', '4.reg') },
     ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('deletes kept settings after their time, and the folder of a session with none left', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'majarra-reg-'));
+  try {
+    const DAY = 86_400_000;
+    const now = Date.now();
+    const keep = (session: string, step: string, days: number): void => {
+      const dir = path.join(root, session, step);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, '1.reg'), 'x');
+      utimesSync(dir, new Date(now - days * DAY), new Date(now - days * DAY));
+    };
+    keep('old', 'a', 8);
+    keep('old', 'b', 9);
+    keep('mixed', 'a', 8);
+    keep('mixed', 'b', 6);
+    writeFileSync(path.join(root, 'note.txt'), 'not ours');
+    await pruneRegistryKeys(root, 7 * DAY, now);
+    expect(readdirSync(root).toSorted()).toEqual(['mixed', 'note.txt']);
+    expect(readdirSync(path.join(root, 'mixed'))).toEqual(['b']);
+    await expect(pruneRegistryKeys(path.join(root, 'none'), 7 * DAY, now)).resolves.toBeUndefined();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
