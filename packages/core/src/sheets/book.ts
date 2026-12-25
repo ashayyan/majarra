@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { type CellIn, SHEET_MOVE_LINES_MAX, SHEET_MOVES_MAX, type SheetBookView, type SheetCell, type SheetLine, type SheetOp, type SheetResponses } from '@majarra/shared';
+import { type CellIn, SHEET_MOVE_LINES_MAX, SHEET_MOVES_MAX, type SheetBookView, type SheetCell, type SheetLine, type SheetOp, type SheetResponses, type SheetSorted } from '@majarra/shared';
 import { type Area, type Box, boxesMeet, cellName, inBox, parseCell, sameName } from './address.js';
 import { FormulaReader, LOOP, type SheetCalc, UNREADABLE } from './calc-text.js';
 import { badOp, type Refused, type ValueOf } from './change.js';
@@ -60,7 +60,7 @@ export interface ReadCell {
   readonly stale: boolean;
 }
 
-export type Edited = { readonly ok: true; readonly touched: number } | Refused;
+export type Edited = { readonly ok: true; readonly touched: number; readonly sorted?: readonly SheetSorted[] } | Refused;
 type Opened = { readonly ok: true; readonly book: SheetBook } | { readonly ok: false; readonly problem: SheetProblem };
 
 /** What the service adds to the description: the ids and the state of the file on disk. */
@@ -269,7 +269,7 @@ export class SheetBook {
     }
     this.push(by, batch, made.steps, { book: made.book, clashes: left });
     this.#redo = [];
-    return { ok: true, touched: cellsIn(made.steps) };
+    return { ok: true, touched: cellsIn(made.steps), ...sortedIn(made.steps) };
   }
 
   /** Runs edits on a version of the book and works it out, or says why it cannot. */
@@ -288,7 +288,7 @@ export class SheetBook {
       }
       const applied = applyOp(book, op, op.op === 'sort' ? this.valuesFor(book) : undefined);
       if (!applied.ok) return refuse(applied);
-      steps.push({ op, before: book, after: applied.book, touched: applied.touched });
+      steps.push({ op, before: book, after: applied.book, touched: applied.touched, sorted: applied.sorted });
       book = applied.book;
       if (isContent(op)) for (const area of applied.touched) for (const place of formulasIn(book, area)) typed.push(place);
     }
@@ -635,7 +635,7 @@ export class SheetBook {
    * over it. Gives the bytes to write; `commit` follows once they are on disk, with no other edit in
    * between.
    */
-  prepare(ops: readonly SheetOp[], by: string, batch: string): { readonly ok: true; readonly bytes: Uint8Array; readonly touched: number } | Refused {
+  prepare(ops: readonly SheetOp[], by: string, batch: string): { readonly ok: true; readonly bytes: Uint8Array; readonly touched: number; readonly sorted?: readonly SheetSorted[] } | Refused {
     this.#ready = null;
     this.settle();
     const unsaved = this.unsaved();
@@ -670,7 +670,7 @@ export class SheetBook {
       return touched;
     };
     this.#ready = { bytes, commit };
-    return { ok: true, bytes, touched };
+    return { ok: true, bytes, touched, ...sortedIn(made.steps) };
   }
 
   /** The bytes of `prepare` are on disk. */
@@ -795,6 +795,12 @@ function formulasIn(book: Workbook, area: Area): { sheet: string; r: number; c: 
 }
 
 const cellsIn = (steps: readonly Step[]): number => steps.reduce((n, s) => n + s.touched.reduce((m, a) => m + (a.r2 - a.r1 + 1) * (a.c2 - a.c1 + 1), 0), 0);
+
+/** Which rows the sorts among these steps took, of sheets that hold more than them. */
+function sortedIn(steps: readonly Step[]): { sorted?: SheetSorted[] } {
+  const sorted = steps.flatMap((s) => s.sorted ?? []);
+  return sorted.length > 0 ? { sorted } : {};
+}
 
 const allMoved = (clashes: readonly Clash[], shifts: Shifts): Clash[] =>
   clashes.flatMap((clash) => [...shifts.values()].flat().reduce<Clash[]>((list, change) => list.flatMap((x) => moved(x, change)), [clash]));

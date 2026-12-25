@@ -436,13 +436,13 @@ describe('a sheet that cannot be changed all the way', () => {
     };
     expect(screen.queryByRole('button', { name: en.sheetAddSheet })).toBeNull();
     await menu(en.sheetSortA);
-    // The first row reads as headings, so it stays first.
-    await waitFor(() => expect(ops()).toEqual([{ op: 'sort', sheet: 'Cities', col: 1, dir: 'asc', header: true }]));
+    // The first row reads as headings, so it stays first: main tells that from the rows.
+    await waitFor(() => expect(ops()).toEqual([{ op: 'sort', sheet: 'Cities', col: 1, row: 2, dir: 'asc' }]));
     await waitFor(() => expect(words(2, 1)).toBe('Jeddah'));
     await user.click(button(fillTemplate(en.sheetMore, { name: 'Cities.csv' })));
     await user.click(screen.getByRole('menuitem', { name: en.sheetHeadsOff }));
     await menu(en.sheetSortZ);
-    await waitFor(() => expect(ops()).toEqual([{ op: 'sort', sheet: 'Cities', col: 1, dir: 'desc', header: false }]));
+    await waitFor(() => expect(ops()).toEqual([{ op: 'sort', sheet: 'Cities', col: 1, row: 2, dir: 'desc', firstRow: 'data' }]));
     await menu(en.sheetInsertBelow);
     await waitFor(() => expect(ops()).toEqual([{ op: 'insert', sheet: 'Cities', axis: 'row', at: 3, count: 1 }]));
     await menu(en.sheetInsertAfter);
@@ -451,5 +451,56 @@ describe('a sheet that cannot be changed all the way', () => {
     await waitFor(() => expect(ops()).toEqual([{ op: 'delete', sheet: 'Cities', axis: 'row', at: 2, count: 1 }]));
     await menu(fillTemplate(en.sheetDeleteCol, { name: 'A' }));
     await waitFor(() => expect(ops()).toEqual([{ op: 'delete', sheet: 'Cities', axis: 'col', at: 1, count: 1 }]));
+  });
+});
+
+describe('two lists on one sheet', () => {
+  const two = (mock: MajarraBridge, col: number) =>
+    mock.invoke('sheets.edit', {
+      token: SAMPLE_BOOK.token,
+      base: 3,
+      ops: [{ op: 'set', sheet: 'December', cells: [['Pets', 'Age'], ['Tom', 9], ['Rex', 4]].flatMap((line, r) => line.map((v, c) => ({ at: `${'ABCDEFG'[col + c] ?? ''}${String(r + (col === 0 ? 7 : 1))}`, v }))) }],
+    });
+  const sortAt = async (user: ReturnType<typeof userEvent.setup>, at: string, item: string) => {
+    const address = screen.getByRole('textbox', { name: en.sheetAddress });
+    await user.clear(address);
+    await user.type(address, `${at}{Enter}{Shift>}{F10}{/Shift}`);
+    await user.click(await screen.findByRole('menuitem', { name: item }));
+  };
+
+  it('sorts the one that was clicked, says which rows, and takes it back', async () => {
+    const { user, mock } = await open();
+    await act(async () => void (await two(mock, 0)));
+    await waitFor(() => expect(words(9, 1)).toBe('Rex'));
+    await sortAt(user, 'B8', en.sheetSortLow);
+    const said = fillTemplate(en.sheetSorted, { from: '8', to: '9' });
+    expect(await screen.findByText(said)).toHaveAttribute('role', 'status');
+    await waitFor(() => expect([words(2, 1), words(5, 1), words(7, 1), words(8, 1), words(9, 1)]).toEqual(['Rent', 'Total', 'Pets', 'Rex', 'Tom']));
+    await user.click(button(en.sheetUndoOne));
+    await waitFor(() => expect(words(8, 1)).toBe('Tom'));
+    expect(screen.queryByText(said)).toBeNull();
+  });
+
+  it('says that the cells beside a list stayed, and stops saying it after another change', async () => {
+    const { user, mock, grid } = await open();
+    await act(async () => void (await two(mock, 4)));
+    await waitFor(() => expect(words(3, 5)).toBe('Rex'));
+    await sortAt(user, 'F2', en.sheetSortLow);
+    const said = fillTemplate(en.sheetSortedBeside, { from: '2', to: '3', name: 'E:F' });
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    await waitFor(() => expect([words(2, 1), words(2, 5), words(3, 5)]).toEqual(['Rent', 'Rex', 'Tom']));
+    // Its Undo would take back this one instead.
+    grid.focus();
+    await user.keyboard('7{Enter}');
+    await waitFor(() => expect(screen.queryByText(said)).toBeNull());
+  });
+
+  it('says why nothing was sorted when a whole column is named', async () => {
+    const detail = 'Column A runs through more than one list: A1:C5 and A7:B9. Choose a cell in the one to sort.';
+    const { user, sent } = await open({ fake: (channel) => (channel === 'sheets.edit' ? { ok: false, problem: 'bad_op', detail } : undefined) });
+    await user.click(button(en.sheetColumnMore.replace('{name}', 'A')));
+    await user.click(await screen.findByRole('menuitem', { name: en.sheetSortZ }));
+    expect(await screen.findByText(detail)).toBeInTheDocument();
+    expect(sent('sheets.edit').at(-1)?.ops).toEqual([{ op: 'sort', sheet: 'December', col: 1, dir: 'desc' }]);
   });
 });

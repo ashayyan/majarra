@@ -25,7 +25,7 @@ import { SheetTabs } from './SheetTabs';
 import { useBook, type OpenBook } from './useBook';
 import { useSheetGrid, type Lost } from './useSheetGrid';
 import { useSum } from './useSum';
-import { counted, lockWords, problemWords, whyWords } from './words';
+import { counted, lockWords, problemWords, sortedWords, whyWords } from './words';
 
 const KIND_KEYS: Readonly<Record<SheetBook['kind'], MessageKey>> = { xlsx: 'sheetKindXlsx', xlsm: 'sheetKindXlsm', csv: 'fileViewFormatCsv', tsv: 'fileViewFormatTsv' };
 const NOTE_KEYS: Readonly<Record<SheetNote, MessageKey>> = {
@@ -103,7 +103,12 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
     view: filtered ?? null,
     heads: heads[tab.name] ?? null,
     readOnly: offered,
-    onChange: open.edit,
+    onChange: async (ops) => {
+      const answer = await open.edit(ops);
+      // What was said is about the change before this one, and so is its Undo.
+      if (answer.ok) setSaid(answer.sorted ? { text: sortedWords(t, answer.sorted), undo: true } : null);
+      return answer;
+    },
     onProblem: (text) => {
       setWhy(text);
       if (text !== null) setSaid(null);

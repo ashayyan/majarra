@@ -4,7 +4,7 @@ import * as disk from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { documentHolds, inspectDocument, SheetTools } from '@majarra/core';
-import type { SheetBookView } from '@majarra/shared';
+import { type SheetBookView, sheetResponseSchemas } from '@majarra/shared';
 import { NotFoundError } from '../src/ipc-router.js';
 import { sha256, SheetOriginals } from '../src/sheet-originals.js';
 import type { SheetService } from '../src/sheets.js';
@@ -80,6 +80,31 @@ describe('one file is one book', () => {
     at.chosen = path.join(at.documents, 'mine');
     expect(await sheets.save({ token: typed.token })).toMatchObject({ ok: true, book: { token: typed.token, name: 'mine.xlsx', savesAs: false, dirty: false } });
     expect(onDisk(path.join(at.documents, 'mine.xlsx'), 'Sheet1')).toEqual([['x']]);
+  });
+});
+
+describe('a sort on a sheet with two lists', () => {
+  const TWO = [['Item', 'Price'], ['Oak', 30], ['Ash', 10], ['Elm', 20], [], ['Income', 'Amount'], ['Salary', 7], ['Rent', 5]];
+  const sort = { op: 'sort' as const, sheet: 'One', col: 2, dir: 'asc' as const };
+  it('takes the one the person clicked, says which rows, and undo and Save leave the other alone', async () => {
+    const { file, book } = await at.opened(sheets, 'two.xlsx', workbook(TWO));
+    const made = await sheets.edit({ token: book.token, base: book.rev, ops: [{ ...sort, row: 3 }] });
+    expect(sheetResponseSchemas['sheets.edit'].safeParse(made).error).toBeUndefined();
+    expect(made).toMatchObject({ ok: true, sorted: [{ range: 'A2:B4', beside: false }] });
+    const sorted = [['Item', 'Price'], ['Ash', 10], ['Elm', 20], ['Oak', 30], [], ['Income', 'Amount'], ['Salary', 7], ['Rent', 5]];
+    await sheets.save({ token: book.token });
+    expect(onDisk(file)).toEqual(sorted);
+    await sheets.undo({ token: book.token });
+    await sheets.save({ token: book.token });
+    expect(onDisk(file)).toEqual(TWO);
+  });
+  it('is refused for a bot that names only the column, and done when it names a row', async () => {
+    const { file } = await at.opened(sheets, 'two.xlsx', workbook(TWO));
+    const none = await tool('edit', { path: 'two.xlsx', ops: [{ ...sort, header: true }] });
+    expect(none).toEqual({ isError: true, text: 'Nothing was changed: Column B runs through more than one list: A1:B4 and A6:B8. Choose a cell in the one to sort. A sort names its list by "row", the number of any row in it.' });
+    expect(onDisk(file)).toEqual(TWO);
+    expect((await tool('edit', { path: 'two.xlsx', ops: [{ ...sort, row: 7, header: true }] })).text).toContain('Only A7:B8 was sorted. The rest of the sheet stayed where it was. The file is saved.');
+    expect(onDisk(file)).toEqual([...TWO.slice(0, 6), ['Rent', 5], ['Salary', 7]]);
   });
 });
 

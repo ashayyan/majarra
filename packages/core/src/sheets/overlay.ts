@@ -1,4 +1,4 @@
-import type { CellIn, SheetOp } from '@majarra/shared';
+import type { CellIn, SheetOp, SheetSorted } from '@majarra/shared';
 import { type Area, type Box, boxName, cellName, parseBox, sameName } from './address.js';
 import type { Refused, ValueOf } from './change.js';
 import { applyOp, contentOf, isError, withErrors } from './edit.js';
@@ -14,6 +14,7 @@ export interface Step {
   readonly before: Workbook;
   readonly after: Workbook;
   readonly touched: readonly Area[];
+  readonly sorted?: SheetSorted | undefined;
 }
 
 /** One cell that two hands changed. The workbook holds theirs until the person chooses. */

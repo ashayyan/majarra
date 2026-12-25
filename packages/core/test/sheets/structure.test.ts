@@ -1,8 +1,8 @@
 /** Sheets Task 4: rows, columns and sheets move, and everything that points at them follows. */
 import { describe, expect, it } from 'vitest';
 import type { SheetOp } from '@majarra/shared';
-import { applyOp, cellName, lockOf, parseCell, type Workbook, writeZip } from '../../src/index.js';
-import { apply, calculator, cell, fixture, fixtureNames, hand, libreOffice, NS, open, partsOf, partText, rows, seeded, set, shown, SOFFICE } from './helpers.js';
+import { applyOp, boxName, cellName, lockOf, parseBox, parseCell, type Workbook, writeZip } from '../../src/index.js';
+import { apply, calculator, cell, fixture, fixtureNames, hand, libreOffice, made, NS, open, partsOf, partText, rows, seeded, set, shown, SOFFICE } from './helpers.js';
 
 const MADE = ['openpyxl.xlsx', 'libreoffice.xlsx'];
 const COSTS = 'Costs 2026';
@@ -223,27 +223,6 @@ describe('sort', () => {
     expect(nameOf(sorted, '_xlnm._FilterDatabase')).toBe("'Costs 2026'!$A$1:$E$6");
   });
 
-  /** One sheet, written as lines of cells: a text that starts with = is a formula. */
-  const made = (table: readonly (readonly (string | number | null)[])[], more: Parameters<typeof hand>[1] = {}, after = ''): Workbook =>
-    open(
-      hand(
-        rows(
-          table
-            .map((line, r) => {
-              const cells = line.map((v, c) => {
-                const at = cellName(r + 1, c + 1);
-                if (v === null) return '';
-                if (typeof v === 'number') return `<c r="${at}"><v>${String(v)}</v></c>`;
-                return v.startsWith('=') ? `<c r="${at}"><f>${v.slice(1).replaceAll('<', '&lt;')}</f></c>` : `<c r="${at}" t="inlineStr"><is><t>${v}</t></is></c>`;
-              });
-              return `<row r="${String(r + 1)}">${cells.join('')}</row>`;
-            })
-            .join(''),
-          after,
-        ),
-        more,
-      ),
-    );
   const LIST = [['Item', 'Price'], ['Oak', 30], ['Ash', 10], ['Elm', 20]] as const;
   const byPrice: SheetOp = { op: 'sort', sheet: 'One', col: 2, dir: 'asc', header: true };
   const column = (book: Workbook, letter: string, to: number) => Array.from({ length: to }, (_, i) => cell(book, 'One', `${letter}${String(i + 1)}`)).map((c) => (c?.f != null ? `=${c.f}` : (c?.v ?? null)));
@@ -350,11 +329,27 @@ describe('sort, for every fixture', () => {
       return out.sort();
     };
     const before = all(book);
-    for (const { name: sheet } of book.sheets.filter((s) => !lockOf(book, s))) {
-      for (const [col, dir] of [[1, 'desc'], [2, 'asc']] as const) {
-        const applied = applyOp(book, { op: 'sort', sheet, col, dir, header: true });
-        if (applied.ok) expect(all(applied.book), `${sheet} ${String(col)}`).toEqual(before);
-        else expect(applied.detail).toMatch(/table|merged|only part of the rows/);
+    const outside = (of: Workbook, sheet: string, range: string): string[] => {
+      const box = parseBox(range);
+      const out: string[] = [];
+      of.sheet(sheet)?.rows.each((row, n) => row.cells.forEach((c) => box && !(n >= box.r1 && n <= box.r2 && c.c >= box.c1 && c.c <= box.c2) && out.push(`${cellName(n, c.c)} ${c.k} ${String(c.s)} ${c.f === null ? String(c.v) : ''}`)));
+      return out;
+    };
+    const no = /table|merged|only part of the rows|more than one list: |^There are fewer than two rows to sort |^There is no list around /;
+    for (const s of book.sheets.filter((one) => !lockOf(book, one))) {
+      const { name: sheet, size } = s;
+      const ways = [[1, 'desc'], [2, 'asc']] as const;
+      const some = [Math.ceil(size.rows / 2), size.rows].filter((n) => n > 0);
+      for (const [col, dir] of ways) for (const where of [{ header: true }, ...new Set(some)].map((x) => (typeof x === 'number' ? { row: x } : x))) {
+        const applied = applyOp(book, { op: 'sort', sheet, col, dir, ...where });
+        if (!applied.ok) {
+          expect(applied.detail).toMatch(no);
+          continue;
+        }
+        expect(all(applied.book), `${sheet} ${String(col)} ${JSON.stringify(where)}`).toEqual(before);
+        // What it does not name stays where it was.
+        const [area] = applied.touched;
+        if (area) expect(outside(applied.book, sheet, applied.sorted?.range ?? boxName(area))).toEqual(outside(book, sheet, applied.sorted?.range ?? boxName(area)));
       }
     }
   });

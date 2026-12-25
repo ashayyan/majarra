@@ -67,6 +67,40 @@ function cellOf(sheet: MockSheet, v: CellIn, now?: MockCell | null): MockCell | 
   return { ...worked(sheet, v.f, now), ...bold };
 }
 
+/** The rows and columns, from 0, of the list a sort is about: it ends at an empty row or column, and a total under it stays. */
+export function listOf(sheet: MockSheet, op: SheetOp & { op: 'sort' }): { from: number; last: number; left: number; right: number; part: boolean; beside: boolean } | null {
+  const held = (r: number, c: number) => Boolean(sheet.rows[r]?.[c]);
+  const width = widthOf(sheet);
+  const column = op.col - 1;
+  const around = (row: number) => {
+    let [top, bottom, left, right] = [row, row, column, column];
+    const some = (r: number) => Array.from({ length: right - left + 3 }, (_, i) => left - 1 + i).some((c) => held(r, c));
+    const any = (c: number) => Array.from({ length: bottom - top + 1 }, (_, i) => top + i).some((r) => held(r, c));
+    for (let grew = true; grew; ) {
+      grew = false;
+      while (some(top - 1)) [top, grew] = [top - 1, true];
+      while (some(bottom + 1)) [bottom, grew] = [bottom + 1, true];
+      while (any(left - 1)) [left, grew] = [left - 1, true];
+      while (any(right + 1)) [right, grew] = [right + 1, true];
+    }
+    return { top, bottom, left, right };
+  };
+  const rows = sheet.rows.flatMap((_, r) => (held(r, column) ? [r] : []));
+  const asked = op.row === undefined ? rows[0] : op.row - 1;
+  if (asked === undefined) return null;
+  const { top, bottom, left, right } = around(asked);
+  // Which of two lists is meant is not for the mock to guess either.
+  if (op.row === undefined && rows.some((r) => r > bottom)) return null;
+  const cells = (r: number) => Array.from({ length: right - left + 1 }, (_, i) => sheet.rows[r]?.[left + i] ?? null);
+  const header = op.header ?? (top === 0 && op.firstRow ? op.firstRow === 'headings' : cells(top).every((c) => c?.k === 's'));
+  const from = Math.max(top + (header ? 1 : 0), sheet.frozenRows);
+  const last = cells(bottom).some((c) => c?.f?.startsWith('SUM(')) ? bottom - 1 : bottom;
+  if (from >= last) return null;
+  const beside = sheet.rows.slice(from, last + 1).some((r) => r.some((c, i) => c && (i < left || i > right)));
+  const part = beside || sheet.rows.some((r, i) => (i < from - 1 || i > last) && r.slice(0, width).some(Boolean));
+  return { from, last, left, right, part, beside };
+}
+
 /** Does one operation. Answers how many cells it touched, or null when the book cannot take it. */
 export function apply(sheets: MockSheet[], op: SheetOp): number | null {
   if (op.op === 'addSheet') {
@@ -109,17 +143,22 @@ export function apply(sheets: MockSheet[], op: SheetOp): number | null {
       return op.count;
     }
     case 'sort': {
-      const head = op.header ? sheet.rows.splice(0, 1) : [];
+      const list = listOf(sheet, op);
+      if (!list) return null;
+      const { from, last, left, right } = list;
+      const rows = sheet.rows.slice(from, last + 1);
       const by = op.dir === 'asc' ? 1 : -1;
       const key = (r: Row) => r[op.col - 1];
-      sheet.rows.sort((a, b) => {
+      const cells = rows.map((r) => Array.from({ length: right - left + 1 }, (_, i) => r[left + i] ?? null));
+      const order = rows.map((_, i) => i).sort((i, j) => {
+        const [a, b] = [rows[i] as Row, rows[j] as Row];
         const [x, y] = [key(a), key(b)];
         // Empty cells stay last either way.
         if (!x || !y) return Number(!x) - Number(!y);
         return by * (x.k === 'n' && y.k === 'n' ? valueOf(x) - valueOf(y) : x.t.localeCompare(y.t, 'en'));
       });
-      sheet.rows.unshift(...head);
-      return sheet.rows.length;
+      order.forEach((was, i) => (cells[was] as Row).forEach((cell, c) => (cell || (sheet.rows[from + i]?.length ?? 0) > left + c) && put(sheet, from + i, left + c, cell)));
+      return cells.length;
     }
     case 'fill': {
       const [from, to] = [area(op.from), area(op.to)];

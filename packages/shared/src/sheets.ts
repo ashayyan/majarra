@@ -28,7 +28,9 @@ export const sheetOpSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('insert'), sheet, axis, at: rowOrCol, count }),
   z.strictObject({ op: z.literal('delete'), sheet, axis, at: rowOrCol, count }),
   z.strictObject({ op: z.literal('move'), sheet, axis, from: rowOrCol, count, to: rowOrCol }),
-  z.strictObject({ op: z.literal('sort'), sheet, col, dir: z.enum(['asc', 'desc']), header: z.boolean() }),
+  // Sorts one list: the filled rows and columns around `row`, any row of it. Without a row the sheet may have only one with this column.
+  // header: whether the list's first row holds its headings; firstRow: what the person says the first row of the sheet is. Without them the rows themselves tell.
+  z.strictObject({ op: z.literal('sort'), sheet, col, row: rowOrCol.optional(), dir: z.enum(['asc', 'desc']), header: z.boolean().optional(), firstRow: z.enum(['headings', 'data']).optional() }),
   z.strictObject({ op: z.literal('fill'), sheet, from: cellRange, to: cellRange }),
   z.strictObject({ op: z.literal('format'), sheet, range: cellRange, format: z.enum(CELL_FORMATS).optional(), currency: z.string().regex(/^[A-Z]{3}$/).optional(), bold: z.boolean().optional() }),
   z.strictObject({ op: z.literal('width'), sheet, col, px: z.number().int().min(24).max(800) }),
@@ -101,7 +103,10 @@ export const sheetRequestSchemas = {
 } as const;
 
 const bad = z.strictObject({ ok: z.literal(false), problem: z.enum(SHEET_PROBLEMS), lock: z.enum(SHEET_LOCKS).optional(), detail: z.string().max(300).optional() });
-const edited = z.union([z.strictObject({ ok: z.literal(true), book: sheetBookSchema, touched: n }), bad]);
+/** The rows a sort put in order, when the sheet holds more than them. beside: cells next to them stayed where they were. */
+export const sheetSortedSchema = z.strictObject({ range: cellRange, beside: z.boolean() });
+export type SheetSorted = z.output<typeof sheetSortedSchema>;
+const edited = z.union([z.strictObject({ ok: z.literal(true), book: sheetBookSchema, touched: n, sorted: z.array(sheetSortedSchema).max(SHEET_OPS_MAX).optional() }), bad]);
 export const sheetResponseSchemas = {
   'sheets.create': z.strictObject({ book: sheetBookSchema }),
   'sheets.rows': z.strictObject({ rev: n, total: n, rows: z.array(z.strictObject({ n: rowOrCol, cells: z.array(sheetCellSchema.nullable()).max(SHEET_PAGE_COLS) })).max(SHEET_PAGE_ROWS) }),

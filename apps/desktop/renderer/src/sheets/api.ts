@@ -91,7 +91,12 @@ export interface SheetRefused {
   /** What main says about it, in plain words. */
   detail?: string;
 }
-export type SheetChanged = { ok: true; book: SheetBook; touched: number } | SheetRefused;
+/** The rows a sort put in order, of a sheet that holds more. beside: cells next to them stayed. */
+export interface SheetSorted {
+  range: string;
+  beside: boolean;
+}
+export type SheetChanged = { ok: true; book: SheetBook; touched: number; sorted?: SheetSorted[] } | SheetRefused;
 export type SheetFilter = BridgeRequests['sheets.view']['filters'][number];
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -192,7 +197,9 @@ async function ask<C extends BridgeChannel>(bridge: MajarraBridge, channel: C, p
 
 function changed(d: Record<string, unknown>): SheetChanged {
   const book = d.ok === true ? readBook(d.book) : null;
-  return book ? { ok: true, book, touched: count(d.touched) } : refused(d);
+  if (!book) return refused(d);
+  const sorted = list(d.sorted).flatMap((s) => (isRecord(s) && typeof s.range === 'string' ? [{ range: s.range, beside: s.beside === true }] : []));
+  return { ok: true, book, touched: count(d.touched), ...(sorted.length > 0 && { sorted }) };
 }
 
 export const editSheet = async (bridge: MajarraBridge, token: string, base: number, ops: SheetOp[]) => changed(await ask(bridge, 'sheets.edit', { token, base, ops }));

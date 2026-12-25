@@ -1,5 +1,5 @@
 import { SHEET_COL_MAX, SHEET_ROW_MAX } from '@majarra/shared';
-import { type Box, colName, colNumber, parseCell, sameName } from './address.js';
+import { type Box, boxesMeet, colName, colNumber, parseCell, sameName } from './address.js';
 
 /**
  * Reads a formula as the file holds it, piece by piece, so that only its references change when
@@ -280,11 +280,10 @@ export function shiftFormula(formula: string, home: string, change: Shift, names
   return next.join('');
 }
 
-/** The rows `from` to `last` of a sheet in another order. */
+/** The rows of a block of a sheet in another order. */
 export interface RowOrder {
   readonly sheet: string;
-  readonly from: number;
-  readonly last: number;
+  readonly box: Box;
   /** Where a row went; a row outside the sorted ones stays. */
   readonly to: (n: number) => number;
   /** Whether `Jan:Mar!A1` runs over the sheet. */
@@ -301,8 +300,9 @@ export function reorderFormula(formula: string, home: string, order: RowOrder, n
   for (const [i, t] of tokens.entries()) {
     out.push(t.text);
     if (t.t !== 'ref' || t.external || !t.rows || !(t.toSheet === null ? sameName(t.sheet ?? home, order.sheet) : order.within(t.sheet, t.toSheet))) continue;
-    const { r1, r2 } = boxOf(t);
-    if (r2 < order.from || r1 > order.last || (r1 <= order.from && r2 >= order.last)) continue;
+    const area = boxOf(t);
+    const { r1, r2 } = area;
+    if (!boxesMeet(area, order.box) || (r1 <= order.box.r1 && r2 >= order.box.r2)) continue;
     const by = order.to(r1) - r1;
     let together = true;
     for (let n = r1; n <= r2 && together; n++) together = order.to(n) - n === by;
@@ -310,7 +310,8 @@ export function reorderFormula(formula: string, home: string, order: RowOrder, n
     // `A2:INDEX(..)` and `OFFSET(A2, ..)` read cells around the one they name.
     const [before = '', after = ''] = [tokens[i - 1], tokens[i + 1]].map((n) => (n?.t === 'text' ? n.text.trim() : ''));
     const around = before.endsWith(':') || after.startsWith(':') || (before.endsWith('(') && /^OFFSET$/i.test(tokens[i - 2]?.text ?? ''));
-    if (!together || t.toSheet !== null || around) return { lost: t.text };
+    const split = area.c1 < order.box.c1 || area.c2 > order.box.c2;
+    if (!together || t.toSheet !== null || around || split) return { lost: t.text };
     const [a, b] = t.rows;
     out[i] = written(t, [{ ...a, n: a.n + by }, { ...b, n: b.n + by }], t.cols);
   }

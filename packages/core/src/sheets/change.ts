@@ -1,4 +1,4 @@
-import { type SHEET_LOCKS, SHEET_CELLS_MAX } from '@majarra/shared';
+import { type SHEET_LOCKS, SHEET_CELLS_MAX, type SheetSorted } from '@majarra/shared';
 import { type Area, inBox } from './address.js';
 import { XmlCells } from './cell-xml.js';
 import type { Cell, Row, RowTable } from './grid.js';
@@ -22,6 +22,8 @@ export interface Changed {
   readonly book: Workbook;
   /** The cells whose content or look is another one now. */
   readonly touched: readonly Area[];
+  /** Which rows a sort took, when the sheet holds more than them. */
+  readonly sorted?: SheetSorted;
 }
 
 /** What a formula came to when the file's own result may be out of date. */

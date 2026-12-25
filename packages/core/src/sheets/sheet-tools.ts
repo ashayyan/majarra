@@ -1,4 +1,4 @@
-import { CELL_FORMATS, cellIn, cellRange, SHEET_OPS_MAX, sheetOpSchema, type SheetOp } from '@majarra/shared';
+import { CELL_FORMATS, cellIn, cellRange, SHEET_OPS_MAX, sheetOpSchema, type SheetOp, type SheetSorted } from '@majarra/shared';
 import { z } from 'zod';
 import type { ServedTools } from '../browser/browser-tools.js';
 import type { BridgeCallContext } from '../mcp/mcp-bridge.js';
@@ -60,7 +60,7 @@ export interface SheetDesk {
   read(threadId: string, target: SheetTarget, ask: ReadAsk): Promise<{ readonly ok: true; readonly name: string; readonly unsaved: boolean; readonly text: string } | DeskProblem>;
   write(threadId: string, file: { readonly path: string; readonly sheets: readonly DeskSheet[]; readonly replace: boolean }): Promise<({ readonly ok: true } & DeskFile) | DeskProblem>;
   /** `saved` is false for a file outside the folder: the person sees the edit and saves it. */
-  edit(threadId: string, target: SheetTarget, ops: readonly SheetOp[]): Promise<({ readonly ok: true; readonly touched: number; readonly saved: boolean; readonly clashes: number } & DeskFile) | DeskProblem>;
+  edit(threadId: string, target: SheetTarget, ops: readonly SheetOp[]): Promise<({ readonly ok: true; readonly touched: number; readonly saved: boolean; readonly clashes: number; readonly sorted?: readonly SheetSorted[] } & DeskFile) | DeskProblem>;
 }
 
 type Result = { readonly text: string; readonly isError: boolean };
@@ -120,6 +120,7 @@ const TOOLS = [
     name: EDIT,
     description:
       `Edit a spreadsheet in place and keep the rest of it: set cells, append rows, insert, delete or move rows and columns, sort, fill, format, set widths, and add, rename or delete sheets. ${CELLS_NOTE} ` +
+      'A sort takes one list, which ends at an empty row or column; "row" is the number of any row of it and has to be there when the sheet has more than one list. ' +
       "A path edits a file in this chat's folder. A book id edits a file the person has open in this chat: they see the change and save it themselves. Read the sheet first, so the rows you name are the ones you mean.",
     inputSchema: schemaOf(editArgs),
   },
@@ -153,6 +154,7 @@ const why = ({ problem, lock, detail }: DeskProblem): string => (lock ? `${WHY[p
 const problems = (error: z.ZodError): string => error.issues.slice(0, 3).map((i) => `${i.path.map(String).join('.') || 'call'}: ${i.message}`).join('; ');
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 const proofOf = ({ proof }: DeskFile): string => (proof === null ? '' : ` Prove a job step with {"kind": "document", "path": ${JSON.stringify(proof)}}.`);
+const NAME_THE_LIST = ' A sort names its list by "row", the number of any row in it';
 const LEAVES = 'A formula may not reach another file, a program or the internet, and a HYPERLINK needs an https address in quotes';
 
 export class SheetTools {
@@ -218,10 +220,11 @@ export class SheetTools {
       if (leaves !== null) return nothing(`a formula leaves the file (${leaves}). ${LEAVES}`);
     }
     const edited = await this.desk.edit(threadId, target, parsed.data.ops);
-    if (!edited.ok) return nothing(why(edited));
+    if (!edited.ok) return nothing(`${why(edited)}${edited.problem === 'bad_op' && parsed.data.ops.some((op) => op.op === 'sort' && op.row === undefined) ? `.${NAME_THE_LIST}` : ''}`);
     return ok(
       [
         `Changed ${count(edited.touched, 'cell')} in ${JSON.stringify(edited.name)}.`,
+        ...(edited.sorted ?? []).map(({ range, beside }) => `Only ${range} was sorted. ${beside ? 'The cells beside it and the rest' : 'The rest'} of the sheet stayed where it was.`),
         edited.saved ? `The file is saved.${proofOf(edited)}` : 'The person sees the change as not saved yet. They save the file themselves, so tell them it waits.',
         ...(edited.clashes > 0 ? [`The person typed something else in ${count(edited.clashes, 'cell')} and chooses which to keep.`] : []),
       ].join(' '),

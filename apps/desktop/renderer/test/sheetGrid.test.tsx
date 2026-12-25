@@ -482,11 +482,19 @@ describe('the menu', () => {
     await waitFor(() => expect(ops().at(-1)).toEqual([{ op: 'width', sheet: 'December', col: 3, px: 124 }]));
     fireEvent.contextMenu(cell(3, 1), spot(3, 1));
     await user.click(await screen.findByRole('menuitem', { name: en.sheetSortA }));
-    await waitFor(() => expect(ops().at(-1)).toEqual([{ op: 'sort', sheet: 'December', col: 1, dir: 'asc', header: true }]));
+    await waitFor(() => expect(ops().at(-1)).toEqual([{ op: 'sort', sheet: 'December', col: 1, row: 3, dir: 'asc' }]));
     await waitFor(() => expect(words(2, 1)).toBe('Ads'));
     fireEvent.contextMenu(cell(3, 1), spot(3, 1));
     await user.click(await screen.findByRole('menuitem', { name: en.sheetDeleteRow.replace('{name}', '3') }));
     await waitFor(() => expect(ops().at(-1)).toEqual([{ op: 'delete', sheet: 'December', axis: 'row', at: 3, count: 1 }]));
+  });
+
+  it('sorts by a whole column without naming a cell', async () => {
+    const { user, ops } = await open();
+    await ready();
+    await user.click(screen.getByRole('button', { name: en.sheetColumnMore.replace('{name}', 'B') }));
+    await user.click(await screen.findByRole('menuitem', { name: en.sheetSortLow }));
+    await waitFor(() => expect(ops().at(-1)).toEqual([{ op: 'sort', sheet: 'December', col: 2, dir: 'asc' }]));
   });
 
   it('cuts and pastes, with the keys beside them', async () => {

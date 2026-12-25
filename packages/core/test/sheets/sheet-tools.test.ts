@@ -103,6 +103,20 @@ describe('the sheet tools', () => {
     expect([desk.write.mock.calls, desk.edit.mock.calls]).toEqual([[], []]);
   });
 
+  it('say which rows a sort took, and how to name one list of several', async () => {
+    const sort = { op: 'sort', sheet: 'One', col: 2, dir: 'asc' };
+    desk.edit.mockResolvedValue({ ok: true, name: 'costs.xlsx', proof: null, touched: 6, saved: true, clashes: 0, sorted: [{ range: 'A7:B9', beside: false }] });
+    expect((await call('edit', { path: 'costs.xlsx', ops: [{ ...sort, row: 8 }] })).text).toBe('Changed 6 cells in "costs.xlsx". Only A7:B9 was sorted. The rest of the sheet stayed where it was. The file is saved.');
+    expect(desk.edit).toHaveBeenLastCalledWith('t1', { path: 'costs.xlsx' }, [{ ...sort, row: 8 }]);
+    const detail = 'Column B runs through more than one list: A1:B4 and A6:B9. Choose a cell in the one to sort.';
+    desk.edit.mockResolvedValue(refused('bad_op', { detail }));
+    expect(await call('edit', { path: 'costs.xlsx', ops: [sort] })).toEqual({ isError: true, text: `Nothing was changed: ${detail} A sort names its list by "row", the number of any row in it.` });
+    expect((await call('edit', { path: 'costs.xlsx', ops: [{ ...sort, row: 8 }] })).text).toBe(`Nothing was changed: ${detail}`);
+    const described = (await tools.list(chat)).find((t) => t.name === 'sheets__edit');
+    expect(described?.description).toContain('"row" is the number of any row of it');
+    expect(JSON.stringify(described?.inputSchema)).toContain('"row":{"type":"integer"');
+  });
+
   it('say why the desk did nothing', async () => {
     desk.edit.mockResolvedValue(refused('sheet_locked', { lock: 'pivot' }));
     expect((await call('edit', { path: 'a.xlsx', ops: [edit] })).text).toContain('pivot table');

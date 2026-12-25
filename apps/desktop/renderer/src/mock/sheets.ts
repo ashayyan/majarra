@@ -1,9 +1,11 @@
 /** Sheets, the library and folders in the mock bridge (package 4): one sample book and a few made things. */
 import type { DocumentWordsView } from '../bridge';
 import type { SheetOp } from '../featureRequests';
+import type { SheetSorted } from '../sheets/api';
+import { areaName } from '../sheets/cells';
 import type { SheetLine } from '../sheets/lines';
 import { answer, fields, refuse, stamp, type MockPackage } from './packages';
-import { apply, kept, movesOf, numberCell as number, recount, widthOf, type MockCell, type MockFilter, type MockSheet } from './sheetBook';
+import { apply, kept, listOf, movesOf, numberCell as number, recount, widthOf, type MockCell, type MockFilter, type MockSheet } from './sheetBook';
 
 const BOOK = '5ee70000-0000-4000-8000-000000000001';
 const WORK = 'work';
@@ -140,7 +142,7 @@ export const createSheetsMock: MockPackage = ({ push, documents }) => {
   const folders = new Map([[WORK, structuredClone(ENTRIES)]]);
   const bad = (problem: string) => answer({ ok: false, problem });
   /** A new version of a book, told to whoever shows it. */
-  const changed = (b: Book, touched: number, { dirty = true, moved = new Map<string, SheetLine[] | null>(), by = null as string | null } = {}) => {
+  const changed = (b: Book, touched: number, { dirty = true, moved = new Map<string, SheetLine[] | null>(), by = null as string | null, sorted = [] as SheetSorted[] } = {}) => {
     b.rev += 1;
     b.dirty = dirty;
     b.moves.push(...[...moved].map(([sheet, lines]) => ({ rev: b.rev, sheet, own: by === null, lines })));
@@ -151,7 +153,7 @@ export const createSheetsMock: MockPackage = ({ push, documents }) => {
       if (moved.size > 0) v.rows = sheet ? kept(sheet, v.filters) : [];
     }
     push('files.changed', { kind: 'book', token: b.token, book: structuredClone(viewOf(b)), by, batch: null, touched });
-    return answer({ ok: true, book: viewOf(b), touched });
+    return answer({ ok: true, book: viewOf(b), touched, ...(sorted.length > 0 && { sorted }) });
   };
   const opened = (b: Book) => {
     books.set(b.token, b);
@@ -241,7 +243,10 @@ export const createSheetsMock: MockPackage = ({ push, documents }) => {
     const ops = p.ops as SheetOp[];
     const next = structuredClone(book.sheets);
     let touched = 0;
+    const sorted: SheetSorted[] = [];
     for (const op of ops) {
+      const list = op.op === 'sort' ? listOf(next.find((s) => s.name === op.sheet) ?? (next[0] as MockSheet), op) : null;
+      if (list?.part) sorted.push({ range: areaName({ top: list.from + 1, left: list.left + 1, bottom: list.last + 1, right: list.right + 1 }), beside: list.beside });
       const did = apply(next, op);
       if (did === null) return bad('bad_op');
       touched += did;
@@ -250,7 +255,7 @@ export const createSheetsMock: MockPackage = ({ push, documents }) => {
     if (by === null) book.undo.push({ sheets: book.sheets, ops });
     book.redo = [];
     book.sheets = next;
-    return changed(book, touched, { moved: movesOf(ops), by });
+    return changed(book, touched, { moved: movesOf(ops), by, sorted });
   };
 
   return (channel, payload) => {

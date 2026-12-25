@@ -4314,6 +4314,8 @@
   "sheetSortZ": "Sort Z to A",
   "sheetSortLow": "Sort low to high",
   "sheetSortHigh": "Sort high to low",
+  "sheetSorted": "Rows {from} to {to} are sorted. The rest of the sheet is as it was.",
+  "sheetSortedBeside": "Rows {from} to {to} are sorted in columns {name} only. The cells beside them stayed where they were.",
   "sheetFilterBy": "Filter by column {name}",
   "sheetInsertAbove": "Insert a row above",
   "sheetInsertAboveMany": "Insert {n} rows above",

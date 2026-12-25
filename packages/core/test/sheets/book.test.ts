@@ -261,8 +261,9 @@ describe('one open book', () => {
   it('comes back from its pending edits after a restart', () => {
     const start = newWorkbook([{ name: 'One', rows: [[1, { f: 'A1+1' }], [2]] }]);
     const of = sheetBook(start);
-    person(of, set('One', { A1: 7, C3: 'new' }), row('insert', 2));
-    person(of, { op: 'sort', sheet: 'One', col: 1, dir: 'desc', header: false });
+    person(of, set('One', { A1: 7, C3: 'new' }), row('insert', 1));
+    person(of, { op: 'sort', sheet: 'One', col: 1, row: 2, dir: 'asc', header: false });
+    expect(column(of, 'A', 3)).toEqual(['', '2', '7']);
     const again = sheetBook(start);
     person(again, ...(of.pending() ?? []));
     expect(open(again.bytes()).text(1e6)).toBe(open(of.bytes()).text(1e6));

@@ -94,7 +94,8 @@ export type SheetOp =
   | { op: 'append'; sheet: string; rows: CellIn[][] }
   | { op: 'insert' | 'delete'; sheet: string; axis: SheetAxis; at: number; count: number }
   | { op: 'move'; sheet: string; axis: SheetAxis; from: number; count: number; to: number }
-  | { op: 'sort'; sheet: string; col: number; dir: 'asc' | 'desc'; header: boolean }
+  /** row: any row of the list to sort; without it the sheet may have only one list. firstRow: what the person says row 1 is. */
+  | { op: 'sort'; sheet: string; col: number; row?: number; dir: 'asc' | 'desc'; header?: boolean; firstRow?: 'headings' | 'data' }
   | { op: 'fill'; sheet: string; from: string; to: string }
   | { op: 'format'; sheet: string; range: string; format?: 'general' | 'number' | 'money' | 'percent' | 'date' | 'text'; currency?: string; bold?: boolean }
   | { op: 'width'; sheet: string; col: number; px: number }

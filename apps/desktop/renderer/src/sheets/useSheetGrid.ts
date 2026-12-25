@@ -482,7 +482,12 @@ export function useSheetGrid({ bridge, book, tab, view, heads: asked = null, rea
     if (numbers) void lines(null, runs(numbers).reverse().slice(0, 100).map(([from, many]) => ({ op: 'delete', sheet, axis, at: from, count: many })));
   };
 
-  const sort = (col: number, dir: 'asc' | 'desc') => void lines(null, [{ op: 'sort', sheet, col, dir, header: heads > 0 }]);
+  /** The list around the cell; a whole column names none. What the first row is goes along only when the person said it. */
+  const sort = (col: number, dir: 'asc' | 'desc') => {
+    const row = selection.lines === 'col' ? undefined : numberOf(selection.at.row);
+    if (row === null) return onProblem(t('sheetStillReading'));
+    void lines(null, [{ op: 'sort', sheet, col, dir, ...(row !== undefined && { row }), ...(asked !== null && { firstRow: asked > 0 ? 'headings' : 'data' }) }]);
+  };
   const format: SheetGridState['format'] = (how) => {
     const chosen = usedArea(selection, reach);
     if (!filtered) return void change([{ op: 'format', sheet, range: areaName(chosen), ...how }]);

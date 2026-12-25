@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { CellIn, SheetOp } from '@majarra/shared';
-import { applyOp, openWorkbook, parseCell, readZip, SheetBook, type ValueOf, type Workbook, writeZip } from '../../src/index.js';
+import { applyOp, cellName, openWorkbook, parseCell, readZip, SheetBook, type ValueOf, type Workbook, writeZip } from '../../src/index.js';
 import { IronCalc } from '../../src/sheets/calc.js';
 
 const FIXTURES = path.join(import.meta.dirname, '../fixtures/sheets');
@@ -49,6 +49,28 @@ export function hand(sheet: string, more: { workbook?: string; parts?: Record<st
 }
 export const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
 export const rows = (data: string, after = ''): string => `<worksheet ${NS}><sheetData>${data}</sheetData>${after}</worksheet>`;
+
+/** One sheet, written as lines of cells: a text that starts with = is a formula. */
+export const made = (table: readonly (readonly (string | number | null)[])[], more: Parameters<typeof hand>[1] = {}, after = ''): Workbook =>
+  open(
+    hand(
+      rows(
+        table
+          .map((line, r) => {
+            const cells = line.map((v, c) => {
+              const at = cellName(r + 1, c + 1);
+              if (v === null) return '';
+              if (typeof v === 'number') return `<c r="${at}"><v>${String(v)}</v></c>`;
+              return v.startsWith('=') ? `<c r="${at}"><f>${v.slice(1).replaceAll('<', '&lt;')}</f></c>` : `<c r="${at}" t="inlineStr"><is><t>${v}</t></is></c>`;
+            });
+            return `<row r="${String(r + 1)}">${cells.join('')}</row>`;
+          })
+          .join(''),
+        after,
+      ),
+      more,
+    ),
+  );
 
 export const SOFFICE = ['/usr/bin/soffice', '/usr/local/bin/soffice'].find((p) => existsSync(p));
 /** Has LibreOffice work every formula out, where it would show the results a file came with. */

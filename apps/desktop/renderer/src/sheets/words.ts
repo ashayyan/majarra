@@ -1,6 +1,7 @@
 import { fillTemplate } from '../galaxy/model';
 import type { MessageKey } from '../i18n';
-import type { SheetCell, SheetLock, SheetProblem, SheetRefused } from './api';
+import type { SheetCell, SheetLock, SheetProblem, SheetRefused, SheetSorted } from './api';
+import { colName, readArea } from './cells';
 
 type T = (key: MessageKey) => string;
 
@@ -58,6 +59,19 @@ export function whyWords(t: T, cell: SheetCell | null | undefined): string | nul
     return [fillTemplate(t(WORD_KEYS[kind]), { word }), ...(like === undefined ? [] : [fillTemplate(t('sheetWhyLike'), { like })])].join(' ');
   }
   return cell.k === 'e' ? t(ERROR_KEYS[cell.t] ?? 'sheetWhyOther') : null;
+}
+
+/** Which rows a sort took, when the sheet holds more than them. */
+export function sortedWords(t: T, sorted: readonly SheetSorted[]): string {
+  return sorted
+    .flatMap(({ range, beside }) => {
+      const area = readArea(range);
+      if (!area) return [];
+      const { top, left, bottom, right } = area;
+      const name = left === right ? colName(left) : `${colName(left)}:${colName(right)}`;
+      return [fillTemplate(t(beside ? 'sheetSortedBeside' : 'sheetSorted'), { from: top.toLocaleString('en'), to: bottom.toLocaleString('en'), name })];
+    })
+    .join(' ');
 }
 
 /** "1 cell" or "24 cells". */

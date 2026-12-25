@@ -1,4 +1,4 @@
-import type { SheetOp, SheetResponses } from '@majarra/shared';
+import type { SheetOp, SheetResponses, SheetSorted } from '@majarra/shared';
 import { type BookInfo, type Edited, type Hand, SheetBook, type SheetDraft } from './book.js';
 import type { SheetCalc } from './calc-text.js';
 import type { Refused } from './change.js';
@@ -23,7 +23,7 @@ export interface BookNow {
   /** The unsaved edits as text; '' when there are none, null when they cannot be kept. */
   readonly draft: string | null;
 }
-export type Changed = { readonly ok: true; readonly touched: number; readonly now: BookNow } | Refused;
+export type Changed = { readonly ok: true; readonly touched: number; readonly sorted?: readonly SheetSorted[]; readonly now: BookNow } | Refused;
 export type HostOpened = { readonly ok: true; readonly now: BookNow; /** The draft could not be made again on this file. */ readonly draftRefused: boolean } | { readonly ok: false; readonly problem: SheetProblem };
 type Rows = SheetResponses['sheets.rows'];
 
@@ -104,7 +104,7 @@ export class BookHost {
   }
 
   /** A bot's edit of the file itself: these bytes go to the disk, and then `commit`. */
-  prepare(id: string, ask: { readonly ops: readonly SheetOp[]; readonly by: string; readonly batch: string }): { readonly ok: true; readonly bytes: Uint8Array; readonly touched: number } | Refused {
+  prepare(id: string, ask: { readonly ops: readonly SheetOp[]; readonly by: string; readonly batch: string }): ReturnType<SheetBook['prepare']> {
     return this.book(id).prepare(ask.ops, ask.by, ask.batch);
   }
 
@@ -163,7 +163,7 @@ export class BookHost {
   private changed(id: string, step: (book: SheetBook) => Edited): Changed {
     const book = this.book(id);
     const made = step(book);
-    return made.ok ? { ok: true, touched: made.touched, now: now(book) } : made;
+    return made.ok ? { ...made, now: now(book) } : made;
   }
 }
 

@@ -297,7 +297,8 @@ describe('the mock keeps what the person did', () => {
     await on('sheets.undo', { token });
     expect((await rows()).rows[4]?.cells[1]?.t).toBe('6,100');
     await on('sheets.edit', { token, base: 5, ops: [{ op: 'sort', sheet: 'December', col: 2, dir: 'desc', header: true }] });
-    expect((await rows()).rows.map((r) => r.cells[0]?.t)).toEqual(['Item', 'Total', 'Rent', 'Ads', 'Boxes']);
+    // As in main, the total under the list stays under it.
+    expect((await rows()).rows.map((r) => r.cells[0]?.t)).toEqual(['Item', 'Rent', 'Ads', 'Boxes', 'Total']);
     // Rows moved since then, so it would land on another one.
     expect(await on('sheets.edit', edit)).toEqual({ ok: false, problem: 'changed' });
     expect(await on('sheets.save', { token })).toMatchObject({ ok: true, book: { dirty: false } });

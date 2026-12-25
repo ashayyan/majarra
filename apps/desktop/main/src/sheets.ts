@@ -351,7 +351,7 @@ export class SheetService {
         const made = await this.#step(book, 'edit', ask);
         if (!made.ok) return made;
         this.#after(book, made.now, { by: bot, batch, touched: made.touched });
-        return { ok: true, name: book.name, proof: null, touched: made.touched, saved: false, clashes: made.now.info.clashes.length };
+        return { ok: true, name: book.name, proof: null, touched: made.touched, saved: false, clashes: made.now.info.clashes.length, ...(made.sorted && { sorted: made.sorted }) };
       }
       const seen = await this.#refresh(book);
       if (seen === 'gone') return refuse('gone');
@@ -367,7 +367,7 @@ export class SheetService {
         this.#after(book, now, { by: bot, batch, touched: ready.touched });
       } else await this.#refill(book);
       const made = own ? await this.#made(place, threadId) : { name: book.name, proof: this.#proof(place) };
-      return { ok: true, ...made, touched: ready.touched, saved: true, clashes: book.now.info.clashes.length };
+      return { ok: true, ...made, touched: ready.touched, saved: true, clashes: book.now.info.clashes.length, ...(ready.sorted && { sorted: ready.sorted }) };
     });
   }
 
@@ -561,7 +561,7 @@ export class SheetService {
       const made = this.#books.has(token) ? await work(book).catch(lost) : refuse('gone');
       if (!made.ok) return bad(made);
       this.#after(book, made.now, { touched: made.touched });
-      return { ok: true, book: this.#view(book), touched: made.touched };
+      return { ok: true, book: this.#view(book), touched: made.touched, ...(made.sorted && { sorted: [...made.sorted] }) };
     });
   }
 

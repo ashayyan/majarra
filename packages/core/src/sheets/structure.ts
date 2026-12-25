@@ -208,9 +208,9 @@ function moveColumns(sheet: Sheet, change: LineShift): RowTable {
 function sorted(book: Workbook, sheet: Sheet, op: Extract<SheetOp, { op: 'sort' }>, values?: ValueOf): Changed | Refused {
   const lock = lockOf(book, sheet);
   if (lock) return locked(lock);
-  const next = sortRows(book, sheet, op, values);
-  if (!next) return changed(book, []);
-  return changed(next.book.with({ reformed: book.reformed || hasFormulas(book) }), [next.area]);
+  const { book: next, area, sorted: rows } = sortRows(book, sheet, op, values);
+  const made = area ? changed(next.with({ reformed: book.reformed || hasFormulas(book) }), [area]) : changed(book, []);
+  return made.ok && rows ? { ...made, sorted: rows } : made;
 }
 
 function rename(book: Workbook, sheet: Sheet, name: string): Changed | Refused {
