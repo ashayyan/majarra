@@ -93,6 +93,49 @@ test('without a key to check it with, a session does not outlive the app', async
   expect((await reportOf(launched.page, id)).ended).toBe('broken_seal');
 });
 
+test('God mode that is on opens its report, and turned on again it keeps the step that waits', async () => {
+  test.setTimeout(120_000);
+  mkdirSync(path.join(profileDir, 'workspace'));
+  for (const file of ['notes.md', 'summary.md']) writeFileSync(path.join(profileDir, 'workspace', file), 'Made\n');
+  launched = await launchApp({ fakeScript: 'goal', profileDir });
+  const { page } = launched;
+  await useWideLayout(page);
+  const door = async (): Promise<void> => {
+    await page.getByRole('button', { name: new RegExp(`^${say('chatModeLabel')}`) }).click();
+    await page.getByRole('menu').getByText(say('godOpen'), { exact: true }).click();
+  };
+  const form = page.getByRole('dialog');
+  const turnOn = async (goal?: string): Promise<void> => {
+    if (goal !== undefined) await form.getByRole('textbox', { name: say('godGoal') }).fill(goal);
+    await form.getByRole('textbox', { name: say('godPhraseLabel', { phrase: say('godPhrase') }) }).fill(say('godPhrase'));
+    await form.getByRole('button', { name: say('godOn'), exact: true }).click();
+    await expect(form).toHaveCount(0);
+  };
+  await door();
+  await turnOn('Write up the orders of the shop');
+  const [first] = await sessions(page);
+  const step = page.locator('.god-parked').filter({ hasText: 'Sign in to the shop' });
+  await expect(step).toHaveCount(1, { timeout: 60_000 });
+
+  // On already: the same way leads to the report, and nothing starts over.
+  const live = page.getByRole('heading', { name: say('godReportLive'), exact: true });
+  await door();
+  await expect(form).toHaveCount(0);
+  await expect(live).toBeFocused();
+  expect((await sessions(page)).map((s) => s.id)).toEqual([first?.id]);
+
+  await page.getByRole('button', { name: say('godBarStop'), exact: true }).first().click();
+  await expect.poll(() => sessions(page)).toEqual([]);
+  await door();
+  await turnOn();
+  const [second] = await sessions(page);
+  expect(second?.id).not.toBe(first?.id);
+  await expect(live).toBeVisible();
+  await expect(step).toHaveCount(1);
+  expect((await reportOf(page, second?.id ?? '')).entries.filter((e) => e.kind === 'parked')).toMatchObject([{ itemPosition: 1, parked: 'login' }]);
+  expect((await reportOf(page, first?.id ?? '')).entries.filter((e) => e.kind === 'parked')).toEqual([]);
+});
+
 test('Never on a question stops the step the next time, names the rule and leads to it in Settings', async () => {
   launched = await launchApp({ fakeScript: 'approval', profileDir });
   const { page } = launched;
