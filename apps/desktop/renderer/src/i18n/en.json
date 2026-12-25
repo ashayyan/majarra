@@ -2943,7 +2943,7 @@
   "chatDeleteRoutine": "The routine {name} writes in this chat.",
   "chatDeleteFact": "Also forget the one thing learned in it",
   "chatDeleteFacts": "Also forget the {count} things learned in it",
-  "chatDeleteStays": "What stays: files and boards it made, usage totals, the logbook, and what the engine keeps in its own logs.",
+  "chatDeleteStays": "What stays: files and boards it made, usage totals, the logbook, what the engine keeps in its own logs, and the copies of your data that Majarra made before an update. A copy goes when there are three newer ones.",
   "chatDeleteUndo": "You have 30 seconds to undo it.",
   "chatDeleteYes": "Delete chat",
   "chatDeleteNo": "Keep it",
