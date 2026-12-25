@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ALLOW_RULES_MAX, ALLOW_VALUE_MAX, type AllowRule, type AllowRuleEffect, type AllowScope } from '@majarra/shared';
+import { findPastedSecrets } from '../secrets/paste-guard.js';
 
 /**
  * Always allow (P12-L2): the narrow scope a step falls in, and the store of rules the person
@@ -86,9 +87,14 @@ function hostOf(raw: unknown): string | null {
 /**
  * The scope a step falls in, or null when it cannot be scoped safely: a command that chains,
  * pipes or deletes, a runner with no script, a git step that throws work away, a page address
- * that is not http(s), or an input that is not an object.
+ * that is not http(s), an input that is not an object, or a step that names itself with a key.
  */
 export function allowScopeFor(tool: string, input: unknown): AllowScope | null {
+  const scope = scopeOf(tool, input);
+  return scope && scopeHoldsKey(scope) ? null : scope;
+}
+
+function scopeOf(tool: string, input: unknown): AllowScope | null {
   if (tool === '' || tool.length > 128) return null;
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
   const fields = input as Record<string, unknown>;
@@ -103,6 +109,9 @@ export function allowScopeFor(tool: string, input: unknown): AllowScope | null {
   }
   return { kind: 'tool', tool, value: '' };
 }
+
+/** Whether the words of a scope hold a key: a rule stands in a file, on the card and in Settings. */
+export const scopeHoldsKey = ({ tool, value }: AllowScope): boolean => findPastedSecrets(`${tool}\n${value}`).length > 0;
 
 export const sameScope = (a: AllowScope, b: AllowScope): boolean => a.kind === b.kind && a.tool === b.tool && a.value === b.value;
 

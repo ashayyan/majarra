@@ -762,7 +762,9 @@ export class PolicyEngine {
       if (yesRules[action.cls] === 'ask') return undefined;
     }
     const scope = allowScopeFor(call.tool, call.input);
-    return scope ? { botId: policy.botId ?? null, scope } : undefined;
+    // A rule is written to a file and read out on the card: none is made of a step that names itself with a key.
+    const masked = allowScopeFor(this.#redactor.text(call.tool), this.redactInput(call.input));
+    return scope && masked && sameScope(scope, masked) ? { botId: policy.botId ?? null, scope } : undefined;
   }
 
   /** A saved rule for this bot covers the scope. A store that throws covers nothing. */

@@ -309,7 +309,7 @@ export {
 } from './policy/approval-policy.js';
 export { classifyConnectorCall, classifyConnectorTool, connectorTool, invitesOthers, toolWords, type ConnectorKind } from './policy/connector-policy.js';
 export { EARLIER_YES_MS } from './policy/earlier-yes.js';
-export { allowScopeFor, ANY as ANY_TOOL_OR_BOT, sameScope, MemoryAllowRules, type AllowRuleStore } from './policy/always-allow.js';
+export { allowScopeFor, ANY as ANY_TOOL_OR_BOT, sameScope, scopeHoldsKey, MemoryAllowRules, type AllowRuleStore } from './policy/always-allow.js';
 export { ownDataTool } from './policy/own-tools.js';
 export { findPrivateData, isPublicPost, publicPostFindings } from './policy/public-check.js';
 export {
