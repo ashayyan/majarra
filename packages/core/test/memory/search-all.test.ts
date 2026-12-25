@@ -1,8 +1,11 @@
 /** The person's own search over all their chats, beside the bots' search, which keeps its limits. */
+import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { chatHitSchema } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { itemPrompt, planPrompt } from '../../src/jobs/job-protocol.js';
 import { SessionSearch } from '../../src/memory/session-search.js';
+import { withUntrustedContext } from '../../src/orchestrator/orchestrator.js';
 import { BotStore, RoomStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 
 let db: DatabaseSync;
@@ -122,5 +125,76 @@ describe('SessionSearch.searchAll', () => {
     // Only the newest matches of a word that is everywhere are ranked; anything rarer is found however old it is.
     db.prepare("UPDATE message_fts SET search_text = 'common lantern' WHERE message_id = 'm0'").run();
     expect(find('common lantern').map((h) => h.messageId)).toEqual(['m0']);
+  });
+});
+
+describe('what Majarra writes for a bot', () => {
+  const GOAL = 'Put the lantern shop online';
+  const NOTES = 'Up.\n\n```majarra-chose\n{"question": "Which format", "choice": "Markdown"}\n```\n\n```majarra-done\n{}\n```';
+  const briefOf = (label: string): string =>
+    withUntrustedContext(`You are ${label} in the team "Lantern crew". Do the work.\n\nThe words of the person:\n${GOAL}\n\nYour answer goes to Merger.`, { source: 'the team "Lantern crew"', text: 'The chat so far', brief: true });
+  const reply = (threadId: string, text: string): void => {
+    db.prepare("INSERT INTO message (id, thread_id, role, text, created_at) VALUES (?, ?, 'assistant', ?, ?)").run(randomUUID(), threadId, text, new Date((tick += 1000)).toISOString());
+  };
+  const roleChat = (label: string, parent: string): string => {
+    const id = chat(`Helper: ${label} (for ${threads.summary(parent)?.title ?? ''})`, briefOf(label));
+    db.prepare("INSERT OR IGNORE INTO model_team_run (id, thread_id, team_json, prompt_hash, status, started_at) VALUES (?, ?, '{}', ?, 'done', 'x')").run(`t-${parent}`, parent, 'a'.repeat(64));
+    db.prepare("INSERT INTO model_team_role_run (team_run_id, position, role_json, thread_id, estimate_json, status, state) VALUES (?, (SELECT COUNT(*) FROM model_team_role_run), '{}', ?, '{}', 'done', 'done')").run(`t-${parent}`, id);
+    return id;
+  };
+  const goalChat = (): string => {
+    const step = itemPrompt({ goal: GOAL, title: 'Build the pages', evidence: { kind: 'file', path: 'a.html' }, position: 0, total: 2 });
+    const id = chat('Shop', planPrompt(GOAL, []), planPrompt(GOAL, [], { retry: true }), step, step);
+    reply(id, NOTES);
+    return id;
+  };
+
+  it('is never found, and a goal is found once as the sentence of the person', () => {
+    const id = goalChat();
+    roleChat('Builder', id);
+    expect(find('lantern').map((h) => [h.threadId, h.role, h.snippet])).toEqual([[id, 'user', GOAL]]);
+    for (const query of ['majarra', 'chose', 'evidence', 'team crew', 'instructions', 'break it into']) expect(find(query).filter((h) => h.messageId !== null), query).toEqual([]);
+    expect(find('markdown').map((h) => h.snippet)).toEqual(['Up. Which format: Markdown']);
+  });
+
+  it('goes out of an index an earlier version made, and what the person said stays', () => {
+    const id = goalChat();
+    roleChat('Builder', id);
+    chat('Mine', 'The person\'s goal is a lantern');
+    // As it was: every message word for word.
+    db.exec("INSERT INTO message_fts (rowid, search_text, message_id) SELECT rowid, lower(text), id FROM message");
+    db.exec('UPDATE message_fts_state SET last_rowid = (SELECT MAX(rowid) FROM message)');
+    expect(new SessionSearch(db).searchAll({ query: 'lantern', archived: false, limit: 20 }).map((h) => [h.title, h.snippet]).sort()).toEqual([
+      ['Mine', "The person's goal is a lantern"],
+      ['Shop', GOAL],
+    ]);
+    expect(find('majarra')).toEqual([]);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM message_fts').get()).toEqual({ n: 3 });
+  });
+
+  it("the chats of a team and of helpers count as part of the chat they work for", () => {
+    const top = chat('Shop', 'hello');
+    const other = chat('Garden', 'a compass here');
+    for (const label of ['Planner', 'Builder', 'Reviewer', 'Merger', 'Tester']) {
+      const id = roleChat(label, top);
+      reply(id, 'compass compass');
+      reply(id, 'compass');
+    }
+    const hits = find('compass');
+    expect(hits).toHaveLength(4);
+    expect(hits.filter((h) => h.threadId === other)).toHaveLength(1);
+    // By name: the chat itself, not each chat that carries its title.
+    expect(find('shop').filter((h) => h.messageId === null).map((h) => h.threadId)).toEqual([top]);
+    expect(find('for shop').filter((h) => h.messageId === null)).toHaveLength(1);
+  });
+
+  it("a task a bot gave its helper is the bot's, and what the person wrote there is theirs", () => {
+    const top = chat('Top', 'hello');
+    const helper = chat('Helper', 'Count the anchors', 'also the small anchors');
+    db.prepare("INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, title, status, created_at, updated_at) VALUES ('d', ?, ?, 'x', 'done', 'x', 'x')").run(top, helper);
+    expect(find('anchors').map((h) => [h.role, h.snippet]).sort()).toEqual([
+      ['assistant', 'Count the anchors'],
+      ['user', 'also the small anchors'],
+    ]);
   });
 });

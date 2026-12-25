@@ -9,6 +9,7 @@ import {
   botBlockSchema,
   clarifySchema,
   planSchema,
+  readBlocks,
   type BlockKind,
   type BotBlock,
   type Evidence,
@@ -37,26 +38,22 @@ export type BotSignal =
   | { readonly kind: 'clarify'; readonly questions: readonly string[] }
   | { readonly kind: 'none' };
 
-const FENCE = /```majarra-(plan|done|blocked|clarify)[ \t]*\r?\n([\s\S]*?)```/g;
-
 /** The last majarra block of a reply, checked; `none` when there is none or it does not parse. */
 export function readSignal(reply: string): BotSignal {
-  const blocks = [...reply.matchAll(FENCE)];
-  const last = blocks.at(-1);
+  const last = readBlocks(reply, ['plan', 'done', 'blocked', 'clarify']).at(-1);
   if (!last) return { kind: 'none' };
-  const body = (last[2] ?? '').trim();
-  if (last[1] === 'done') return { kind: 'done' };
+  if (last.name === 'done') return { kind: 'done' };
   let json: unknown;
   try {
-    json = JSON.parse(body);
+    json = JSON.parse(last.body);
   } catch {
     return { kind: 'none' };
   }
-  if (last[1] === 'plan') {
+  if (last.name === 'plan') {
     const plan = planSchema.safeParse(json);
     return plan.success ? { kind: 'plan', plan: plan.data } : { kind: 'none' };
   }
-  if (last[1] === 'clarify') {
+  if (last.name === 'clarify') {
     const clarify = clarifySchema.safeParse(json);
     return clarify.success ? { kind: 'clarify', questions: clarify.data.questions } : { kind: 'none' };
   }
@@ -74,7 +71,6 @@ export interface Choice {
 
 /** Most choices taken from one reply. */
 const CHOICES_MAX = 10;
-const CHOSE = /```majarra-chose[ \t]*\r?\n([\s\S]*?)```/g;
 const choiceSchema = z.object({
   question: z.string().trim().min(1).max(300),
   choice: z.string().trim().min(1).max(300),
@@ -85,7 +81,7 @@ const choiceSchema = z.object({
 /** The choices a reply tells of, in order. They stand anywhere in it, beside the one block that ends it. */
 export function readChoices(reply: string): Choice[] {
   const out: Choice[] = [];
-  for (const [, body = ''] of reply.matchAll(CHOSE)) {
+  for (const { body } of readBlocks(reply, ['chose'])) {
     let json: unknown;
     try {
       json = JSON.parse(body);

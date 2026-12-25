@@ -1,4 +1,4 @@
-import type { ModelTeam, TeamRole, TeamRoleKind } from '@majarra/shared';
+import { botTurn, replyText, type ModelTeam, type TeamRole, type TeamRoleKind } from '@majarra/shared';
 import type { EnginePicture, HistoryTurn } from '../engines/types.js';
 
 /**
@@ -71,11 +71,25 @@ export interface RoleBrief {
 const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 const names = (roles: readonly TeamRole[]): string => roles.map((r) => r.label).join(', ');
 
+/** A turn of the chat as a brief quotes it: a goal is the person's sentence, and what Majarra told a bot, or was told, stays out. */
+function saidIn({ role, text, speaker }: HistoryTurn): { readonly line: string; readonly byMajarra: boolean } | null {
+  if (role === 'assistant') {
+    const said = replyText(text).trim();
+    return said === '' ? null : { line: `${speaker ?? 'The assistant'}: ${cut(said, HISTORY_TURN_MAX)}`, byMajarra: false };
+  }
+  const turn = botTurn(text);
+  if (turn === null) return { line: `The person: ${cut(text.trim(), HISTORY_TURN_MAX)}`, byMajarra: false };
+  if (turn.kind === 'plan') return { line: `The person: ${cut(turn.goal.trim(), HISTORY_TURN_MAX)}`, byMajarra: true };
+  return turn.kind === 'step' ? { line: `Majarra: Step ${turn.n} of ${turn.total}: ${turn.title}`, byMajarra: true } : null;
+}
+
 function historyText(history: readonly HistoryTurn[]): string {
   const lines: string[] = [];
   let size = 0;
-  for (const turn of [...history].reverse()) {
-    const line = `${turn.role === 'user' ? 'The person' : (turn.speaker ?? 'The assistant')}: ${cut(turn.text.trim(), HISTORY_TURN_MAX)}`;
+  const said = history.flatMap((turn) => saidIn(turn) ?? []);
+  // A goal or a step that was sent again for another try is said once.
+  const once = said.filter((s, i) => !s.byMajarra || said.findIndex((e) => e.line === s.line) === i);
+  for (const { line } of once.reverse()) {
     size += line.length;
     if (size > HISTORY_MAX) break;
     lines.unshift(line);
@@ -119,7 +133,7 @@ export function roleBrief(input: {
       : `Your answer goes to ${names(next)}, not straight to the person. Give what they need.`;
   const lines = [
     `You are ${role.label} in the team "${team.name}". ${rolePart(role)}`,
-    `The words of the person:\n${turn.text}`,
+    `${turn.phase === 'step' ? 'The step of the goal to work on' : 'The words of the person'}:\n${turn.text}`,
     ...(beside.length > 0 ? [`${names(beside)} work beside you on other parts. Do only your own part.`] : []),
     ...(notes.length > 0 ? [`${notes.map((n) => n.from).join(', ')} sent your work back. Fix what the notes below ask for and give the whole new version.`] : []),
     ...(role.reviews !== null && near.length > 0
