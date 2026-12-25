@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon, type LineIconName } from '../icons/LineIcon';
 import { RowMenu } from '../states/RowMenu';
@@ -131,7 +132,7 @@ export function SkillsSection({
     const result = await draftSkill(bridge, instructions);
     setBusy(false);
     if (!result.ok || result.value === null) {
-      setProblem(result.ok ? 'skillProblemSteps' : 'skillDraftError');
+      setProblem(result.ok ? 'skillProblemSteps' : result.code === HELD ? 'skillProblemSecret' : 'skillDraftError');
       return;
     }
     setView({ kind: 'edit', isNew: true, ...result.value });

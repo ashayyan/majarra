@@ -328,14 +328,18 @@ export async function createThread(
   owner?: string | { botId?: string; roomId?: string },
   /** The chat's own mode and model; a room keeps its members' own, so they are dropped there. */
   picks?: { mode?: ChatMode; model?: string },
+  /** The person read that the words hold a key and wants them sent as they are; the chat's name still leaves it out. */
+  secretOk = false,
 ): Promise<{ ok: true; threadId: string } | { ok: false; code: string }> {
   const title = titleFrom(prompt);
+  // Main looks for a key in all the words, also in what the name leaves out.
+  const said = { title, ...(title !== prompt.trim() && { words: prompt }), ...(secretOk && { secretOk: true as const }) };
   const { botId, roomId } = typeof owner === 'string' ? { botId: owner, roomId: undefined } : (owner ?? {});
   const own = {
     ...(picks?.mode !== undefined && { mode: picks.mode }),
     ...(picks?.model !== undefined && picks.model !== '' && { model: picks.model }),
   };
-  const payload = roomId ? { title, roomId } : botId ? { title, botId, ...own } : { title, ...own };
+  const payload = roomId ? { ...said, roomId } : botId ? { ...said, botId, ...own } : { ...said, ...own };
   const r = await call(() => bridge.invoke('thread.create', payload));
   if (!r.ok) return r;
   if (!isRecord(r.data) || !isId(r.data.id)) return { ok: false, code: 'BAD_RESPONSE' };

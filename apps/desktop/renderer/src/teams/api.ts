@@ -83,8 +83,8 @@ export const runTeam = (bridge: MajarraBridge, teamId: string, goal: string, sec
   );
 
 /** A new chat of the team's bot with the team turned on, nothing sent yet. */
-export async function openTeamChat(bridge: MajarraBridge, { id, name, botId }: Pick<ModelTeamView, 'id' | 'name' | 'botId'>, title = name): Promise<TeamResult<string>> {
-  const made = await createThread(bridge, title, botId);
+export async function openTeamChat(bridge: MajarraBridge, { id, name, botId }: Pick<ModelTeamView, 'id' | 'name' | 'botId'>, title = name, secretOk?: true): Promise<TeamResult<string>> {
+  const made = await createThread(bridge, title, botId, undefined, secretOk);
   if (!made.ok) return made;
   const set = await setChatTeam(bridge, made.threadId, id);
   return set.ok ? { ok: true, value: made.threadId } : set;
@@ -92,7 +92,7 @@ export async function openTeamChat(bridge: MajarraBridge, { id, name, botId }: P
 
 /** The team works on a goal until it is reached, in a chat of its own; answers with that chat. */
 export async function startTeamGoal(bridge: MajarraBridge, team: ModelTeamView, goal: string, secretOk?: true): Promise<TeamResult<string>> {
-  const chat = await openTeamChat(bridge, team, goal);
+  const chat = await openTeamChat(bridge, team, goal, secretOk);
   if (!chat.ok) return chat;
   const started = await startJob(bridge, { threadId: chat.value, goal: goal.trim(), persist: true, ...(secretOk && { secretOk }) });
   return started.ok ? chat : started;

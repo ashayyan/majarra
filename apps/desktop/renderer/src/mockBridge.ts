@@ -1304,10 +1304,10 @@ function messageView(m: StoredMessage) {
 }
 
 /** What the person can send words on, and the shape of a key the mock holds them back for. */
-const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'job.start', 'job.answer', 'godMode.answer', 'attach.text', 'askBar.ask']);
+const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'job.start', 'job.answer', 'godMode.answer', 'attach.text', 'askBar.ask', 'thread.create', 'thread.rename', 'routine.create', 'routine.update', 'bot.create', 'bot.update', 'bot.draft', 'skills.draft']);
 const holdsKey = (request: unknown): boolean => {
-  const { text, goal, prompt } = (request ?? {}) as { text?: unknown; goal?: unknown; prompt?: unknown };
-  return [text, goal, prompt].some((words) => typeof words === 'string' && /\bghp_[A-Za-z0-9]{36}\b/.test(words));
+  const { text, goal, prompt, title, words, name, rolePrompt, description, instructions } = (request ?? {}) as Record<string, unknown>;
+  return [text, goal, prompt, title, words, name, rolePrompt, description, instructions].some((said) => typeof said === 'string' && /\bghp_[A-Za-z0-9]{36}\b/.test(said));
 };
 const hasSecretOk = (request: unknown): request is { secretOk: true } => typeof request === 'object' && request !== null && (request as { secretOk?: unknown }).secretOk === true;
 

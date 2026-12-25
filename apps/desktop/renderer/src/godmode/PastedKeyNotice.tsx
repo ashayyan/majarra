@@ -15,13 +15,15 @@ export interface PastedKeyNoticeProps {
   refused: boolean;
   /** Sends the same words again, with the person's yes. */
   onSendAsIs: () => void;
+  /** The words are kept by a form, not sent as a message. */
+  saves?: boolean;
 }
 
 /**
  * Said over the words in the composer when main held them back for a key: move it to the vault, which
  * puts its name in the message in its place, or send it as it is.
  */
-export function PastedKeyNotice({ bridge, draft, setDraft, refused, onSendAsIs }: PastedKeyNoticeProps) {
+export function PastedKeyNotice({ bridge, draft, setDraft, refused, onSendAsIs, saves = false }: PastedKeyNoticeProps) {
   const t = useT();
   /** The name the last key was saved under, until another message is held back. */
   const [moved, setMoved] = useState<string | null>(null);
@@ -36,14 +38,14 @@ export function PastedKeyNotice({ bridge, draft, setDraft, refused, onSendAsIs }
     return (
       <p className="note held-key" role="status">
         <LineIcon name="lock" className="held-key-mark" />
-        <span>{fillTemplate(t('godKeyMoved'), { name: moved })}</span>
+        <span>{fillTemplate(t(saves ? 'keyMovedSave' : 'godKeyMoved'), { name: moved })}</span>
       </p>
     );
   }
   // The person took it out: there is nothing left to say.
   if (!refused || found.length === 0) return null;
   return (
-    <HeldKey onSendAsIs={onSendAsIs}>
+    <HeldKey onSendAsIs={onSendAsIs} saves={saves}>
       <MoveKey
         key={found.map((w) => w.value.length).join()}
         bridge={bridge}

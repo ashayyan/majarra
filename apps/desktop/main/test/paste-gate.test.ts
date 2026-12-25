@@ -2,7 +2,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IPC_CHANNELS, ipcRequestSchemas, type IpcChannel } from '@majarra/shared';
 import { createIpcDispatcher, type IpcHandlers } from '../src/ipc-router.js';
-import { guardWords } from '../src/paste-gate.js';
+import { askBarTitle } from '../src/ask-bar.js';
+import { chatName, guardWords } from '../src/paste-gate.js';
 
 const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const KEY = `sk-${'aB3dE5fG7hJ9'.repeat(3)}`;
@@ -23,7 +24,29 @@ const HELD: Readonly<Record<string, object>> = {
   'attach.text': { name: 'Pasted text', text: WORDS },
   'askBar.ask': { text: WORDS },
   'godMode.answer': { entryId: ID, answer: 'text', text: WORDS },
+  'thread.create': { title: WORDS },
+  'routine.create': { name: 'Deploy', botId: ID, prompt: WORDS, schedule: { kind: 'interval', minutes: 60 } },
+  'routine.update': { routineId: ID, prompt: WORDS },
+  'bot.create': { name: 'Deployer', avatar: 'sky', rolePrompt: WORDS },
+  'bot.update': { botId: ID, rolePrompt: WORDS },
+  'bot.draft': { description: WORDS },
 };
+
+/** Where a key has no place at all: main refuses it and there is no "send as it is". */
+const NEVER: Readonly<Record<string, object>> = {
+  'thread.rename': { threadId: ID, title: WORDS },
+  'skills.draft': { instructions: WORDS },
+};
+
+/** Every other place of a request that takes words: a key is found there too. */
+const ALSO: readonly (readonly [string, object])[] = [
+  ['thread.create', { title: 'Deploy it with', words: `Deploy it with ${'care '.repeat(20)}${KEY}` }],
+  ['routine.create', { name: WORDS, botId: ID, prompt: 'Deploy it', schedule: { kind: 'interval', minutes: 60 } }],
+  ['routine.update', { routineId: ID, name: WORDS }],
+  ['bot.create', { name: 'Deployer', avatar: 'sky', description: WORDS }],
+  ['bot.update', { botId: ID, description: WORDS }],
+  ['skills.draft', { instructions: 'Deploy it', title: WORDS }],
+];
 
 function app() {
   const handler = vi.fn<(payload: unknown) => Promise<unknown>>(() => Promise.resolve('sent'));
@@ -52,6 +75,37 @@ describe('the paste gate', () => {
     expect(onHeld.mock.calls).toEqual([[channel]]);
     await expect(dispatch(channel, { ...payload, secretOk: true })).resolves.toEqual({ ok: true, data: 'sent' });
     await expect(dispatch(channel, JSON.parse(JSON.stringify(payload).replace(KEY, 'care')))).resolves.toEqual({ ok: true, data: 'sent' });
+  });
+
+  it.each(Object.entries(NEVER))('holds a key where it has no place: %s', async (channel, payload) => {
+    const { handler, dispatch } = app();
+    await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'SECRET_IN_TEXT' } });
+    expect((await dispatch(channel, { ...payload, secretOk: true })).ok).toBe(false);
+    expect(handler).not.toHaveBeenCalled();
+    await expect(dispatch(channel, JSON.parse(JSON.stringify(payload).replace(KEY, 'care')))).resolves.toEqual({ ok: true, data: 'sent' });
+  });
+
+  it.each(ALSO)('reads every place with words: %s %o', async (channel, payload) => {
+    const { handler, dispatch } = app();
+    await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'SECRET_IN_TEXT' } });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('lets a change that does not touch the words through', async () => {
+    const { dispatch } = app();
+    await expect(dispatch('routine.update', { routineId: ID, enabled: false })).resolves.toEqual({ ok: true, data: 'sent' });
+    await expect(dispatch('bot.update', { botId: ID, avatar: 'sky' })).resolves.toEqual({ ok: true, data: 'sent' });
+  });
+
+  it('a chat name never holds a key, also when the words go as they are', () => {
+    const long = `Deploy it with ${KEY} and then tell me how it went, step by step`;
+    expect(chatName('Deploy it with care')).toBe('Deploy it with care');
+    expect(chatName(long.slice(0, 40), long)).toBe('Deploy it with [key] and then tell me how it went, step by s');
+    expect(chatName(KEY)).toBe('[key]');
+    // Without a key the window's own cut stays.
+    expect(chatName('Deploy it', 'Deploy it   now')).toBe('Deploy it');
+    expect(askBarTitle(`${KEY} is the one`)).toBe('[key] is the one');
+    expect(askBarTitle(`${'word '.repeat(9)}${KEY}`)).not.toContain(KEY.slice(0, 6));
   });
 
   it('lets a request without words through', async () => {

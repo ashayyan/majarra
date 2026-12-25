@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { JobTries, JobView, MajarraBridge } from '../bridge';
+import { HELD } from '../godmode/HeldKey';
 import { keepSecret } from '../godmode/api';
 import type { MessageKey } from '../i18n';
 import { connectAppsTools, type ConnectAppsTools } from './appSuggestions';
@@ -18,7 +19,7 @@ export interface JobState {
   busy: boolean;
   problem: JobProblem | null;
   /** Start a job on the thread; resolves true when main took it. `persist`: started with Goal mode on. */
-  start: (goal: string, budgetUsd?: number, persist?: boolean, more?: { tries?: JobTries; secretOk?: true }) => Promise<boolean>;
+  start: (goal: string, budgetUsd?: number, persist?: boolean, more?: { tries?: JobTries; secretOk?: true }, onHeld?: () => void) => Promise<boolean>;
   /**
    * Answer the job's one question; budgetUsd answers a `cap` block (null: no budget) and approve a
    * `run_check` block; secretOk sends words that hold a key as they are. Resolves true when main took it.
@@ -87,7 +88,7 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null, on
   }, [bridge, threadId, take]);
 
   const start = useCallback(
-    async (goal: string, budgetUsd?: number, persist?: boolean, more: { tries?: JobTries; secretOk?: true } = {}) => {
+    async (goal: string, budgetUsd?: number, persist?: boolean, more: { tries?: JobTries; secretOk?: true } = {}, onHeld?: () => void) => {
       if (!bridge || !threadId) return false;
       const told = started.current;
       setBusy(true);
@@ -96,6 +97,7 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null, on
       setBusy(false);
       if (!r.ok) {
         setProblem({ action: 'start', code: r.code });
+        if (r.code === HELD) onHeld?.();
         // Another window may have started one: show it.
         if (r.code === 'JOB_OPEN') reload(threadId);
         return false;

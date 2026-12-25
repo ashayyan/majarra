@@ -330,3 +330,15 @@ describe('routine.fired push (P5-B1, AC10)', () => {
     expect(JSON.stringify(drops)).not.toContain('leak');
   });
 });
+
+it('a message with a key is kept only once the person says so, and the yes is not a field', async () => {
+  const dispatch = createIpcDispatcher(handlersWith());
+  const prompt = `Push with ${['gh', 'p_'].join('')}${'aB3dE5fG7h'.repeat(4).slice(0, 36)}`;
+  const input = { name: 'Push', botId, prompt, schedule: daily9 };
+  expect(await dispatch('routine.create', input)).toMatchObject({ ok: false, error: { code: 'SECRET_IN_TEXT' } });
+  expect(routines.list()).toEqual([]);
+  expect(await dispatch('routine.create', { ...input, secretOk: true })).toMatchObject({ ok: true, data: { prompt } });
+  const routineId = routines.list()[0]?.id;
+  expect(await dispatch('routine.update', { routineId, prompt: `Now ${prompt}`, secretOk: true })).toMatchObject({ ok: true, data: { prompt: `Now ${prompt}` } });
+  expect(audit.list({ limit: 1 }).events[0]?.summary).toBe('updated: Push (prompt)');
+});

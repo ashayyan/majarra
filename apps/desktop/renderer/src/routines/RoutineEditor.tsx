@@ -21,6 +21,8 @@ import { botSpendsMoney, parseBudget, usesOpenCode } from '../bots/draft';
 import { CapField, capWords, describe, EditorConfirm, KeptCap } from '../bots/editorFields';
 import { Choice, ChoiceCheck, ChoiceRow, EditorPart, EditorSheet, FieldCount, useSheetFocus } from '../bots/EditorSheet';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
+import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
 import { useT, type MessageKey } from '../i18n';
 import { withClock } from '../i18n/clock';
 import { LineIcon } from '../icons/LineIcon';
@@ -320,6 +322,8 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ key: MessageKey; tone: 'error' | 'notice' } | null>(null);
+  /** Main held the save back: a key stands in the words. */
+  const [held, setHeld] = useState(false);
   const [confirming, setConfirming] = useState(false);
   // Some four hundred names: made once, not on every key.
   const [zones] = useState(() =>
@@ -378,6 +382,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   const change = (next: (d: RoutineDraft) => RoutineDraft) => {
     setDraft(next);
     setNote(null);
+    setHeld(false);
   };
   const set = <K extends keyof RoutineDraft>(key: K, value: RoutineDraft[K]) => change((d) => ({ ...d, [key]: value }));
 
@@ -393,6 +398,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   };
 
   const failed = (code: string) => {
+    if (code === HELD) return setHeld(true);
     if (code === 'NOT_FOUND') {
       // The routine itself, or its bot or room, is gone.
       if (routine) return finish({ kind: 'gone' });
@@ -409,19 +415,21 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   // The submit button is aria-disabled, not disabled, so a second Enter or click can come while
   // the first save still waits on main; the ref sees it where the rendered `busy` can be stale.
   const saving = useRef(false);
-  const save = async () => {
+  const save = async (secretOk = false) => {
     if (busy || saving.current) return;
     saving.current = true;
     try {
-      await saveNow();
+      await saveNow(secretOk);
     } finally {
       saving.current = false;
     }
   };
 
-  const saveNow = async () => {
+  const saveNow = async (secretOk: boolean) => {
     setTried(true);
     setNote(null);
+    setHeld(false);
+    const said = secretOk && { secretOk: true as const };
     let state = parse;
     // A schedule still resting (or still on its way) is read now, so Enter never saves a stale one.
     if (state.status === 'pending' && ask) {
@@ -446,7 +454,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
       const patch = routinePatch(routine, ready, result.schedule);
       if (!patch) return close();
       setBusy(true);
-      const saved = await updateRoutine(bridge, { routineId: routine.id, ...patch });
+      const saved = await updateRoutine(bridge, { routineId: routine.id, ...patch, ...said });
       setBusy(false);
       return saved.ok ? finish({ kind: 'saved', routine: saved.value }) : failed(saved.code);
     }
@@ -462,6 +470,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
       catchUp: draft.catchUp,
       threadMode: draft.threadMode,
       ...(capDaily !== null && { capDaily }),
+      ...said,
     });
     setBusy(false);
     return made.ok ? finish({ kind: 'created', routine: made.value }) : failed(made.code);
@@ -586,6 +595,14 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                 <p className="suhail-note-text">{t(note.key)}</p>
               </SuhailNote>
             )}
+            <PastedKeyNotice
+              bridge={bridge}
+              saves
+              draft={`${draft.name}\n${draft.prompt}`}
+              setDraft={(edit) => change((d) => ({ ...d, name: edit(d.name), prompt: edit(d.prompt) }))}
+              refused={held}
+              onSendAsIs={() => void save(true)}
+            />
             <div className="editor-actions">
               <button type="submit" className="btn btn-primary" aria-disabled={busy || targets.size === 0 || undefined}>
                 {creating ? t('routineCreate') : t('botSave')}

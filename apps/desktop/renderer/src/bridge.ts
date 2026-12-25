@@ -597,7 +597,7 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
   'thread.list': { archived?: boolean };
   /** botId: a bot's thread (P2-B1); roomId: a room thread (P2-B2). Never both. */
   /** mode and model: the chat's own picks when it starts (never on a room). */
-  'thread.create': { title: string; botId?: string; roomId?: string; mode?: ChatMode; model?: string };
+  'thread.create': { title: string; words?: string; secretOk?: true; botId?: string; roomId?: string; mode?: ChatMode; model?: string };
   /**
    * A thread with its messages. With limit (1..THREAD_PAGE_MAX), one page of history (P1.5-F2): the
    * newest `limit` messages, or those just before the `before` message id; hasMore says older ones exist.
@@ -891,13 +891,13 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
    * A new bot. Resolves the stored bot, or the errors BOT_LIMIT (MAX_BOTS live bots already) and
    * BOT_NAME_TAKEN (same name ignoring case).
    */
-  'bot.create': BotFields & { name: string; avatar: BotAvatar };
+  'bot.create': BotFields & { name: string; avatar: BotAvatar; secretOk?: true };
   /** Change at least one field. Same errors as bot.create, and NOT_FOUND. */
-  'bot.update': BotFields & { botId: string; name?: string; avatar?: BotAvatar };
+  'bot.update': BotFields & { botId: string; name?: string; avatar?: BotAvatar; secretOk?: true };
   /** Resolves { deleted: true, archived } (archived: the bot had threads or runs, kept as history). */
   'bot.delete': { botId: string };
   /** P12-B10: a bot drafted from the person's words (readBotSuggestion). Creates nothing. */
-  'bot.draft': { description: string };
+  'bot.draft': { description: string; secretOk?: true };
   /** P12-B13: the chosen bots as pack text (readPackText). Refused with BOT_PACK_SECRET when one holds a secret. */
   'bot.packExport': { botIds: string[]; title: string };
   /** P12-B13: what importing the pack would do (readBotPackPreview). Creates nothing. BOT_PACK_INVALID / BOT_PACK_SECRET. */
@@ -946,9 +946,9 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
    * catchUp 'run_once', threadMode 'same', no cap. ROUTINE_LIMIT at MAX_ROUTINES_PER_TARGET on one bot or room; NOT_FOUND for
    * an unknown bot or room; SCHEDULE_OUT_OF_RANGE for a one-shot time already past.
    */
-  'routine.create': { name: string; botId?: string; roomId?: string; prompt: string; schedule: RoutineSchedule } & RoutineOptions;
+  'routine.create': { name: string; botId?: string; roomId?: string; prompt: string; schedule: RoutineSchedule; secretOk?: true } & RoutineOptions;
   /** Change at least one field; a new bot or room replaces the target. */
-  'routine.update': { routineId: string; name?: string; botId?: string; roomId?: string; prompt?: string; schedule?: RoutineSchedule } & RoutineOptions;
+  'routine.update': { routineId: string; name?: string; botId?: string; roomId?: string; prompt?: string; schedule?: RoutineSchedule; secretOk?: true } & RoutineOptions;
   /** Resolves { deleted: true }. Its threads and runs stay. */
   'routine.delete': { routineId: string };
   /** Fire now, outside the schedule. Resolves { threadId, runId }; BUSY while it runs; the budget and cap codes. */

@@ -1,4 +1,4 @@
-import { findPastedSecrets } from '@majarra/core';
+import { findPastedSecrets, withoutPastedSecrets } from '@majarra/core';
 import { SECRET_IN_TEXT, type IpcChannel, type IpcRequest, type PastedSecretKind } from '@majarra/shared';
 
 /** Holds the person's own words back when a key was pasted into them, before a model or the chat has them. */
@@ -15,6 +15,9 @@ export class SecretInTextError extends Error {
 type Holds<R> = R extends unknown ? (string extends keyof R ? never : 'secretOk' extends keyof R ? true : never) : never;
 type Held = { [C in IpcChannel]: [Holds<IpcRequest<C>>] extends [never] ? never : C }[IpcChannel];
 
+type Words = string | undefined;
+/** Several places of one request, read one by one. */
+const all = (...words: readonly Words[]): string => words.filter((w) => w !== undefined).join('\n');
 const text = (request: { readonly text?: string | undefined }): string | undefined => request.text;
 const goal = (request: { readonly goal: string }): string => request.goal;
 
@@ -33,7 +36,21 @@ const WORDS: { readonly [C in Held]: (request: IpcRequest<C>) => string | undefi
   'attach.text': text,
   'askBar.ask': text,
   'godMode.answer': (request) => ('text' in request ? request.text : undefined),
+  'thread.create': ({ title, words }) => all(title, words),
+  'routine.create': ({ name, prompt }) => all(name, prompt),
+  'routine.update': ({ name, prompt }) => all(name, prompt),
+  'bot.create': ({ name, description, rolePrompt }) => all(name, description, rolePrompt),
+  'bot.update': ({ name, description, rolePrompt }) => all(name, description, rolePrompt),
+  'bot.draft': ({ description }) => description,
 };
+
+/** Where a key has no place: a chat's name stands in every list, and a skill is read by every bot. */
+const NEVER = {
+  'thread.rename': (request: IpcRequest<'thread.rename'>): Words => request.title,
+  'skills.draft': ({ title, instructions }: IpcRequest<'skills.draft'>): Words => all(title, instructions),
+};
+
+const READS: Partial<Record<IpcChannel, unknown>> = { ...WORDS, ...NEVER };
 
 /** Throws when the words hold something shaped like a secret, unless the person said to send them as they are. */
 export function guardWords(words: string, secretOk?: true): void {
@@ -44,7 +61,24 @@ export function guardWords(words: string, secretOk?: true): void {
 
 /** Looks at a request before its handler runs. */
 export function guardRequest<C extends IpcChannel>(channel: C, request: IpcRequest<C>): void {
-  const wordsOf = (WORDS as Partial<Record<IpcChannel, (request: IpcRequest<C>) => string | undefined>>)[channel];
+  const wordsOf = (READS as Partial<Record<IpcChannel, (request: IpcRequest<C>) => Words>>)[channel];
   const words = wordsOf?.(request);
   if (words !== undefined) guardWords(words, (request as { readonly secretOk?: true }).secretOk);
+}
+
+/** The longest name a chat gets from its first message, as the window cuts it. */
+const NAME_MAX = 60;
+
+/** What a new chat is called: the window's cut of its first message, and never a key that stands in it. */
+export function chatName(title: string, words: string = title): string {
+  const clean = withoutPastedSecrets(words);
+  if (clean === words) return title;
+  return Array.from(clean.trim().replace(/\s+/g, ' ')).slice(0, NAME_MAX).join('');
+}
+
+/** What a request saves: all of it but the person's yes to send the words as they are. */
+export function forStore<T extends { readonly secretOk?: true | undefined }>(request: T): Omit<T, 'secretOk'> {
+  const { secretOk, ...rest } = request;
+  void secretOk;
+  return rest;
 }

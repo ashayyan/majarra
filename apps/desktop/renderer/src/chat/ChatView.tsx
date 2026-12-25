@@ -67,6 +67,7 @@ import { Message } from '../messages/Message';
 import { MessageToolsContext, type MessageTools } from '../messages/messageTools';
 import { GodDoorContext, type ChatMaker } from '../godmode/door';
 import { GodReport } from '../godmode/GodReport';
+import { HELD } from '../godmode/HeldKey';
 import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
 import { GOD_READY } from '../godmode/ready';
 import { useGodOn } from '../godmode/useGodOn';
@@ -327,6 +328,8 @@ export function ChatView({
   // Agents (2026-12-19): the composer's Goal mode, and the header's helper limits.
   const [goalOn, setGoalOn] = useState(false);
   const [goalStarting, setGoalStarting] = useState(false);
+  /** Main held the goal back: a key stands in its words. */
+  const [goalHeld, setGoalHeld] = useState(false);
   const [helpersOpen, setHelpersOpen] = useState(false);
   // Goal mode is offered where no goal is in progress (a room's chat has no single bot), and not while the bot only plans.
   const goalShown = Boolean(bridge && !room && !planMode.on && !(job.job && isJobActive(job.job)));
@@ -681,11 +684,11 @@ export function ChatView({
 
   /** Agents (2026-12-19): with Goal mode on, Send starts a goal from the message instead. */
   /** The chat the first message or goal goes in, with the picks made before it. */
-  const newChat = async (text: string) => {
+  const newChat = async (text: string, secretOk = false) => {
     if (!bridge) return { ok: false as const, code: 'IPC_ERROR' };
     const created = room
-      ? await createThread(bridge, text, { roomId: room.id })
-      : await createThread(bridge, text, bot?.id, picksPayload(settings.picks, bot !== undefined));
+      ? await createThread(bridge, text, { roomId: room.id }, undefined, secretOk)
+      : await createThread(bridge, text, bot?.id, picksPayload(settings.picks, bot !== undefined), secretOk);
     if (!created.ok) return created;
     if (room) return { ...created, runsOn: AS_SET, refused: null, held: true };
     // Composer: the apps the person turned off before the first message, set before it runs.
@@ -735,31 +738,39 @@ export function ChatView({
     };
   });
 
-  const startGoal = async () => {
+  const startGoal = async (secretOk = false) => {
     const goal = draft.trim();
     if (goal === '' || job.busy || goalStarting || !bridge) return;
     setSlashNote(null);
+    setGoalHeld(false);
     // A goal starts from words alone: the files stay, and the person decides.
     if (attach.files.length > 0) return setSlashNote(t('agentsGoalFiles'));
+    const said = secretOk ? { secretOk: true as const } : {};
     let started: boolean;
-    if (state.threadId) started = await job.start(goal, undefined, true);
+    let held = false;
+    if (state.threadId)
+      started = await job.start(goal, undefined, true, said, () => {
+        held = true;
+      });
     else {
       // From Home or a new chat: the chat first, then the goal in it. It is read once the chat is open.
       // The bot may say its first words before that.
       setGoalStarting(true);
       chat.hold();
-      const created = await newChat(goal);
-      started = created.ok && created.refused === null && (await startJob(bridge, { threadId: created.threadId, goal, persist: true })).ok;
+      const created = await newChat(goal, secretOk);
+      started = created.ok && created.refused === null && (await startJob(bridge, { threadId: created.threadId, goal, persist: true, ...said })).ok;
       if (created.ok && started) openHeld(created);
       else chat.release(null);
       if (created.ok && !started) dropNew(created.threadId);
       setGoalStarting(false);
       if (created.ok && created.refused !== null) return settings.refused(created.refused);
+      held = !created.ok && created.code === HELD;
     }
     if (started) {
       setDraft((now) => (now.trim() === goal ? '' : now));
       setGoalOn(false);
-    } else setSlashNote(t('agentsGoalFailed'));
+    } else if (held) setGoalHeld(true);
+    else setSlashNote(t('agentsGoalFailed'));
   };
 
   /**
@@ -770,7 +781,7 @@ export function ChatView({
   const submit = async (override?: string, secretOk = false) => {
     const own = override === undefined;
     if (own && runSlash(draft)) return;
-    if (own && goalShown && goalOn && !editing) return void startGoal();
+    if (own && goalShown && goalOn && !editing) return void startGoal(secretOk);
     if (own && editing) return forkFrom(editing, secretOk);
     if (own && queueing) return void queue.queue();
     if (!bridge || (own ? !canSend : !canSendNow || override.trim() === '')) return;
@@ -783,6 +794,7 @@ export function ChatView({
     setSlashNote(null);
     planMode.goOn();
     if (own) {
+      setGoalHeld(false);
       setDraft('');
       setResearch(false);
       attach.clear();
@@ -809,7 +821,7 @@ export function ChatView({
     };
     let id = state.threadId;
     if (!id) {
-      const created = await newChat(text);
+      const created = await newChat(text, secretOk);
       if (!created.ok) return giveBack(created.code);
       // The person asked for a plan first: nothing goes to a bot that would start on the work.
       if (created.refused !== null || !created.held) {
@@ -1414,7 +1426,7 @@ export function ChatView({
             bridge={bridge}
             draft={draft}
             setDraft={setDraft}
-            refused={state.sendError === 'SECRET_IN_TEXT'}
+            refused={state.sendError === HELD || goalHeld}
             onSendAsIs={() => void submit(undefined, true)}
           />
         )}

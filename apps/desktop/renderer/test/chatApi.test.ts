@@ -151,8 +151,12 @@ describe('thread calls', () => {
   it('createThread titles the thread with the start of the prompt', async () => {
     const data = { id: TID, title: 'x', createdAt: 'a', updatedAt: 'a' };
     const { bridge, invoke } = bridgeAnswering({ ok: true, data });
-    expect(await createThread(bridge, `  ${'b'.repeat(300)}\n\nline`)).toEqual({ ok: true, threadId: TID });
-    expect(invoke).toHaveBeenCalledWith('thread.create', { title: 'b'.repeat(60) });
+    const words = `  ${'b'.repeat(300)}\n\nline`;
+    expect(await createThread(bridge, words)).toEqual({ ok: true, threadId: TID });
+    // Main reads the words the title leaves out as well.
+    expect(invoke).toHaveBeenLastCalledWith('thread.create', { title: 'b'.repeat(60), words });
+    await createThread(bridge, 'Short');
+    expect(invoke).toHaveBeenLastCalledWith('thread.create', { title: 'Short' });
   });
 
   it('sendPrompt passes BUSY through so the view can explain it', async () => {

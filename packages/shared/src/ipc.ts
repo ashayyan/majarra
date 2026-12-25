@@ -92,6 +92,9 @@ export const ipcRequestSchemas = {
   'thread.create': z
     .strictObject({
       title: z.string().trim().min(1).max(MAX_TITLE),
+      // The whole message the title was cut from: main looks for a pasted key in all of it.
+      words: z.string().max(MAX_TEXT).optional(),
+      secretOk,
       botId: z.uuid().optional(),
       roomId: z.uuid().optional(),
       mode: z.enum(CHAT_MODES).optional(),

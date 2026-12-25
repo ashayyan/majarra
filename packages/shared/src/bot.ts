@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { secretOk } from './paste.js';
 
 /**
  * Bots (P2-B1, PLAN §3): a name, a planet avatar, a role prompt, an engine and model, an approval
@@ -201,7 +202,7 @@ const patchFields = {
   tone: fields.tone.optional(),
 };
 
-const hasAField = (patch: Record<string, unknown>): boolean => Object.keys(patch).some((k) => k !== 'botId');
+const hasAField = (patch: Record<string, unknown>): boolean => Object.keys(patch).some((k) => k !== 'botId' && k !== 'secretOk');
 
 /** The fields bot.update changes; at least one. */
 export const botPatchSchema = z
@@ -233,12 +234,12 @@ export const botRequestSchemas = {
   // Live bots, oldest first. No arguments.
   'bot.list': z.strictObject({}),
   'bot.get': z.strictObject({ botId }),
-  'bot.create': botCreateSchema,
-  'bot.update': z.strictObject({ botId, ...patchFields }).refine((p) => hasAField(p), { message: 'Nothing to update' }),
+  'bot.create': botCreateSchema.extend({ secretOk }),
+  'bot.update': z.strictObject({ botId, ...patchFields, secretOk }).refine((p) => hasAField(p), { message: 'Nothing to update' }),
   // A bot with history (threads or runs) is archived, not erased; one without is removed.
   'bot.delete': z.strictObject({ botId }),
   // P12-B10: a draft from the person's words; it creates nothing.
-  'bot.draft': z.strictObject({ description: z.string().trim().min(1).max(BOT_DESCRIPTION_MAX) }),
+  'bot.draft': z.strictObject({ description: z.string().trim().min(1).max(BOT_DESCRIPTION_MAX), secretOk }),
 } as const;
 
 export const botSchema = z.strictObject({

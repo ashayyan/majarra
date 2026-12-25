@@ -216,6 +216,7 @@ import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
 import type { DevinAccountForIpc } from './devin-account.js';
 import { AccountNotFound, type AccountsForIpc } from './accounts.js';
+import { chatName, forStore } from './paste-gate.js';
 
 export {
   BotRuleError,
@@ -1036,11 +1037,12 @@ function botHandlers(
       return bot ? oneBot(bot) : null;
     },
     'bot.create': async (input) => {
-      const bot = oneBot(botCall(() => bots.create(input)));
+      const bot = oneBot(botCall(() => bots.create(forStore(input))));
       audit?.record({ kind: 'bot_change', botId: bot.id, summary: `created: ${bot.name}` });
       return bot;
     },
-    'bot.update': async ({ botId, ...patch }) => {
+    'bot.update': async ({ botId, ...asked }) => {
+      const patch = forStore(asked);
       const bot = botCall(() => bots.update(botId, patch));
       orchestrator?.forgetBot(botId);
       audit?.record({ kind: 'bot_change', botId, summary: `updated: ${bot.name} (${Object.keys(patch).sort().join(', ')})` });
@@ -1437,12 +1439,13 @@ function routineHandlers(
       return routine ? oneRoutine(routine) : null;
     },
     'routine.create': async (input) => {
-      const routine = oneRoutine(routineCall(() => routines.create(input)));
+      const routine = oneRoutine(routineCall(() => routines.create(forStore(input))));
       audit?.record({ kind: 'routine_change', ...target(routine), summary: `created: ${routine.name}` });
       rearm();
       return routine;
     },
-    'routine.update': async ({ routineId, ...patch }) => {
+    'routine.update': async ({ routineId, ...asked }) => {
+      const patch = forStore(asked);
       const routine = oneRoutine(routineCall(() => routines.update(routineId, patch)));
       audit?.record({
         kind: 'routine_change',
@@ -3298,7 +3301,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'recording.start': startRecording,
     'recording.stop': stopRecording,
     'thread.list': async ({ archived }) => threads.list({ archived: archived === true }),
-    'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
+    'thread.create': async ({ title, words, botId, roomId, mode, model }) => roomCall(() => threads.create({ title: chatName(title, words), botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
     'thread.get': async ({ threadId, limit, before, around }) => {
       try {

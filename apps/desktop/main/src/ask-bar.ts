@@ -15,7 +15,7 @@ import {
   type AskBarState,
   type AttachPickResponse,
 } from '@majarra/shared';
-import { readPointed, type PcPointer, type UntrustedContext } from '@majarra/core';
+import { readPointed, withoutPastedSecrets, type PcPointer, type UntrustedContext } from '@majarra/core';
 import type { GlobalShortcutLike } from './kill-switch.js';
 import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 import type { Logger } from './log.js';
@@ -216,7 +216,7 @@ export function joinAskBarContexts(item: UntrustedContext | null, files: Untrust
 
 /** A short title for a chat the bar starts: the first line of the question, cut. */
 export function askBarTitle(text: string): string {
-  const first = text.trim().split('\n')[0]?.trim() ?? '';
+  const first = withoutPastedSecrets(text).trim().split('\n')[0]?.trim() ?? '';
   return first.length > 60 ? `${first.slice(0, 59)}…` : first;
 }
 

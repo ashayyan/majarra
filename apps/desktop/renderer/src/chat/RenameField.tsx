@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
 import { useT } from '../i18n';
 import { renameChat } from './essentialsApi';
 import './essentials.css';
@@ -12,7 +13,7 @@ export function RenameField({ bridge, chat, onDone }: { bridge: MajarraBridge; c
   const t = useT();
   const id = useId();
   const [name, setName] = useState(chat.title);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'chatRenameFailed' | 'chatRenameKey' | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
   useEffect(() => {
@@ -28,7 +29,7 @@ export function RenameField({ bridge, chat, onDone }: { bridge: MajarraBridge; c
     const r = await renameChat(bridge, chat.id, title);
     busy.current = false;
     if (r.ok) return onDone(r.data);
-    setFailed(true);
+    setFailed(r.code === HELD ? 'chatRenameKey' : 'chatRenameFailed');
     box.current?.focus();
   };
 
@@ -41,12 +42,12 @@ export function RenameField({ bridge, chat, onDone }: { bridge: MajarraBridge; c
         dir="auto"
         maxLength={TITLE_MAX}
         aria-label={fillTemplate(t('chatRenameLabel'), { name: chat.title })}
-        aria-invalid={failed || undefined}
+        aria-invalid={failed !== null || undefined}
         aria-describedby={failed ? id : undefined}
         value={name}
         onChange={(e) => {
           setName(e.target.value);
-          setFailed(false);
+          setFailed(null);
         }}
         onBlur={() => {
           if (!failed) void save();
@@ -67,7 +68,7 @@ export function RenameField({ bridge, chat, onDone }: { bridge: MajarraBridge; c
       />
       {failed && (
         <span id={id} role="alert" className="chat-rename-failed">
-          {t('chatRenameFailed')}
+          {t(failed)}
         </span>
       )}
     </span>

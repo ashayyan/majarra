@@ -62,3 +62,8 @@ export function findPastedSecrets(text: string): PastedSecret[] {
       return apart;
     });
 }
+
+/** The words with "[key]" where each secret stood, for a name or a line the words are shown under. */
+export function withoutPastedSecrets(text: string): string {
+  return findPastedSecrets(text).reduceRight((words, { start, end }) => `${words.slice(0, start)}[key]${words.slice(end)}`, text);
+}

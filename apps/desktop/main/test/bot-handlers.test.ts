@@ -138,6 +138,30 @@ function sample(): Bot {
   };
 }
 
+describe('words with a key, sent as they are', () => {
+  const KEY = ['gh', 'p_'].join('') + 'aB3dE5fG7h'.repeat(4).slice(0, 36);
+
+  it('a bot keeps them, and its yes is not one of its fields', async () => {
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads, bots }));
+    const rolePrompt = `Push with ${KEY}`;
+    expect(await dispatch('bot.create', { name: 'G', avatar: 'sky', rolePrompt })).toMatchObject({ ok: false, error: { code: 'SECRET_IN_TEXT' } });
+    expect(bots.list()).toEqual([]);
+    expect(await dispatch('bot.create', { name: 'G', avatar: 'sky', rolePrompt, secretOk: true })).toMatchObject({ ok: true, data: { rolePrompt } });
+    const botId = bots.list()[0]?.id;
+    expect(await dispatch('bot.update', { botId, rolePrompt: `Now ${rolePrompt}`, secretOk: true })).toMatchObject({ ok: true, data: { rolePrompt: `Now ${rolePrompt}` } });
+    expect(await dispatch('bot.update', { botId, secretOk: true })).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+  });
+
+  it("a chat's name leaves the key out", async () => {
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads, bots }));
+    const words = `Deploy with ${KEY}, then tell me how it went`;
+    expect(await dispatch('thread.create', { title: words.slice(0, 40), words })).toMatchObject({ ok: false, error: { code: 'SECRET_IN_TEXT' } });
+    expect(threads.list()).toEqual([]);
+    await dispatch('thread.create', { title: words.slice(0, 40), words, secretOk: true });
+    expect(threads.list().map((t) => t.title)).toEqual(['Deploy with [key], then tell me how it went']);
+  });
+});
+
 describe('thread.create with a bot (P2-B1)', () => {
   it('ties the thread to the bot; an unknown bot is NOT_FOUND', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, bots });

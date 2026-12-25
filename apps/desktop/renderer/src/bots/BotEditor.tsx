@@ -28,6 +28,8 @@ import { BotFilesSection } from './BotFilesSection';
 import { MachinePicker } from '../settings/MachinePicker';
 import { fillTemplate } from '../galaxy/model';
 import { RunCostLine, useEngineUsage } from '../usage/RunCostLine';
+import { HELD } from '../godmode/HeldKey';
+import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
@@ -215,6 +217,8 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
   const [takenName, setTakenName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<MessageKey | null>(null);
+  /** What main held back because the words hold a key: the save, or the draft from the description. */
+  const [held, setHeld] = useState<'save' | 'draft' | null>(null);
   const [confirming, setConfirming] = useState(false);
   /** P12-B10: the person's words for a new bot, and where the last draft came from. */
   const [description, setDescription] = useState('');
@@ -265,6 +269,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
   const set = <K extends keyof BotDraft>(key: K, value: BotDraft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
     setNote(null);
+    setHeld(null);
   };
   const setFallbacks = (fallbacks: FallbackDraft[]) => {
     setDraft((d) => settleCap({ ...d, fallbacks }));
@@ -299,10 +304,12 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     onDone(done);
   };
 
-  const save = async () => {
+  const save = async (secretOk = false) => {
     if (busy || full) return;
     setTried(true);
     setNote(null);
+    setHeld(null);
+    const said = secretOk && { secretOk: true as const };
     const first = (['name', 'model', 'light', 'fallbacks', 'budget'] as const).find((f) => problems[f]);
     if (first) {
       // A problem inside the fold opens it, so its field can take focus.
@@ -314,28 +321,30 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
       const patch = patchFor(bot, draft);
       if (!patch) return close();
       setBusy(true);
-      const result = await updateBot(bridge, { botId: bot.id, ...patch });
+      const result = await updateBot(bridge, { botId: bot.id, ...patch, ...said });
       setBusy(false);
       if (result.ok) return finish({ kind: 'saved', bot: result.value });
       return failed(result.code);
     }
     setBusy(true);
-    const result = await createBot(bridge, createPayload(draft));
+    const result = await createBot(bridge, { ...createPayload(draft), ...said });
     setBusy(false);
     if (result.ok) return finish({ kind: 'created', bot: result.value });
     failed(result.code);
   };
 
   /** P12-B10: fill the form from the person's words. Nothing is created until they press Create. */
-  const draftFromWords = async () => {
+  const draftFromWords = async (secretOk = false) => {
     const words = description.trim();
     if (drafting || busy || full || words === '') return;
     setDrafting(true);
     setNote(null);
-    const result = await draftBotFromWords(bridge, words);
+    setHeld(null);
+    const result = await draftBotFromWords(bridge, words, secretOk);
     setDrafting(false);
     if (!result.ok) {
-      setNote('botDraftError');
+      if (result.code === HELD) setHeld('draft');
+      else setNote('botDraftError');
       return;
     }
     // A name or a planet the person picked before asking for a draft stays theirs.
@@ -355,6 +364,8 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
       finish({ kind: 'gone' });
     } else if (code === 'BOT_LIMIT') {
       setNote('botsFull');
+    } else if (code === HELD) {
+      setHeld('save');
     } else {
       setNote('botSaveError');
     }
@@ -484,6 +495,17 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                 <p className="suhail-note-text">{t(note)}</p>
               </SuhailNote>
             )}
+            <PastedKeyNotice
+              bridge={bridge}
+              saves
+              draft={[draft.name, draft.description, draft.rolePrompt].join('\n')}
+              setDraft={(change) => {
+                setDraft((d) => ({ ...d, name: change(d.name), description: change(d.description), rolePrompt: change(d.rolePrompt) }));
+                setHeld(null);
+              }}
+              refused={held === 'save'}
+              onSendAsIs={() => void save(true)}
+            />
             <div className="editor-actions">
               <button type="submit" className="btn btn-primary" aria-disabled={busy || full || undefined} aria-describedby={full ? ids.full : undefined}>
                 {creating ? t('botCreate') : t('botSave')}
@@ -563,7 +585,10 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
               value={description}
               data-focus="describe"
               aria-describedby={describe(ids.describeHint, drafted !== null && ids.drafted)}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                setHeld(null);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
                   e.preventDefault();
@@ -575,6 +600,16 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
               {t('botDescribeHint')}
             </p>
           </div>
+          <PastedKeyNotice
+            bridge={bridge}
+            draft={description}
+            setDraft={(change) => {
+              setDescription(change);
+              setHeld(null);
+            }}
+            refused={held === 'draft'}
+            onSendAsIs={() => void draftFromWords(true)}
+          />
           {drafted !== null && (
             <p id={ids.drafted} className="field-hint" role="status">
               {t(drafted === 'model' ? 'botDraftedModel' : 'botDraftedWords')}
