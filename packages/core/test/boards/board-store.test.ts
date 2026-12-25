@@ -177,7 +177,7 @@ describe('a bot draws', () => {
     const after = tileOf(current(board), 'Revenue');
     expect(after).toEqual({ ...before, contentAt: after.contentAt });
     expect(after.contentAt > before.contentAt).toBe(true);
-    expect(steps()).toEqual([]);
+    expect(steps()).toEqual([{ actor: 'bot', label: 'Make Sales', undone: 0 }]);
   });
 
   it('a tile that fills the board or passes the size is refused, and nothing is left behind', () => {
@@ -476,5 +476,19 @@ describe('what main asks of a board', () => {
     expect(store.about(ok(store.create('Empty')).id)).toEqual({ name: 'Empty', tiles: [], botId: null, threadId: null });
     store.remove(made.board);
     expect(store.about(made.board)).toBeNull();
+  });
+
+  it('about names no bot for a board the person made, whatever was kept or drawn on it, and keeps the bot of one it made', () => {
+    const nobody = { botId: null, threadId: null };
+    const mine = ok(store.create('Mine'));
+    ok(store.keep({ board: { id: mine.id }, threadId, tiles: [{ name: 'Kept', content: note('x'), view: {} }] }));
+    drawn(draw({ board: 'Mine', tile: 'Drawn', content: sales(['May', 1]) }));
+    expect(store.about(mine.id)).toEqual({ name: 'Mine', tiles: expect.arrayContaining(['Kept', 'Drawn']) as unknown, ...nobody });
+    const kept = ok(store.keep({ board: { name: 'From a chat' }, threadId, tiles: [{ name: 'Kept', content: note('x'), view: {} }] }));
+    expect(store.about(kept.id)).toMatchObject(nobody);
+
+    const made = drawn(draw({ board: 'Theirs', content: sales(['May', 1]) }));
+    for (let i = 0; i < 60; i += 1) ok(store.rename(made.board, `Theirs ${String(i)}`));
+    expect(store.about(made.board)).toMatchObject({ botId, threadId });
   });
 });

@@ -62,7 +62,7 @@ export interface TileSource {
 export interface BoardAbout {
   readonly name: string;
   readonly tiles: readonly string[];
-  /** The bot and the chat that drew or kept something here last. */
+  /** The bot and the chat that drew or kept something here last. Null for a board the person made. */
   readonly botId: string | null;
   readonly threadId: string | null;
 }
@@ -148,6 +148,8 @@ class Refused extends Error {
 }
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+/** The patches of the step that says a bot made the board: there is nothing to take back, and it is never trimmed. */
+const MADE = '[]';
 const TABLE_VIEW: DataView = { as: 'table', x: null, y: [], stacked: false, filters: [], sort: null };
 
 const cleanName = (name: string): string => name.trim().replace(/\s+/g, ' ');
@@ -309,7 +311,10 @@ export class BoardStore {
     if (!board) return null;
     const rows = this.#db.prepare('SELECT name FROM board_tile WHERE board_id = ? ORDER BY y, x, created_at, id').all(boardId) as { name: string }[];
     const last = this.#db
-      .prepare('SELECT bot_id, thread_id FROM board_tile WHERE board_id = ? AND (bot_id IS NOT NULL OR thread_id IS NOT NULL) ORDER BY content_at DESC LIMIT 1')
+      .prepare(
+        `SELECT bot_id, thread_id FROM board_tile WHERE board_id = ?1 AND (bot_id IS NOT NULL OR thread_id IS NOT NULL)
+           AND EXISTS (SELECT 1 FROM board_step WHERE board_id = ?1 AND actor = 'bot' AND patches_json = '${MADE}') ORDER BY content_at DESC LIMIT 1`,
+      )
       .get(boardId) as { bot_id: string | null; thread_id: string | null } | undefined;
     return { name: board.name, tiles: rows.map((r) => r.name), botId: last?.bot_id ?? null, threadId: last?.thread_id ?? null };
   }
@@ -394,6 +399,7 @@ export class BoardStore {
       const known = this.#named(input.board);
       if (!known && UUID.test(input.board)) throw new Refused('removed');
       const boardId = known?.id ?? this.#insertBoard(input.board);
+      if (!known) this.#record(boardId, 'bot', `Make ${input.board}`, []);
       const row = this.#tiles(boardId).find((t) => t.id === input.tile || t.name_key === boardNameKey(input.tile));
       const source = { by: 'bot' as const, botId: this.#here('bot', input.botId), threadId: this.#here('thread', input.threadId), at: this.#at };
       if (!row) {
@@ -501,7 +507,7 @@ export class BoardStore {
       .prepare(
         `DELETE FROM board_step WHERE seq IN (
            SELECT seq FROM (SELECT seq, row_number() OVER newest AS n, sum(octet_length(patches_json)) OVER newest AS bytes
-                            FROM board_step WHERE board_id = ? WINDOW newest AS (ORDER BY seq DESC))
+                            FROM board_step WHERE board_id = ? AND patches_json <> '${MADE}' WINDOW newest AS (ORDER BY seq DESC))
            WHERE n > ? OR bytes > ?)`,
       )
       .run(boardId, BOARD_STEPS_MAX, BOARD_HISTORY_BYTES_MAX);
