@@ -299,6 +299,7 @@ describe('helpers without the fixed cap (agents, 2026-12-19)', () => {
         return run;
       },
       cancelThread: (id: string) => orchestrator.cancelThread(id),
+      whileBusy: (id: string) => orchestrator.whileBusy(id),
     };
     const one = new Delegator({ db, threads, orchestrator: splitting, pollMs: 5, maxParallel: 1 });
     const result = await one.run({ threadId: parent, tasks: tasks('a', 'b'), budgetUsd: 0.05 });

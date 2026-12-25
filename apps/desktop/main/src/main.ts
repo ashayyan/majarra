@@ -921,6 +921,7 @@ if (!app.requestSingleInstanceLock()) {
     // P8-B5: a bot hands separate parts of its work to helpers, up to 3 at once, each in a chat
     // of its own with the same bot and one budget for all. The orchestrator is made below.
     let teamOrchestrator: Orchestrator | null = null;
+    const askingWork = (threadId: string): AbortSignal | null => teamOrchestrator?.whileBusy(threadId) ?? null;
     const delegator = new Delegator({
       db: store.db,
       threads: store.threads,
@@ -931,6 +932,7 @@ if (!app.requestSingleInstanceLock()) {
           return teamOrchestrator.send(input);
         },
         cancelThread: (threadId) => teamOrchestrator?.cancelThread(threadId) ?? false,
+        whileBusy: askingWork,
       },
     });
     // P12-H1: a bot hands a whole task to another bot, in a new chat at the lower of the two
@@ -944,6 +946,7 @@ if (!app.requestSingleInstanceLock()) {
           if (teamOrchestrator === null) throw new Error('not ready');
           return teamOrchestrator.send(input);
         },
+        whileBusy: askingWork,
       },
       botToBot: () => botToBot.on(),
       // P12-C3: a brief can name files in the bots' workspace for the other bot to use.
@@ -1965,7 +1968,7 @@ if (!app.requestSingleInstanceLock()) {
           if (context) store.threads.markUntrusted(thread.id);
           return { threadId: thread.id, jobId: jobs.start({ threadId: thread.id, goal }).id };
         }
-        const started = orchestrator.send({ threadId: thread.id, text, ...(context && { context }) });
+        const started = orchestrator.send({ threadId: thread.id, text, presence: 'here', ...(context && { context }) });
         return { threadId: thread.id, runId: started.runId };
       },
       openThread: (threadId) => {
@@ -2008,9 +2011,9 @@ if (!app.requestSingleInstanceLock()) {
           chat: {
             start: (text) => {
               const thread = store.threads.create({ title: askBarTitle(text), ...(botId !== null && { botId }) });
-              return { threadId: thread.id, runId: orchestrator.send({ threadId: thread.id, text, unattended: true }).runId };
+              return { threadId: thread.id, runId: orchestrator.send({ threadId: thread.id, text, unattended: true, presence: 'here' }).runId };
             },
-            continue: (threadId, text) => ({ runId: orchestrator.send({ threadId, text, unattended: true }).runId }),
+            continue: (threadId, text) => ({ runId: orchestrator.send({ threadId, text, unattended: true, presence: 'here' }).runId }),
             replyFor: (runId) => store.threads.lastReply(runId),
           },
           fetch: (url, init) => fetch(url, init),
@@ -2043,7 +2046,7 @@ if (!app.requestSingleInstanceLock()) {
           chat: telegramChat({
             route,
             threads: store.threads,
-            send: (input) => orchestrator.send(input),
+            send: (input) => orchestrator.send({ ...input, presence: 'here' }),
             botName: (botId) => store.bots.get(botId)?.name ?? null,
             title: askBarTitle,
           }),
@@ -2344,7 +2347,10 @@ if (!app.requestSingleInstanceLock()) {
             },
             answer: (jobId, text, options) => {
               const threadId = jobs.store.get(jobId)?.threadId;
-              if (threadId !== undefined) personWords.note(threadId, text);
+              if (threadId !== undefined) {
+                personWords.note(threadId, text);
+                godMode.here(threadId);
+              }
               return jobs.answer(jobId, text, options);
             },
             cancel: (jobId) => jobs.cancel(jobId),
@@ -2403,7 +2409,7 @@ if (!app.requestSingleInstanceLock()) {
             store: boardStore,
             send: (threadId, text) => {
               try {
-                orchestrator.send({ threadId, text });
+                orchestrator.send({ threadId, text, presence: 'here' });
               } catch (error) {
                 throw sendError(error);
               }

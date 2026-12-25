@@ -11,6 +11,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { RunEventPayload } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AuditLog } from '../../src/audit/audit-log.js';
+import { EngineRouter } from '../../src/engines/engine-router.js';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import { BotBudget } from '../../src/ledger/bot-budget.js';
 import { RoomCaps, combineCaps } from '../../src/ledger/spending-caps.js';
@@ -71,7 +72,7 @@ beforeEach(() => {
   orchestrator = new Orchestrator({
     db,
     threads,
-    engine: new FakeEngine({ scripts: SCRIPTS }),
+    engine: new EngineRouter({ defaultEngine: 'openai', engines: { openai: new FakeEngine({ scripts: SCRIPTS }) } }),
     onEvent: (p) => events.push(p),
     now: clock.now,
     threadConfigFor: (id) => bots.threadConfig(id),
@@ -93,7 +94,7 @@ beforeEach(() => {
     audit,
     onFired: (f) => fired.push(f),
   });
-  botId = bots.create({ name: 'General', avatar: 'sky' }).id;
+  botId = bots.create({ name: 'General', avatar: 'sky', engine: 'openai' }).id;
 });
 afterEach(async () => {
   scheduler.stop();
@@ -155,7 +156,7 @@ describe('AC10: a daily routine runs unattended and reports (P5-B1)', () => {
   });
 
   it('a room routine routes like a message: untagged goes to the lead, every member run linked', async () => {
-    const second = bots.create({ name: 'Researcher', avatar: 'oasis' }).id;
+    const second = bots.create({ name: 'Researcher', avatar: 'oasis', engine: 'openai' }).id;
     const roomId = rooms.create({ name: 'Team', memberIds: [botId, second] }).id;
     const r = routines.create({ name: 'Standup', roomId, prompt: '@General @Researcher plain', schedule: { kind: 'cron', expr: '0 9 * * *' } });
     scheduler.start();

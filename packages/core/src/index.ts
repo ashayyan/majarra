@@ -262,6 +262,7 @@ export {
   DELTA_FRAME_MS,
   HISTORY_MESSAGE_LIMIT,
   Orchestrator,
+  EngineNeedsYouError,
   RoomEmptyError,
   QueueUnavailableError,
   ThreadBusyError,

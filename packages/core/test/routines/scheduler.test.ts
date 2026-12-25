@@ -22,7 +22,7 @@ import { FakeClock } from './fake-clock.js';
 
 /** A stub orchestrator: each send starts a run that stays live until `finish`. */
 class StubOrchestrator {
-  readonly sent: { threadId: string; text: string; unattended?: boolean; at: string }[] = [];
+  readonly sent: { threadId: string; text: string; unattended?: boolean; presence?: 'here' | 'away'; at: string }[] = [];
   readonly #open = new Map<string, (o: RunOutcome) => void>();
   refuse: Error | null = null;
   #n = 0;
@@ -136,7 +136,7 @@ describe('firing on time (P5-B1)', () => {
     expect(sentAt()).toEqual(['2026-12-11T06:00:00.000Z']);
     expect(orch.sent[0]?.text).toBe('brief me');
     // P12-S8: nobody is watching a routine's run, so its mail waits for the person's Send.
-    expect(orch.sent[0]?.unattended).toBe(true);
+    expect(orch.sent[0]).toMatchObject({ unattended: true, presence: 'away' });
     expect(routines.get(r.id)).toMatchObject({ nextRunAt: '2026-12-12T06:00:00.000Z', lastStatus: 'running', lastRunAt: '2026-12-11T06:00:00.000Z' });
     orch.finish('done');
     await settle();
@@ -418,7 +418,8 @@ describe('engine policy for routines (P3-B9)', () => {
     expect(routines.get(r.id)?.lastStatus).toBe('refused');
 
     s.runNow(r.id);
-    expect(orch.sent).toHaveLength(1);
+    // The person is there; its mail still waits for them.
+    expect(orch.sent).toMatchObject([{ unattended: true, presence: 'here' }]);
     orch.finish();
     await settle();
   });

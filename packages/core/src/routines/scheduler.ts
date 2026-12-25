@@ -5,7 +5,7 @@ import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { checkEngineUse } from '../engines/engine-policy.js';
 import { readFallbacks } from '../store/bots.js';
-import { RoomEmptyError, ThreadBusyError, type RunOutcome, type StartedRun, type UntrustedContext } from '../orchestrator/orchestrator.js';
+import { EngineNeedsYouError, RoomEmptyError, ThreadBusyError, type RunOutcome, type StartedRun, type UntrustedContext } from '../orchestrator/orchestrator.js';
 import type { ThreadStore } from '../store/threads.js';
 import { nextRunAfter } from './next-run.js';
 import { pickProblem } from '../team/team-check.js';
@@ -80,7 +80,7 @@ export interface RoutineSchedulerOptions {
   routines: RoutineStore;
   runs: RoutineRuns;
   threads: Pick<ThreadStore, 'create'>;
-  orchestrator: { send(input: { threadId: string; text: string; unattended?: boolean; context?: UntrustedContext }): StartedRun };
+  orchestrator: { send(input: { threadId: string; text: string; unattended?: boolean; presence?: 'here' | 'away'; context?: UntrustedContext }): StartedRun };
   now?: () => Date;
   timers?: SchedulerTimers;
   audit?: AuditLog;
@@ -313,7 +313,7 @@ export class RoutineScheduler {
     let started: StartedRun;
     try {
       // P12-S8: nobody is watching, so the run's mail and posts wait for the person's Send.
-      started = this.#orchestrator.send({ threadId, text: this.#text(routine), unattended: true, ...(context && { context }) });
+      started = this.#orchestrator.send({ threadId, text: this.#text(routine), unattended: true, presence: trigger === 'manual' ? 'here' : 'away', ...(context && { context }) });
     } catch (error) {
       this.#runs.unbind(threadId);
       const [status, code] = refusal(error);
@@ -481,5 +481,6 @@ function refusal(error: unknown): [RoutineRunStatus, string] {
   if (error instanceof SpendingCapReachedError) return ['refused', error.code];
   if (error instanceof BotBudgetReachedError) return ['refused', error.code];
   if (error instanceof RoomEmptyError) return ['skipped', 'ROOM_EMPTY'];
+  if (error instanceof EngineNeedsYouError) return ['refused', error.code];
   return ['error', 'INTERNAL'];
 }

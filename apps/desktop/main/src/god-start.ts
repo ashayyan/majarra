@@ -68,6 +68,9 @@ export function godEngines(deps: GodEnginesDeps): (scope: GodModeScope) => strin
     if (team !== null) return team.roles.flatMap((role) => [role.engine, ...role.backups.map((b) => b.engine)]);
     const own = deps.threads.choice(scope.threadId);
     const bot = deps.bots.threadConfig(scope.threadId);
-    return [own?.engine ?? bot?.engine ?? deps.fallback, ...(own?.fallbacks ?? bot?.fallbacks ?? []).map((f) => f.engine)];
+    const engine = own?.engine ?? bot?.engine ?? deps.fallback;
+    // The bot's backups belong to the bot's own engine; a chat moved to another one has only its own.
+    const backups = own?.fallbacks ?? (engine === (bot?.engine ?? engine) ? bot?.fallbacks : undefined) ?? [];
+    return [engine, ...backups.map((f) => f.engine)];
   };
 }

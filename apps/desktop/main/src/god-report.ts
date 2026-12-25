@@ -13,7 +13,7 @@ const REFUSED: Readonly<Record<Exclude<GodModeEnabled, 'ok'>, GodErrorCode>> = {
 };
 
 export interface GodForIpcDeps {
-  readonly godMode: Pick<GodMode, 'state' | 'enable' | 'stop' | 'confirm' | 'placeOf'>;
+  readonly godMode: Pick<GodMode, 'state' | 'enable' | 'stop' | 'confirm' | 'placeOf' | 'here'>;
   readonly store: Pick<GodStore, 'get' | 'history' | 'entry' | 'entries' | 'pending' | 'add'>;
   readonly jobs: Pick<JobRunner, 'answerEntry' | 'recheck'> & { readonly store: Pick<JobStore, 'get'> };
   /** The steps of a job as the window sees them (toJobView). */
@@ -126,7 +126,9 @@ export function createGodForIpc(deps: GodForIpcDeps): GodModeForIpc {
       })),
     }),
     answer(entryId, answer, text) {
-      if (store.entry(entryId)?.parked == null) throw new NotFoundError();
+      const entry = store.entry(entryId);
+      if (entry?.parked == null) throw new NotFoundError();
+      if (entry.threadId !== null) godMode.here(entry.threadId);
       return jobs.answerEntry(entryId, answer, text);
     },
     async openPage(entryId) {

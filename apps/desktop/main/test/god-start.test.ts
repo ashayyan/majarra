@@ -59,7 +59,10 @@ describe('godEngines', () => {
     expect(chat(threadId)).toEqual(['grok', 'codex']);
     expect(engines({ kind: 'bot', botId })).toEqual(['grok', 'codex']);
     threads.setChoice(threadId, { engine: 'cursor', model: null });
-    expect(chat(threadId)[0]).toBe('cursor');
+    // The bot's backups stand in for the bot's engine, not for the one the person chose here.
+    expect(chat(threadId)).toEqual(['cursor']);
+    threads.setChoice(threadId, { engine: 'cursor', model: null, fallbacks: [{ engine: 'claude', model: null }] });
+    expect(chat(threadId)).toEqual(['cursor', 'claude']);
     const role = { kind: 'builder' as const, part: null, botId: null, effort: null, reviews: null, capUsd: null, minutes: null, model: null };
     const team = teams.save({
       name: 'Two',

@@ -4,7 +4,7 @@ import type { GodJudgement } from '../policy/god-mode.js';
 import type { AuditRecord } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
-import { ThreadBusyError, type Orchestrator, type RunOutcome } from '../orchestrator/orchestrator.js';
+import { EngineNeedsYouError, ThreadBusyError, type Orchestrator, type RunOutcome } from '../orchestrator/orchestrator.js';
 import type { GodAnswer } from '../policy/god-store.js';
 import type { ApprovedPurchase } from '../policy/pay-pass.js';
 import { mailWhat, type EvidenceChecker, type EvidenceResult } from './evidence.js';
@@ -705,8 +705,11 @@ export class JobRunner {
       const next = await this.#turn(job, prompt, { position: item.position, given }, session !== null);
       if (!next) return;
       if ('blocked' in next) {
-        if (next.refused !== undefined && session) this.#park(job, item, { kind: 'decision', text: next.refused }, session);
-        else this.#block(job, { ...next.blocked, position: item.position });
+        if (next.refused !== undefined && session) {
+          // What it was given is an answer to an earlier question, not to this one.
+          if (given !== undefined) this.#store.clearItemAnswer(job.id, item.position, given);
+          this.#park(job, item, { kind: 'decision', text: next.refused }, session);
+        } else this.#block(job, { ...next.blocked, position: item.position });
         return this.#giveBack(job, item, answer, given);
       }
       if (next.outcome === 'cancelled') return this.#stopped(job);
@@ -1045,6 +1048,7 @@ export class JobRunner {
         if (error instanceof BotBudgetReachedError || error instanceof SpendingCapReachedError) {
           return { blocked: { kind: 'cap', question: 'A spending limit stopped the goal. Should it go on once the limit allows?' } };
         }
+        if (error instanceof EngineNeedsYouError) return { blocked: { kind: 'decision', question: `${NEEDS_YOU} Should it go on now?` }, refused: NEEDS_YOU };
         throw error;
       }
       this.#store.linkRun(job.id, started.runId, step?.position ?? null);
@@ -1150,6 +1154,9 @@ function teamStopped(end: 'budget' | 'cap' | 'refused', reply: string): NoTurn {
     ? { blocked: { kind: 'decision', question: `${why} Change the team, then tell me to go on.` }, refused: why }
     : { blocked: { kind: 'cap', question: `${why} Should the goal go on?` } };
 }
+
+/** What stands in the report when nobody is there for an engine whose terms want somebody. */
+const NEEDS_YOU = "This plan needs you at the computer, and none of the chat's backups may work alone.";
 
 /** The person's answer to an entry of the report, as the step's next turn reads it. `atWork`: the turn that asked may have done it meanwhile. */
 function entryWords(answer: GodAnswer, what: string, text: string | undefined, atWork: boolean): string {

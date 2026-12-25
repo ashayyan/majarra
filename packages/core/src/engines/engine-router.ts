@@ -106,11 +106,11 @@ export class EngineRouter implements EngineAdapter {
     }
     /** Events passed on so far: a backup's events are numbered after them. */
     let passed = 0;
-    for (let i = 0; i < chain.length; i++) {
+    const after = (at: number): number => chain.findIndex((f, i) => i > at && request.mayTakeOver?.(f) !== false);
+    for (let i = 0, next = 0; ; i = next) {
       const step = chain[i];
       if (step === undefined) return;
       const id = step.engine;
-      const last = i === chain.length - 1;
       const turn = withFreshness(i === 0 ? request : backupRequest(request, step), id);
       let engine: EngineAdapter | undefined;
       let failure: { code: EngineErrorCode; message: string } | undefined;
@@ -123,8 +123,9 @@ export class EngineRouter implements EngineAdapter {
         failure = { code: 'ENGINE_CRASHED', message: `Engine ${id} could not start: ${String((err as Error)?.message ?? err)}` };
       }
       if (failure !== undefined || engine === undefined) {
-        if (!last && !signal.aborted) {
-          this.#switchTo(request, chain[i + 1], id, failure?.code ?? 'UNKNOWN');
+        next = after(i);
+        if (next > 0 && !signal.aborted) {
+          this.#switchTo(request, chain[next], id, failure?.code ?? 'UNKNOWN');
           continue;
         }
         yield fail(request.runId, passed, failure?.code === 'ENGINE_CRASHED' ? 'ENGINE_CRASHED' : 'UNKNOWN', failure?.message ?? `Engine ${id} is not available`);
@@ -141,8 +142,8 @@ export class EngineRouter implements EngineAdapter {
       const offset = passed;
       try {
         for await (const event of engine.start(turn, signal)) {
-          if (event.type === 'error' && !answered && !last && FALLBACK_CODES.has(event.code) && !signal.aborted) {
-            this.#switchTo(request, chain[i + 1], id, event.code);
+          if (event.type === 'error' && !answered && FALLBACK_CODES.has(event.code) && !signal.aborted && (next = after(i)) > 0) {
+            this.#switchTo(request, chain[next], id, event.code);
             fellBack = true;
             break;
           }
@@ -222,6 +223,7 @@ function backupRequest(request: EngineRunRequest, step: { engine: string; model?
   const turn: { -readonly [K in keyof EngineRunRequest]: EngineRunRequest[K] } = { ...request, engine: step.engine };
   delete turn.fallbacks;
   delete turn.onEngineSwitch;
+  delete turn.mayTakeOver;
   delete turn.model;
   // Model teams: effort is the role's pick for its own engine; a backup runs at its default.
   delete turn.effort;

@@ -178,7 +178,7 @@ interface Session {
   spentCents: number;
   /** A run started on a chat it covers since it was turned on. */
   engaged: boolean;
-  /** When the person was last at the computer for it: the start, or Carry on. */
+  /** When the person was last at the computer for it: the start, Carry on, or an answer in the app. */
   attendedFrom: number;
   /** Open pay-button passes, each from one counted purchase. */
   passes: { readonly until: number; readonly entryId: string | null }[];
@@ -385,6 +385,11 @@ export class GodMode {
   /** True when a session covers this chat now. */
   covers(threadId: string, botId: string | null): boolean {
     return this.#covering(threadId, botId).length > 0;
+  }
+
+  /** The person answered something of the chat at the computer: the attended time starts again. */
+  here(threadId: string): void {
+    for (const session of this.#covering(threadId, null)) session.attendedFrom = this.#now();
   }
 
   /** True when a session covers the chat and nobody was at the computer for it for the attended time. */

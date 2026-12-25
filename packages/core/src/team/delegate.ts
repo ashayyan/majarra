@@ -16,7 +16,7 @@ import {
 import { BotBudgetReachedError, RUN_COST_SQL, runCostFrom } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { MachineStore } from '../machines/machine-store.js';
-import type { Orchestrator, RunOutcome } from '../orchestrator/orchestrator.js';
+import { EngineNeedsYouError, type Orchestrator, type RunOutcome } from '../orchestrator/orchestrator.js';
 import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
 import { botNameKey, type BotStore } from '../store/bots.js';
 import type { ThreadStore } from '../store/threads.js';
@@ -114,7 +114,7 @@ export class DelegateError extends Error {
 export interface DelegatorOptions {
   readonly db: DatabaseSync;
   readonly threads: Pick<ThreadStore, 'create' | 'choice'>;
-  readonly orchestrator: Pick<Orchestrator, 'send' | 'cancelThread'>;
+  readonly orchestrator: Pick<Orchestrator, 'send' | 'cancelThread' | 'whileBusy'>;
   /** Agents (2026-12-19): lets a part name another bot. Absent: every part is the asking bot's. */
   readonly bots?: Pick<BotStore, 'list' | 'get'>;
   /** A ceiling under the chat's own setting (tests); never above HELPERS_PARALLEL_MAX. */
@@ -338,6 +338,10 @@ export class Delegator {
     const onAbort = (): void => halt('cancelled');
     if (input.signal?.aborted) halt('cancelled');
     input.signal?.addEventListener('abort', onAbort, { once: true });
+    // The helpers work for the chat's own message, so they end with it, also before the engine's process is gone.
+    const asking = this.#orchestrator.whileBusy(input.threadId);
+    if (asking?.aborted) halt('cancelled');
+    asking?.addEventListener('abort', onAbort, { once: true });
     const watch = setInterval(() => {
       if (running.size > 0 && over()) halt('budget');
     }, this.#pollMs);
@@ -363,6 +367,7 @@ export class Delegator {
     } finally {
       clearInterval(watch);
       input.signal?.removeEventListener('abort', onAbort);
+      asking?.removeEventListener('abort', onAbort);
     }
     const done = outcomes.map((o, i) => o ?? { title: tasks[i]?.title ?? '', status: 'error' as const, reply: 'The part did not run.', costUsd: 0, threadId: null });
     return { tasks: done, spentUsd: spent(), budgetUsd };
@@ -415,6 +420,7 @@ export class Delegator {
       if (error instanceof BotBudgetReachedError || error instanceof SpendingCapReachedError) {
         return finish('budget', 'A spending limit stopped this part before it started.');
       }
+      if (error instanceof EngineNeedsYouError) return finish('error', 'This part could not start: nobody is at the computer now, and its plan needs somebody there. Do it yourself, or leave it for the person.');
       return finish('error', 'This part could not start.');
     }
     entry.runId = run.runId;

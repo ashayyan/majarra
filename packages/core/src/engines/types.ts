@@ -100,6 +100,8 @@ export interface EngineRunRequest {
   readonly account?: { readonly id: string; readonly profileDir?: string };
   /** Called by EngineRouter when a backup takes the turn over, before any of its events. Core-only. */
   readonly onEngineSwitch?: (engine: string, model: string | undefined, reason: EngineErrorCode) => void;
+  /** Asked by EngineRouter as the turn is about to go to a backup; one that may not take it is passed over. Core-only. */
+  readonly mayTakeOver?: (backup: EngineFallback) => boolean;
   /**
    * Work the turn as a goal (P11-B1): an engine with its own goal loop (Codex `thread/goal/*`)
    * keeps taking turns on `objective` until it calls the goal done, blocked or out of budget, and

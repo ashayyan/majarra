@@ -3364,6 +3364,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         const { message } = orchestrator.send({
           threadId,
           text,
+          presence: 'here',
           ...(context && { context }),
           ...(pictures.length > 0 && { pictures }),
           ...(research && { note: ctx.researchNote }),

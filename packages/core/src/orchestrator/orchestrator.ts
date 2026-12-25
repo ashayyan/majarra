@@ -118,6 +118,15 @@ export class RoomEmptyError extends Error {
   }
 }
 
+/** Nobody is at the computer for this message, and neither the chat's engine nor a backup of it may work alone. Nothing was written. */
+export class EngineNeedsYouError extends Error {
+  readonly code = 'ENGINE_NOT_UNATTENDED';
+  constructor() {
+    super('This plan needs you at the computer');
+    this.name = 'EngineNeedsYouError';
+  }
+}
+
 export interface OrchestratorOptions {
   db: DatabaseSync;
   threads: ThreadStore;
@@ -152,7 +161,7 @@ export interface OrchestratorOptions {
    * God mode (2026-12-17): the PolicyEngine asks it about each step. A run on a chat it covers
    * sends every tool call here, so the reads an engine would run by itself are judged too.
    */
-  godMode?: GodModeGate & { covers(threadId: string, botId: string | null): boolean };
+  godMode?: GodModeGate & { covers(threadId: string, botId: string | null): boolean; unattended(threadId: string): boolean };
   /**
    * The role/system text for a thread (P1.5-B4) that has no bot, or whose bot has no role
    * prompt. Asked once per thread, like threadConfigFor. Undefined sends none.
@@ -394,6 +403,36 @@ function planning(config: ThreadRunConfig): ThreadRunConfig {
   return { ...config, access: 'read', instructions: withVisualsNote(config.instructions, PLAN_NOTE) ?? PLAN_NOTE };
 }
 
+/** This run's config on the backup at `index`, with the backups after it; null when there is none. */
+function onBackup(config: ThreadRunConfig, index: number): ThreadRunConfig | null {
+  const backup = config.fallbacks?.[index];
+  if (backup === undefined) return null;
+  const rest = config.fallbacks?.slice(index + 1) ?? [];
+  const next: { -readonly [K in keyof ThreadRunConfig]: ThreadRunConfig[K] } = { ...config, engine: backup.engine, runModel: backup.model ?? null };
+  delete next.model;
+  delete next.lightModel;
+  delete next.fallbacks;
+  if (backup.model !== undefined) next.model = backup.model;
+  if (rest.length > 0) next.fallbacks = rest;
+  return next;
+}
+
+const worksAlone = (engine: string, model: string | undefined): boolean => checkEngineUse(engine, { unattended: true, model: model ?? null }) === null;
+
+/** A turn that may start: its config, and why when a backup takes it from the start. */
+interface Ready {
+  readonly config: ThreadRunConfig;
+  readonly why: ReplyWhy | null;
+}
+
+/** Whether anybody is there for a run. */
+interface Presence {
+  /** Every message it would send waits on its card for the person's Send. */
+  readonly unattended: boolean;
+  /** Nobody is at the computer, so only an engine whose terms allow that may work. */
+  readonly alone: boolean;
+}
+
 /** What one run sends the engine. */
 interface Turn {
   readonly prompt: string;
@@ -402,7 +441,7 @@ interface Turn {
   /** Work the prompt as a goal where the engine has one (EngineRunRequest.goal). */
   readonly goal?: { readonly objective: string };
   readonly pictures?: readonly EnginePicture[];
-  readonly unattended?: true;
+  readonly presence: Presence;
 }
 
 /** The review's result, or null once the run is stopped; what the review does after that is the policy's to drop. */
@@ -461,6 +500,8 @@ interface LiveRun {
 /** The runs one message started on a thread (one, or one per room member), run in order. */
 interface Chain {
   readonly controller: AbortController;
+  /** Aborted when the message is stopped, and when it is answered. */
+  readonly over: AbortSignal;
   readonly done: Promise<RunOutcome>;
 }
 
@@ -536,6 +577,8 @@ export class Orchestrator {
   readonly #live = new Map<string, LiveRun>();
   /** Thread id → the message whose runs are in progress there. One per thread (ThreadBusyError). */
   readonly #chains = new Map<string, Chain>();
+  /** Thread id → whether anybody is there for the run in progress on it; what it asks for inherits that. */
+  readonly #presence = new Map<string, Presence>();
   readonly #queue: QueuedMessages | undefined;
   readonly #chatPlans: PlanStore;
   readonly #onThreadChanged: OrchestratorOptions['onThreadChanged'];
@@ -651,6 +694,12 @@ export class Orchestrator {
    * `unattended` (P12-S8, a routine's firing): every run of this message, a room member's too,
    * holds each message it would send or post on its card until the person presses Send.
    *
+   * `presence`: `here` is the person's own press, `away` a start with nobody at the computer. Without
+   * it the message is as the run that asked for it (a helper's, a handoff's, a team role's), and away
+   * once God mode has nobody there any more. Away, only an engine whose terms allow that may work:
+   * the chat's own, else its first backup that may. With none EngineNeedsYouError is thrown, and in a
+   * room that member does not answer. It is not `unattended`, which says that sends are held.
+   *
    * `access: 'read'` (a plan), also without it while the chat is in plan mode: every run of this
    * message only reads, on an engine that can be held to it, and the policy refuses every other
    * call. A goal is never sent in plan mode (PlanError PLAN_MODE_ON).
@@ -668,6 +717,7 @@ export class Orchestrator {
     context?: UntrustedContext;
     pictures?: readonly EnginePicture[];
     unattended?: boolean;
+    presence?: 'here' | 'away';
     access?: 'read';
     note?: string;
   }): StartedRun {
@@ -692,18 +742,23 @@ export class Orchestrator {
     } else {
       configs = [this.#configOf(threadId)];
     }
+    const access = inPlanMode ? 'read' : input.access;
+    const { alone } = this.#presenceOf(input);
+    const ready = configs.flatMap((config) => this.#mayWork(config, alone, access) ?? []);
+    if (ready.length === 0) throw new EngineNeedsYouError();
     // P2-B7 then P2-B5: every cap scope and every routed bot must be under its cap, else the
     // whole message is refused (the error names the room or bot) and nothing is written.
-    const [firstGuard] = configs.map((c) => this.#guard(threadId, c.botId, this.#engineIdOf(c)));
+    const [firstGuard] = ready.map(({ config: c }) => this.#guard(threadId, c.botId, this.#engineIdOf(c)));
     // P12-B4: outside text (what the ask bar read) goes under the person's words, quoted and
     // marked as data, and the thread is untrusted from this message on: its runs start tainted.
-    const { context, ...plain } = { ...input, text: this.#withSkill(threadId, input.text), ...(inPlanMode && { access: 'read' as const }) };
+    const { context, ...plain } = { ...input, text: this.#withSkill(threadId, input.text), ...(access !== undefined && { access }) };
     const outside = context !== undefined || (input.pictures?.length ?? 0) > 0;
     const turnInput = { ...plain, ...(context && { text: withUntrustedContext(plain.text, context) }), ...((outside || input.note !== undefined) && { attached: true }) };
     const message = this.#threads.send({ threadId, text: turnInput.text, ...(outside && { untrusted: true }) });
     const controller = new AbortController();
-    const [firstConfig, ...rest] = configs as [ThreadRunConfig, ...ThreadRunConfig[]];
-    const first = this.#startRun(turnInput, message, firstConfig, controller, firstGuard ?? null, roomWhy);
+    const [{ config: firstConfig, why: firstWhy }] = ready as [Ready, ...Ready[]];
+    const rest = configs.slice(configs.findIndex((c) => c.member?.botId === firstConfig.member?.botId) + 1);
+    const first = this.#startRun(turnInput, message, firstConfig, controller, firstGuard ?? null, firstWhy ?? roomWhy);
     // P12-H2: in a room, a member whose reply @mentions another member hands it the turn, up to
     // ROOM_MENTION_HOPS times for this message. The named member gets the person's words again
     // with a note of who asked; the other member's words reach it only as quoted room messages.
@@ -734,13 +789,17 @@ export class Orchestrator {
         });
       }
     };
+    const answered = new AbortController();
     const done = (async (): Promise<RunOutcome> => {
       const firstOutcome = await first.done;
       const outcomes: RunOutcome[] = [firstOutcome];
       if (firstOutcome === 'done') followMentions(first.runId, firstConfig);
       for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-        const { config, input: runInput } = next;
+        const { input: runInput } = next;
         if (controller.signal.aborted) break;
+        const may = this.#mayWork(next.config, this.#presenceOf(runInput).alone, runInput.access);
+        if (may === null) continue;
+        const { config } = may;
         let guard: RunGuard | null;
         try {
           // Checked again at its turn: a member that reached its budget meanwhile is skipped; a
@@ -754,7 +813,7 @@ export class Orchestrator {
           continue;
         }
         try {
-          const started = this.#startRun(runInput, message, config, controller, guard);
+          const started = this.#startRun(runInput, message, config, controller, guard, may.why);
           const outcome = await started.done;
           outcomes.push(outcome);
           if (outcome === 'done') followMentions(started.runId, config);
@@ -767,9 +826,10 @@ export class Orchestrator {
       if (controller.signal.aborted || outcomes.includes('cancelled')) return 'cancelled';
       return outcomes.includes('error') ? 'error' : 'done';
     })().finally(() => {
+      answered.abort();
       if (this.#chains.get(threadId)?.done === done) this.#chains.delete(threadId);
     });
-    this.#chains.set(threadId, { controller, done });
+    this.#chains.set(threadId, { controller, over: AbortSignal.any([controller.signal, answered.signal]), done });
     // P7-B1: a message that ended done lets the next waiting one go. An error or a stop holds the
     // queue for the person. Runs after the chain is gone, so the thread is free again.
     void done.then((outcome) => {
@@ -779,8 +839,32 @@ export class Orchestrator {
       message,
       runId: first.runId,
       done,
-      ...(room && { botIds: configs.map((c) => c.member?.botId ?? '') }),
+      ...(room && { botIds: [firstConfig, ...rest].map((c) => c.member?.botId ?? '') }),
     };
+  }
+
+  /** Whether anybody is there for this message, by what the caller says, the run that asked for it and God mode. */
+  #presenceOf(input: { threadId: string; unattended?: boolean; presence?: 'here' | 'away' }): Presence {
+    const unattended = input.unattended === true;
+    if (input.presence === 'here') return { unattended, alone: false };
+    const asking = this.#family.parentsOf(input.threadId).map((id) => this.#presence.get(id)).find((p) => p !== undefined);
+    return { unattended: unattended || asking?.unattended === true, alone: input.presence === 'away' || asking?.alone === true || this.#godAlone(input.threadId) };
+  }
+
+  #godAlone(threadId: string): boolean {
+    try {
+      return this.#godMode?.unattended(threadId) ?? false;
+    } catch {
+      return true;
+    }
+  }
+
+  /** What this config's turn may run on now, and why when that is a backup; null when nothing of it may. A team looks at its roles itself. */
+  #mayWork(config: ThreadRunConfig, alone: boolean, access: 'read' | undefined): Ready | null {
+    const own = this.#engineIdOf(config);
+    if (!alone || own === TEAM_ENGINE_ID || worksAlone(own, config.model)) return { config, why: null };
+    const next = onBackup(config, config.fallbacks?.findIndex((f) => worksAlone(f.engine, f.model) && (access === undefined || holdsAccess(f.engine))) ?? -1);
+    return next && { config: next, why: { code: 'backup', detail: `${own} ENGINE_NOT_UNATTENDED` } };
   }
 
   /**
@@ -798,7 +882,7 @@ export class Orchestrator {
     }
     const thread = this.#threads.fork({ threadId: input.threadId, beforeMessageId: input.messageId });
     try {
-      return { ...this.send({ threadId: thread.id, text: input.text }), thread };
+      return { ...this.send({ threadId: thread.id, text: input.text, presence: 'here' }), thread };
     } catch (error) {
       this.#threads.dropUnused(thread.id);
       throw error;
@@ -817,7 +901,7 @@ export class Orchestrator {
     let runId: string | null = null;
     if (!this.#chains.has(threadId)) {
       try {
-        runId = this.#sendWaiting(threadId, queue.nextUp(threadId))?.runId ?? null;
+        runId = this.#sendWaiting(threadId, queue.nextUp(threadId), 'here')?.runId ?? null;
       } catch (error) {
         queue.remove(threadId, added.id);
         throw error;
@@ -901,12 +985,12 @@ export class Orchestrator {
    * or nothing waits. A refusal (spending cap, empty room) is thrown and the message stays in the queue.
    */
   sendQueued(threadId: string): StartedRun | null {
-    return this.#sendWaiting(threadId, this.#queue?.oldest(threadId) ?? null);
+    return this.#sendWaiting(threadId, this.#queue?.oldest(threadId) ?? null, 'here');
   }
 
-  #sendWaiting(threadId: string, next: QueuedMessageView | null): StartedRun | null {
+  #sendWaiting(threadId: string, next: QueuedMessageView | null, presence?: 'here'): StartedRun | null {
     if (!next || this.#chains.has(threadId)) return null;
-    const started = this.send({ threadId, text: next.text });
+    const started = this.send({ threadId, text: next.text, ...(presence && { presence }) });
     this.#queue?.remove(threadId, next.id);
     return started;
   }
@@ -923,14 +1007,16 @@ export class Orchestrator {
 
   /** Write one run's row and drive it. Settles once the row has its final status. */
   #startRun(
-    input: { threadId: string; text: string; goal?: boolean; pictures?: readonly EnginePicture[]; unattended?: boolean; attached?: boolean; access?: 'read'; note?: string },
+    input: { threadId: string; text: string; goal?: boolean; pictures?: readonly EnginePicture[]; unattended?: boolean; presence?: 'here' | 'away'; attached?: boolean; access?: 'read'; note?: string },
     message: ThreadMessage,
     chosen: ThreadRunConfig,
     chain: AbortController,
     guard: RunGuard | null,
-    roomWhy: ReplyWhy | null = null,
+    startWhy: ReplyWhy | null = null,
   ): { runId: string; done: Promise<RunOutcome> } {
     const { threadId } = input;
+    const presence = this.#presenceOf(input);
+    const away = presence.unattended || presence.alone;
     // P3-B7 / P9-B8: a short turn, or one near the budget, may go to the bot's light model.
     const route = this.#route(input, chosen, guard);
     const routed: ThreadRunConfig = {
@@ -939,9 +1025,9 @@ export class Orchestrator {
     };
     // P3-B12: a bot whose own plan is out of room may hand the turn to a backup with room now.
     const reading = input.access === 'read' ? planning(routed) : routed;
-    const planned = this.#spreadPlans(input, reading) ?? reading;
+    const planned = this.#spreadPlans(reading, away) ?? reading;
     // Accounts (owner, 2026-12-17): the chat's account, and its handover after a switch.
-    const pick = this.#pickAccount(input, planned);
+    const pick = this.#pickAccount(threadId, planned, away);
     const onAccount = pick === null ? planned : this.#onAccount(planned, pick);
     // The chat was summed up since its last run: this one starts over from the summary, once.
     const summed = this.#compactNext(threadId);
@@ -961,7 +1047,7 @@ export class Orchestrator {
         ? { code: 'plan_full', detail: config.planSkip.from ?? '' }
         : route.light === 'short'
           ? { code: 'short_message', detail: config.runModel ?? '' }
-          : roomWhy;
+          : startWhy;
     this.#db
       .prepare(
         "INSERT INTO run (id, thread_id, bot_id, engine, model, effort, status, started_at, account_id, why_json) VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)",
@@ -997,7 +1083,7 @@ export class Orchestrator {
       prompt: asked,
       ...(pick?.handover !== undefined && { prompt: handoverPrompt(pick.handover, asked) }),
       ...(input.pictures !== undefined && input.pictures.length > 0 && { pictures: input.pictures }),
-      ...(input.unattended === true && { unattended: true }),
+      presence,
     };
     if (pick?.handover !== undefined) this.#accounts?.started(threadId, pick.accountId);
     // P2-B8: the approval level is read now, for this run only, from the bot row; a change in the
@@ -1021,21 +1107,23 @@ export class Orchestrator {
       request: input.text,
       botId: config.member?.botId ?? null,
       // P12-S8: a routine's run sends nothing without the person's press.
-      ...(input.unattended === true && { unattended: true }),
+      ...(presence.unattended && { unattended: true }),
       ...(config.access === 'read' && { planOnly: true as const }),
       ...(everyTool && level !== 'ask_always' && { everyStep: true as const }),
     });
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
     const releaseForeground = this.#background?.foreground();
+    this.#presence.set(threadId, presence);
     const done = this.#drive(runId, threadId, turn, controller.signal, startedAt, frame, config, held, everyTool, { cwd, summed })
       .finally(() => {
         chain.signal.removeEventListener('abort', onChainAbort);
         this.#live.delete(runId);
+        if (this.#presence.get(threadId) === presence) this.#presence.delete(threadId);
         this.#policy.endRun(runId);
       })
       .then((outcome) => {
-        if (pick !== null) this.#accountEnded(threadId, runId, config, input.unattended === true);
+        if (pick !== null) this.#accountEnded(threadId, runId, config, away);
         if (outcome === 'done' && config.access === 'read') this.#keepPlan(threadId, runId);
         this.#afterRun(releaseForeground, threadId, runId, outcome, config.member?.botId);
         return outcome;
@@ -1076,7 +1164,7 @@ export class Orchestrator {
   }
 
   /** A plain or bot thread's turn: the new text, with the thread's history for a new process. */
-  #plainTurn(threadId: string, messageId: string, text: string, goal = false): Turn {
+  #plainTurn(threadId: string, messageId: string, text: string, goal = false): Omit<Turn, 'presence'> {
     const history = this.#history(threadId, messageId);
     const recoveryPrompt = this.#recoveryPrompt({ threadId, currentMessageId: messageId, history });
     return { prompt: text, history, ...(recoveryPrompt !== undefined && { recoveryPrompt }), ...(goal && { goal: { objective: text } }) };
@@ -1088,7 +1176,7 @@ export class Orchestrator {
    * the member's point of view instead, through the context budgeter (its own summary, scope_key
    * = bot id) or, without one, the plain recovery block.
    */
-  #memberTurn(threadId: string, messageId: string, text: string, botId: string): Turn {
+  #memberTurn(threadId: string, messageId: string, text: string, botId: string): Omit<Turn, 'presence'> {
     const view: HistoryTurn[] = this.#rooms
       .memberMessages(threadId, botId, null)
       .filter((m) => m.id !== messageId)
@@ -1278,7 +1366,7 @@ export class Orchestrator {
     this.#chatPlans.decide(planId, 'approved');
     this.#chatPlans.setMode(threadId, false);
     try {
-      return this.send({ threadId, text: `Do this plan:\n\n${text}` });
+      return this.send({ threadId, text: `Do this plan:\n\n${text}`, presence: 'here' });
     } catch (error) {
       this.#chatPlans.reopen(planId);
       this.#chatPlans.setMode(threadId, on);
@@ -1414,6 +1502,11 @@ export class Orchestrator {
     if (!chain || chain.controller.signal.aborted) return false;
     chain.controller.abort();
     return true;
+  }
+
+  /** Aborted once the message being answered on the thread is stopped or answered; null with none. */
+  whileBusy(threadId: string): AbortSignal | null {
+    return this.#chains.get(threadId)?.over ?? null;
   }
 
   /** True while the thread has a message being answered, also between two members of a room. */
@@ -1719,7 +1812,7 @@ export class Orchestrator {
    * a chat whose model the person picked (unless it has backups of its own), and only before the
    * run starts.
    */
-  #spreadPlans(input: { unattended?: boolean }, config: ThreadRunConfig): ThreadRunConfig | null {
+  #spreadPlans(config: ThreadRunConfig, unattended: boolean): ThreadRunConfig | null {
     const plans = this.#plans;
     if (config.skipFullPlan !== true || plans === undefined || !config.fallbacks?.length) return null;
     const outOfRoom = (engine: string): { until: number | null } | null => {
@@ -1732,39 +1825,25 @@ export class Orchestrator {
     const own = this.#engineIdOf(config);
     const full = outOfRoom(own);
     if (full === null) return null;
-    const unattended = input.unattended === true;
     const index = config.fallbacks.findIndex(
       (f) =>
         checkEngineUse(f.engine, { unattended, model: f.model ?? null }) === null &&
         (config.access === undefined || holdsAccess(f.engine)) &&
         outOfRoom(f.engine) === null,
     );
-    const backup = config.fallbacks[index];
-    if (backup === undefined) return null;
-    const rest = config.fallbacks.slice(index + 1);
-    const next: { -readonly [K in keyof ThreadRunConfig]: ThreadRunConfig[K] } = {
-      ...config,
-      engine: backup.engine,
-      runModel: backup.model ?? null,
-      planSkip: { engine: backup.engine, reason: 'PLAN_FULL', from: own, ...(full.until !== null && { until: full.until }) },
-    };
-    delete next.model;
-    delete next.lightModel;
-    delete next.fallbacks;
-    if (backup.model !== undefined) next.model = backup.model;
-    if (rest.length > 0) next.fallbacks = rest;
-    return next;
+    const next = onBackup(config, index);
+    return next?.engine === undefined ? null : { ...next, planSkip: { engine: next.engine, reason: 'PLAN_FULL', from: own, ...(full.until !== null && { until: full.until }) } };
   }
 
   /** Accounts (owner, 2026-12-17): the account the chat's turn runs on, or null to run as configured. */
-  #pickAccount(input: { threadId: string; unattended?: boolean }, config: ThreadRunConfig): AccountPick | null {
+  #pickAccount(threadId: string, config: ThreadRunConfig, unattended: boolean): AccountPick | null {
     if (this.#accounts === undefined) return null;
     try {
       return this.#accounts.pick({
-        threadId: input.threadId,
+        threadId,
         botId: config.member?.botId ?? config.botId,
         engine: this.#engineIdOf(config),
-        unattended: input.unattended === true,
+        unattended,
         // A plan stays on its engine: another one may not be held to reading.
         pinned: config.pinned === true || config.access !== undefined,
       });
@@ -2035,10 +2114,15 @@ export class Orchestrator {
       ...(engine !== undefined && { engine }),
       ...(config.account !== undefined && { account: config.account }),
       ...(config.fresh === true && { fresh: true }),
-      ...(fallbacks !== undefined && { fallbacks, onEngineSwitch }),
+      ...(fallbacks !== undefined && {
+        fallbacks,
+        onEngineSwitch,
+        // Asked when one is to take over: the person may have gone since the turn started.
+        mayTakeOver: (next: EngineFallback) => !(turn.presence.alone || this.#godAlone(threadId)) || worksAlone(next.engine, next.model),
+      }),
       ...(turn.goal !== undefined && { goal: turn.goal }),
       ...(turn.pictures !== undefined && { pictures: turn.pictures }),
-      ...(turn.unattended === true && { unattended: true as const }),
+      ...(turn.presence.unattended && { unattended: true as const }),
     };
     const stream = this.#engine.start(request, signal)[Symbol.asyncIterator]();
     try {

@@ -64,7 +64,7 @@ export function createOrchestra(deps: OrchestraDeps): OrchestraForIpc {
     const chat = threads.create({ title: askBarTitle(goal), botId: team.botId });
     try {
       threads.setTeam(chat.id, team.id);
-      const { runId } = orchestrator.send({ threadId: chat.id, text: goal });
+      const { runId } = orchestrator.send({ threadId: chat.id, text: goal, presence: 'here' });
       return { runId, threadIds: [chat.id] };
     } catch (error) {
       threads.dropUnused(chat.id);
@@ -113,7 +113,7 @@ export function createOrchestra(deps: OrchestraDeps): OrchestraForIpc {
     goOn(teamRunId) {
       const { threadId, text } = found(runner.askedIn(teamRunId));
       free(threadId);
-      return { runId: orchestrator.send({ threadId, text }).runId };
+      return { runId: orchestrator.send({ threadId, text, presence: 'here' }).runId };
     },
     keep(teamRunId, roleId) {
       free(found(runner.chatOf(teamRunId)));

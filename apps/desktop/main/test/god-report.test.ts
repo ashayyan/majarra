@@ -196,7 +196,10 @@ describe('the report', () => {
   it('answering one entry twice answers false', async () => {
     const sessionId = await on();
     const { id: entryId } = store.add({ sessionId, kind: 'parked', parked: 'decision', threadId: chat, text: 'Red or blue?' });
+    const here = vi.spyOn(godMode, 'here');
     await expect(dispatch('godMode.answer', { entryId, answer: 'text', text: 'Blue' })).resolves.toEqual({ ok: true, data: { answered: true } });
+    // The person sits at the computer, so the attended time starts again.
+    expect(here).toHaveBeenCalledWith(chat);
     await expect(dispatch('godMode.answer', { entryId, answer: 'skip' })).resolves.toEqual({ ok: true, data: { answered: false } });
     expect(store.entry(entryId)).toMatchObject({ answer: 'text', answerText: 'Blue' });
   });

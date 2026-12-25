@@ -6,7 +6,7 @@ import { CHAT_MODES, POLICY_LEVELS, type ChatMode, type PolicyLevel } from '@maj
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { MachineStore } from '../machines/machine-store.js';
-import type { Orchestrator } from '../orchestrator/orchestrator.js';
+import { EngineNeedsYouError, type Orchestrator } from '../orchestrator/orchestrator.js';
 import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
 import { botNameKey, type BotStore } from '../store/bots.js';
 import type { ThreadStore } from '../store/threads.js';
@@ -54,6 +54,7 @@ export type HandoffErrorCode =
   | 'BAD_BRIEF'
   | 'BAD_FILES'
   | 'BUDGET'
+  | 'NEEDS_YOU'
   | 'NOT_STARTED';
 
 const MESSAGES: Readonly<Record<HandoffErrorCode, string>> = {
@@ -68,6 +69,7 @@ const MESSAGES: Readonly<Record<HandoffErrorCode, string>> = {
   BAD_BRIEF: `Give a title of 1 to ${String(HANDOFF_TITLE_MAX)} characters on one line, a goal of 1 to ${String(HANDOFF_GOAL_MAX)}, and optionally doneWhen up to ${String(HANDOFF_DONE_MAX)} and context up to ${String(HANDOFF_CONTEXT_MAX)}.`,
   BAD_FILES: `Each file must be a file inside your workspace, named by its path from the workspace folder (no leading slash, no ..), up to ${String(HANDOFF_FILES_MAX)} files.`,
   BUDGET: 'A spending limit stopped the other bot before it started. Tell the person.',
+  NEEDS_YOU: 'Nobody is at the computer now, and the plan that bot works on needs somebody there. Do the task yourself, or leave it for the person.',
   NOT_STARTED: 'The other bot could not start. Tell the person.',
 };
 
@@ -102,7 +104,7 @@ export interface HandoffOptions {
   readonly db: DatabaseSync;
   readonly threads: Pick<ThreadStore, 'create' | 'choice'>;
   readonly bots: Pick<BotStore, 'list' | 'get'>;
-  readonly orchestrator: Pick<Orchestrator, 'send'>;
+  readonly orchestrator: Pick<Orchestrator, 'send' | 'whileBusy'>;
   /** The person's bot-to-bot setting (P12-H5). Absent: on. A failing source: off. */
   readonly botToBot?: () => boolean;
   /** P12-C3: the bots' workspace folder. Absent: a brief that names files is refused. */
@@ -295,6 +297,8 @@ export class Handoff {
   run(input: { threadId: string; brief: HandoffBrief }): HandoffResult {
     const refused = this.check(input.threadId);
     if (refused !== null) throw new HandoffError(refused);
+    // The asking chat was just stopped: nothing new starts for it.
+    if (this.#orchestrator.whileBusy(input.threadId)?.aborted) throw new HandoffError('NOT_STARTED');
     const brief = readBrief({ ...input.brief });
     if (brief.files !== undefined && (this.#workspaceDir === undefined || !filesInside(this.#workspaceDir, brief.files))) {
       throw new HandoffError('BAD_FILES');
@@ -340,6 +344,7 @@ export class Handoff {
       // Nothing was written to the new chat: take it away again.
       this.#db.prepare('DELETE FROM thread WHERE id = ?').run(child.id);
       if (error instanceof BotBudgetReachedError || error instanceof SpendingCapReachedError) throw new HandoffError('BUDGET');
+      if (error instanceof EngineNeedsYouError) throw new HandoffError('NEEDS_YOU');
       throw new HandoffError('NOT_STARTED');
     }
     return { threadId: child.id, title: brief.title, botName: to.name, level };
