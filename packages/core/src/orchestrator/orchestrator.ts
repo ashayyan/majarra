@@ -620,6 +620,8 @@ export class Orchestrator {
   constructor(options: OrchestratorOptions) {
     this.#db = options.db;
     this.#threads = options.threads;
+    // A cancelled run still settling has nobody left to answer it: its steps are over.
+    this.#threads.stepsAtWork = (runId) => (this.#live.get(runId)?.controller.signal.aborted === false ? this.#policy.stepsOf(runId) : null);
     this.#engine = options.engine;
     this.#onEvent = options.onEvent;
     this.#botId = options.botId ?? null;

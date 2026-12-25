@@ -389,6 +389,11 @@ export class PolicyEngine {
     return list;
   }
 
+  /** The engine's id of each step of a run, by the id of its tool_run. */
+  stepsOf(runId: string): ReadonlyMap<string, string> {
+    return new Map([...(this.#toolRuns.get(runId) ?? [])].map(([toolCallId, id]) => [id, toolCallId]));
+  }
+
   /**
    * Fix the run's approval level, taint and workspace (P2-B8) before its first event. Neither the
    * engine nor the model can change it afterwards; only the run's own untrusted reads add taint.

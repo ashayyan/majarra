@@ -28,7 +28,7 @@ const approvalsOf = (runId: string): string[] =>
  * Raises two approvals, then waits until `release` is called and ends the way it was told:
  * a completed result, or a thrown stream (an engine crash).
  */
-function gatedEngine(): { engine: EngineAdapter; release: (end: 'crash' | 'complete') => void } {
+function gatedEngine({ says }: { says?: string } = {}): { engine: EngineAdapter; release: (end: 'crash' | 'complete') => void } {
   let release: (end: 'crash' | 'complete') => void = () => undefined;
   const gate = new Promise<'crash' | 'complete'>((resolve) => {
     release = resolve;
@@ -39,11 +39,13 @@ function gatedEngine(): { engine: EngineAdapter; release: (end: 'crash' | 'compl
     send: async () => undefined,
     async *start(request): AsyncIterable<EngineEvent> {
       const { runId } = request;
-      yield { type: 'tool_call', runId, seq: 0, toolCallId: 'tc-a', name: 'Bash', input: { command: 'ls', token: 'sk-secret' } };
+      let seq = 0;
+      if (says !== undefined) yield { type: 'text_delta', runId, seq: seq++, text: says };
+      yield { type: 'tool_call', runId, seq: seq++, toolCallId: 'tc-a', name: 'Bash', input: { command: 'ls', token: 'sk-secret' } };
       yield {
         type: 'approval_request',
         runId,
-        seq: 1,
+        seq: seq++,
         approvalId: 'eng-a',
         toolCallId: 'tc-a',
         tool: 'Bash',
@@ -53,7 +55,7 @@ function gatedEngine(): { engine: EngineAdapter; release: (end: 'crash' | 'compl
       yield {
         type: 'approval_request',
         runId,
-        seq: 2,
+        seq: seq++,
         approvalId: 'eng-b',
         toolCallId: 'tc-b',
         tool: 'Write',
@@ -61,7 +63,7 @@ function gatedEngine(): { engine: EngineAdapter; release: (end: 'crash' | 'compl
         risk: 'medium',
       };
       if ((await gate) === 'crash') throw new Error('engine died');
-      yield { type: 'result', runId, seq: 3, status: 'completed' };
+      yield { type: 'result', runId, seq, status: 'completed' };
     },
   };
   return { engine, release: (end) => release(end) };
@@ -206,5 +208,60 @@ describe('Orchestrator.pendingApprovals (P1-B9)', () => {
   it('throws ThreadNotFoundError for an unknown thread', () => {
     const orch = make();
     expect(() => orch.pendingApprovals('00000000-0000-4000-8000-000000000000')).toThrow(ThreadNotFoundError);
+  });
+});
+
+describe('the steps of a chat that is read while its run is at work', () => {
+  /** As the chat's window reads them: the steps under its last reply. */
+  const steps = () => threads.get(threadId, { limit: 50 })?.messages.at(-1)?.tools?.map(({ name, status, live, unanswered }) => ({ name, status, ...(live && { live }), ...(unanswered && { unanswered }) }));
+  /** Two steps ask, after the reply's first words: a step is shown under words. */
+  const asking = async (extra: Partial<OrchestratorOptions> = {}) => {
+    const { engine, release } = gatedEngine({ says: 'I will look.' });
+    const orch = make({ engine, ...extra });
+    const started = orch.send({ threadId, text: 'go' });
+    await waitFor(() => approvalsOf(started.runId).length === 2);
+    return { orch, started, release };
+  };
+
+  it('are live under the ids their questions have, so each waits as its own card does', async () => {
+    const { orch, started, release } = await asking();
+    const { runId } = started;
+    expect(steps()).toEqual([
+      { name: 'Bash', status: 'pending', live: { runId, toolCallId: 'tc-a' } },
+      { name: 'Write', status: 'pending', live: { runId, toolCallId: 'tc-b' } },
+    ]);
+    expect(orch.pendingApprovals(threadId).map((a) => ({ runId: a.runId, toolCallId: a.toolCallId }))).toEqual(steps()?.map((s) => s.live));
+    await orch.decide(approvalsOf(runId)[0] ?? '', 'approve');
+    await orch.decide(approvalsOf(runId)[1] ?? '', 'deny');
+    // An allowed step is at work; one that was refused is over, and the person refused it.
+    expect(steps()).toEqual([{ name: 'Bash', status: 'approved', live: { runId, toolCallId: 'tc-a' } }, { name: 'Write', status: 'denied' }]);
+    release('complete');
+    await started.done;
+    expect(steps()).toEqual([{ name: 'Bash', status: 'approved' }, { name: 'Write', status: 'denied' }]);
+  });
+
+  it('are not said to be denied when nobody answered: the time was over, or the run ended first', async () => {
+    const late = await asking({ approvalTimeoutMs: 20 });
+    await waitFor(() => late.orch.pendingApprovals(threadId).length === 0);
+    const none = [{ name: 'Bash', status: 'denied', unanswered: true }, { name: 'Write', status: 'denied', unanswered: true }];
+    expect(steps()).toEqual(none);
+    late.release('complete');
+    await late.started.done;
+
+    const stopped = await asking();
+    stopped.orch.cancel(stopped.started.runId);
+    // Nobody can answer a run that is being stopped.
+    expect(steps()?.some((s) => s.live)).toBe(false);
+    stopped.release('complete');
+    await stopped.started.done;
+    expect(steps()).toEqual(none);
+  });
+
+  it('are not live after the app went away and came back', async () => {
+    const { started, release } = await asking();
+    const again = new ThreadStore(db);
+    expect(again.get(threadId)?.messages.at(-1)?.tools?.map(({ status, live }) => ({ status, live }))).toEqual([{ status: 'pending' }, { status: 'pending' }]);
+    release('complete');
+    await started.done;
   });
 });

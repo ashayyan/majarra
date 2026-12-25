@@ -62,6 +62,10 @@ export const toolSummarySchema = z.strictObject({
   target: z.string().max(TOOL_TARGET_MAX).nullable(),
   status: z.enum(TOOL_RUN_STATUSES),
   never: neverStopSchema.optional(),
+  /** Its run is at work now, and the step is not over: the run and the id its events and its question name it by. */
+  live: z.strictObject({ runId: z.string().min(1).max(128), toolCallId: z.string().min(1).max(256) }).optional(),
+  /** Denied because nobody answered: the time was over, or the run ended first. */
+  unanswered: z.literal(true).optional(),
 });
 export type ToolSummary = z.output<typeof toolSummarySchema>;
 
