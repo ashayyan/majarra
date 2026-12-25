@@ -98,5 +98,7 @@ export async function openChat(page: Page, id: string) {
   await page.goto('/');
   await openSide(page);
   await chatRow(page, id).click();
+  // Home has the same message box: only the title says that the chat itself is there.
+  await page.locator('.chat-title', { hasText: chatName(id) }).waitFor();
   await page.locator('.chat-box').waitFor();
 }
