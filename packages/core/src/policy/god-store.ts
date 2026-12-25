@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import type { DatabaseSync } from 'node:sqlite';
 import type { GOD_ANSWERS, GOD_ENDINGS, GodEntry, GodModeCurrency, GodModeScope, GodModeTarget, ParkedKind } from '@majarra/shared';
 import type { Redactor } from '../secrets/redact.js';
-import type { SecretStore } from '../secrets/secret-store.js';
+import { SecretStoreError, type SecretStore } from '../secrets/secret-store.js';
 
 /**
  * God mode sessions that outlive the app, and the report of each (tables god_session and
@@ -92,9 +92,19 @@ export interface GodStoreOptions {
 
 export const GOD_SEAL_LABEL = 'god-mode-seal';
 
+/** The saved key, or null when it cannot be read any more: what it sealed is lost either way. */
+function savedSealKey(vault: Pick<SecretStore, 'get'>): string | null {
+  try {
+    return vault.get(GOD_SEAL_LABEL);
+  } catch (error) {
+    if (error instanceof SecretStoreError && error.code === 'DECRYPT_FAILED') return null;
+    throw error;
+  }
+}
+
 /** The key that seals the sessions: made once and kept in the vault. Throws when the vault cannot be used. */
 export async function godSealKey(vault: Pick<SecretStore, 'get' | 'put'>): Promise<Buffer> {
-  const saved = vault.get(GOD_SEAL_LABEL);
+  const saved = savedSealKey(vault);
   if (saved !== null && /^[0-9a-f]{64}$/.test(saved)) return Buffer.from(saved, 'hex');
   const key = randomBytes(32);
   await vault.put(GOD_SEAL_LABEL, key.toString('hex'));

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { call } from '../call.js';
-import { isE2eBuild, launchApp, removeProfileDir, type LaunchedApp } from '../launch-app.js';
+import { crashApp, isE2eBuild, launchApp, removeProfileDir, type LaunchedApp } from '../launch-app.js';
 import { say, STARTER, useWideLayout } from '../team.js';
 
 // God mode when the app goes away in the middle of a step, and the Never rule from the question to
@@ -62,9 +62,7 @@ async function killedMidStep(): Promise<{ id: string; keyring: boolean }> {
   await expect.poll(runs, { timeout: 30_000 }).toEqual(['done', 'done', 'running']);
   expect((await reportOf(page, id)).items.map((i) => i.status)).toEqual(['done', 'open', 'open']);
 
-  const gone = new Promise((resolve) => app.process().once('exit', resolve));
-  app.process().kill('SIGKILL');
-  await gone;
+  await crashApp(app);
   return { id, keyring };
 }
 
